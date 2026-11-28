@@ -9,10 +9,15 @@ package com.beatforge.studio.ui.screens
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,10 +27,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.beatforge.studio.CountdownStepSnapshot
 import com.beatforge.studio.GameplayFrameState
 import com.beatforge.studio.LoadedEntityBitmap
@@ -96,6 +106,19 @@ fun GameplayScreen(
     var forceCanvasFallback by remember(renderBackendKey) { mutableStateOf(false) }
     var activeGlLabel by remember(renderBackendKey, renderBackendLabel) { mutableStateOf(renderBackendLabel) }
     val useGlesSurface = backendKind != RenderBackendKind.Canvas2d && !forceCanvasFallback
+    var waitingForInitialGpuFrame by remember(renderBackendKey) {
+        mutableStateOf(useGlesSurface && hud.paused)
+    }
+
+    LaunchedEffect(waitingForInitialGpuFrame) {
+        if (waitingForInitialGpuFrame) {
+            delay(3000L)
+            if (waitingForInitialGpuFrame) {
+                waitingForInitialGpuFrame = false
+                onSetPaused(false)
+            }
+        }
+    }
 
     val ratingPool = remember { RatingPopupPoolHolder() }
     val splashPool = remember { SplashPoolHolder() }
@@ -154,6 +177,8 @@ fun GameplayScreen(
                 frameState = frameState,
                 touchMaskState = touchMaskState,
                 preferEs3 = backendKind != RenderBackendKind.Gles2,
+                waitingForInitialFrame = waitingForInitialGpuFrame,
+                paused = hud.paused,
                 arrowBitmaps = arrowBitmaps,
                 receptorBitmaps = receptorBitmaps,
                 hurtArrowXBitmap = hurtArrowXBitmap,
@@ -166,9 +191,19 @@ fun GameplayScreen(
                 onGlContextReady = { resolvedLabel ->
                     activeGlLabel = resolvedLabel
                 },
+                onFirstFrameRendered = {
+                    if (waitingForInitialGpuFrame) {
+                        waitingForInitialGpuFrame = false
+                        onSetPaused(false)
+                    }
+                },
                 onGlFatalFallback = { _ ->
                     forceCanvasFallback = true
                     activeGlLabel = "Canvas 2D (Fallback)"
+                    if (waitingForInitialGpuFrame) {
+                        waitingForInitialGpuFrame = false
+                        onSetPaused(false)
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -327,24 +362,45 @@ fun GameplayScreen(
             onExitToStudio = onExitToStudio
         )
 
-        GameplayPauseDialog(
-            hud = hud,
-            debugShowRam = debugShowRam,
-            debugShowTelemetry = debugShowTelemetry,
-            debugBotplay = debugBotplay,
-            debugPracticeMode = debugPracticeMode,
-            debugHideHud = debugHideHud,
-            onChangeControlMode = onChangeControlMode,
-            onToggleDebugRam = { onUpdateDebug(it, debugShowTelemetry, debugBotplay, debugPracticeMode, debugHideHud) },
-            onToggleDebugTelemetry = { onUpdateDebug(debugShowRam, it, debugBotplay, debugPracticeMode, debugHideHud) },
-            onToggleDebugBotplay = { onUpdateDebug(debugShowRam, debugShowTelemetry, it, debugPracticeMode, debugHideHud) },
-            onToggleDebugPractice = { onUpdateDebug(debugShowRam, debugShowTelemetry, debugBotplay, it, debugHideHud) },
-            onToggleDebugHideHud = { onUpdateDebug(debugShowRam, debugShowTelemetry, debugBotplay, debugPracticeMode, it) },
-            onTriggerGameOver = onTriggerGameOver,
-            onResume = { onSetPaused(false) },
-            onRestart = onRestart,
-            onExitToStudio = onExitToStudio
-        )
+        if (waitingForInitialGpuFrame) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(16.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = StudioColors.BgPanel.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, StudioColors.AccentCyan.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = "Iniciando motor gráfico $activeGlLabel...",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+        }
+
+        if (!waitingForInitialGpuFrame) {
+            GameplayPauseDialog(
+                hud = hud,
+                debugShowRam = debugShowRam,
+                debugShowTelemetry = debugShowTelemetry,
+                debugBotplay = debugBotplay,
+                debugPracticeMode = debugPracticeMode,
+                debugHideHud = debugHideHud,
+                onChangeControlMode = onChangeControlMode,
+                onToggleDebugRam = { onUpdateDebug(it, debugShowTelemetry, debugBotplay, debugPracticeMode, debugHideHud) },
+                onToggleDebugTelemetry = { onUpdateDebug(debugShowRam, it, debugBotplay, debugPracticeMode, debugHideHud) },
+                onToggleDebugBotplay = { onUpdateDebug(debugShowRam, debugShowTelemetry, it, debugPracticeMode, debugHideHud) },
+                onToggleDebugPractice = { onUpdateDebug(debugShowRam, debugShowTelemetry, debugBotplay, it, debugHideHud) },
+                onToggleDebugHideHud = { onUpdateDebug(debugShowRam, debugShowTelemetry, debugBotplay, debugPracticeMode, it) },
+                onTriggerGameOver = onTriggerGameOver,
+                onResume = { onSetPaused(false) },
+                onRestart = onRestart,
+                onExitToStudio = onExitToStudio
+            )
+        }
 
         GameplayResultsDialog(
             hud = hud,

@@ -18,6 +18,7 @@ import com.beatforge.studio.StudioJsonParser
 import com.beatforge.studio.StudioScreen
 import com.beatforge.studio.StudioUiState
 import com.beatforge.studio.audio.AndroidAudioDeviceProbe
+import com.beatforge.studio.gfx.RenderBackendKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -263,10 +264,16 @@ internal class StudioGameplayCoordinator(
 
             NativeEngineBridge.nativeStartGameplay()
             val stNow = uiState.value
-            val gpRaw = NativeEngineBridge.nativeSetGameplayDebug(
+            val gpDebugRaw = NativeEngineBridge.nativeSetGameplayDebug(
                 stNow.debugBotplay,
                 stNow.debugPracticeMode
             )
+            val useGlesAtStart = RenderBackendKind.fromKey(snap.preferredRenderBackend) != RenderBackendKind.Canvas2d
+            val gpRaw = if (useGlesAtStart) {
+                NativeEngineBridge.nativeSetGameplayPaused(true)
+            } else {
+                gpDebugRaw
+            }
             val gpStep = StudioJsonParser.parseGameplayStep(gpRaw)
             val compiledByIndex = gpStep.entities.map { compiledMap[it.id] }
 

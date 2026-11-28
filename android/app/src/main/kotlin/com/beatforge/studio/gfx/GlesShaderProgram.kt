@@ -1,12 +1,14 @@
 // Archivo: android/app/src/main/kotlin/com/beatforge/studio/gfx/GlesShaderProgram.kt
-// Propósito: Motor modular de batching 2D en OpenGL ES 3.0 / 2.0 (`GLES20` compatible)
-// con compilación dual GLSL (`#version 300 es` con respaldo automático a GLSL ES 1.00),
-// pila de matrices afines 2D sin GC y texturas procedurales pre-multiplicadas.
+// Propósito: Motor modular de batching 2D en OpenGL ES 3.0 / 2.0 con VBO (`GL_ARRAY_BUFFER`),
+// EBO (`GL_ELEMENT_ARRAY_BUFFER`) y VAO (`GLES30.glGenVertexArrays`) obligatorios en ES 3.0
+// (compatibilidad estricta ARM Mali / Helio G81 Ultra), compilación dual GLSL (`#version 300 es`
+// con respaldo GLSL ES 1.00), pila de matrices afines 2D sin GC y texturas procedurales.
 
 package com.beatforge.studio.gfx
 
 import android.graphics.Bitmap
 import android.opengl.GLES20
+import android.opengl.GLES30
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import java.nio.ByteBuffer
@@ -24,11 +26,15 @@ private const val VERTICES_PER_QUAD = 4
 private const val INDICES_PER_QUAD = 6
 private const val MATRIX_STACK_DEPTH = 16
 
+private const val ATTR_POS_LOC = 0
+private const val ATTR_UV_LOC = 1
+private const val ATTR_COLOR_LOC = 2
+
 private const val VERTEX_SHADER_ES300 = """#version 300 es
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aColor;
 uniform mat4 uMvp;
-in vec2 aPos;
-in vec2 aUv;
-in vec4 aColor;
 out vec2 vUv;
 out vec4 vColor;
 void main() {
@@ -77,9 +83,13 @@ internal class Gles2dBatch {
     private var programId: Int = 0
     private var uMvpLoc: Int = -1
     private var uTexLoc: Int = -1
-    private var aPosLoc: Int = -1
-    private var aUvLoc: Int = -1
-    private var aColorLoc: Int = -1
+    private var aPosLoc: Int = ATTR_POS_LOC
+    private var aUvLoc: Int = ATTR_UV_LOC
+    private var aColorLoc: Int = ATTR_COLOR_LOC
+
+    private var vaoId: Int = 0
+    private var vboId: Int = 0
+    private var eboId: Int = 0
 
     var usingEs3Shader: Boolean = false
         private set
@@ -130,21 +140,27 @@ internal class Gles2dBatch {
     }
 
     fun initGl(glMajorVersion: Int): Boolean {
+        if (glMajorVersion >= 3) {
+            if (initGlInternal(tryEs3 = true)) {
+                return true
+            }
+        }
+        return initGlInternal(tryEs3 = false)
+    }
+
+    private fun initGlInternal(tryEs3: Boolean): Boolean {
         releaseGl()
-        val compiledEs3 = if (glMajorVersion >= 3) {
-            createProgram(VERTEX_SHADER_ES300, FRAGMENT_SHADER_ES300)
+        drainGlErrors()
+
+        val prog = if (tryEs3) {
+            createProgram(VERTEX_SHADER_ES300, FRAGMENT_SHADER_ES300, bindExplicitAttribs = false)
         } else {
-            0
+            createProgram(VERTEX_SHADER_ES100, FRAGMENT_SHADER_ES100, bindExplicitAttribs = true)
         }
-        if (compiledEs3 != 0) {
-            programId = compiledEs3
-            usingEs3Shader = true
-        } else {
-            val compiledEs1 = createProgram(VERTEX_SHADER_ES100, FRAGMENT_SHADER_ES100)
-            if (compiledEs1 == 0) return false
-            programId = compiledEs1
-            usingEs3Shader = false
-        }
+        if (prog == 0) return false
+
+        programId = prog
+        usingEs3Shader = tryEs3
 
         uMvpLoc = GLES20.glGetUniformLocation(programId, "uMvp")
         uTexLoc = GLES20.glGetUniformLocation(programId, "uTex")
@@ -152,11 +168,74 @@ internal class Gles2dBatch {
         aUvLoc = GLES20.glGetAttribLocation(programId, "aUv")
         aColorLoc = GLES20.glGetAttribLocation(programId, "aColor")
 
+        if (uMvpLoc < 0 || uTexLoc < 0 || aPosLoc < 0 || aUvLoc < 0 || aColorLoc < 0) {
+            releaseGl()
+            return false
+        }
+
+        // Crear VBO y EBO en memoria GPU (requerido para eliminar client-side arrays en Mali ES 3.0)
+        val bufs = IntArray(2)
+        GLES20.glGenBuffers(2, bufs, 0)
+        vboId = bufs[0]
+        eboId = bufs[1]
+        if (vboId == 0 || eboId == 0) {
+            releaseGl()
+            return false
+        }
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            vertexData.size * 4,
+            null,
+            GLES20.GL_STREAM_DRAW
+        )
+
+        indexBuffer.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, eboId)
+        GLES20.glBufferData(
+            GLES20.GL_ELEMENT_ARRAY_BUFFER,
+            MAX_BATCH_QUADS * INDICES_PER_QUAD * 2,
+            indexBuffer,
+            GLES20.GL_STATIC_DRAW
+        )
+
+        if (tryEs3) {
+            val vaos = IntArray(1)
+            GLES30.glGenVertexArrays(1, vaos, 0)
+            vaoId = vaos[0]
+            if (vaoId == 0 || drainGlErrors() != GLES20.GL_NO_ERROR) {
+                releaseGl()
+                return false
+            }
+            val strideBytes = FLOATS_PER_VERTEX * 4
+            GLES30.glBindVertexArray(vaoId)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, eboId)
+            GLES20.glEnableVertexAttribArray(aPosLoc)
+            GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, strideBytes, 0)
+            GLES20.glEnableVertexAttribArray(aUvLoc)
+            GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, strideBytes, 2 * 4)
+            GLES20.glEnableVertexAttribArray(aColorLoc)
+            GLES20.glVertexAttribPointer(aColorLoc, 4, GLES20.GL_FLOAT, false, strideBytes, 4 * 4)
+            // Desvincular VAO primero para preservar el EBO dentro del VAO
+            GLES30.glBindVertexArray(0)
+        }
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+
         whiteTexId = createWhiteTexture()
         circleFillTexId = createCircleTexture(ringOnly = false)
         circleRingTexId = createCircleTexture(ringOnly = true)
         pillTexId = createPillTexture()
-        return programId != 0 && whiteTexId != 0
+
+        if (whiteTexId == 0 || drainGlErrors() != GLES20.GL_NO_ERROR) {
+            releaseGl()
+            return false
+        }
+        Matrix.orthoM(projMatrix, 0, 0f, viewportW, viewportH, 0f, -1f, 1f)
+        return true
     }
 
     fun setViewport(width: Int, height: Int) {
@@ -353,7 +432,6 @@ internal class Gles2dBatch {
     fun drawCircleFill(cx: Float, cy: Float, radius: Float, argb: Int, alphaScale: Float = 1f) {
         val a = (((argb ushr 24) and 0xFF) / 255f) * alphaScale
         if (a <= 0.002f || radius <= 0f) return
-        // El disco interno ocupa ~58/64 de la textura procedural para suavizar bordes
         val drawRadius = radius * (64f / 57.5f)
         val r = ((argb ushr 16) and 0xFF) / 255f
         val g = ((argb ushr 8) and 0xFF) / 255f
@@ -544,7 +622,7 @@ internal class Gles2dBatch {
     }
 
     fun flush() {
-        if (quadCount <= 0 || programId == 0 || currentTextureId == 0) {
+        if (quadCount <= 0 || programId == 0 || currentTextureId == 0 || vboId == 0 || eboId == 0) {
             quadCount = 0
             return
         }
@@ -561,32 +639,54 @@ internal class Gles2dBatch {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, currentTextureId)
         GLES20.glUniform1i(uTexLoc, 0)
 
-        val strideBytes = FLOATS_PER_VERTEX * 4
-        vertexBuffer.position(0)
-        GLES20.glEnableVertexAttribArray(aPosLoc)
-        GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
-
-        vertexBuffer.position(2)
-        GLES20.glEnableVertexAttribArray(aUvLoc)
-        GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
-
-        vertexBuffer.position(4)
-        GLES20.glEnableVertexAttribArray(aColorLoc)
-        GLES20.glVertexAttribPointer(aColorLoc, 4, GLES20.GL_FLOAT, false, strideBytes, vertexBuffer)
-
-        indexBuffer.position(0)
-        GLES20.glDrawElements(
-            GLES20.GL_TRIANGLES,
-            quadCount * INDICES_PER_QUAD,
-            GLES20.GL_UNSIGNED_SHORT,
-            indexBuffer
+        // Subida con buffer orphaning (`GL_STREAM_DRAW`) en `GL_ARRAY_BUFFER` para evitar bloqueos de tile-GPU en Mali
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            floatCount * 4,
+            vertexBuffer,
+            GLES20.GL_STREAM_DRAW
         )
 
-        GLES20.glDisableVertexAttribArray(aPosLoc)
-        GLES20.glDisableVertexAttribArray(aUvLoc)
-        GLES20.glDisableVertexAttribArray(aColorLoc)
+        if (vaoId != 0) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES30.glBindVertexArray(vaoId)
+            GLES20.glDrawElements(
+                GLES20.GL_TRIANGLES,
+                quadCount * INDICES_PER_QUAD,
+                GLES20.GL_UNSIGNED_SHORT,
+                0
+            )
+            GLES30.glBindVertexArray(0)
+        } else {
+            val strideBytes = FLOATS_PER_VERTEX * 4
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, eboId)
+            GLES20.glEnableVertexAttribArray(aPosLoc)
+            GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, strideBytes, 0)
+            GLES20.glEnableVertexAttribArray(aUvLoc)
+            GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, strideBytes, 2 * 4)
+            GLES20.glEnableVertexAttribArray(aColorLoc)
+            GLES20.glVertexAttribPointer(aColorLoc, 4, GLES20.GL_FLOAT, false, strideBytes, 4 * 4)
+
+            GLES20.glDrawElements(
+                GLES20.GL_TRIANGLES,
+                quadCount * INDICES_PER_QUAD,
+                GLES20.GL_UNSIGNED_SHORT,
+                0
+            )
+
+            GLES20.glDisableVertexAttribArray(aPosLoc)
+            GLES20.glDisableVertexAttribArray(aUvLoc)
+            GLES20.glDisableVertexAttribArray(aColorLoc)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        }
 
         quadCount = 0
+    }
+
+    fun consumeFirstError(): Int {
+        return drainGlErrors()
     }
 
     fun releaseGl() {
@@ -600,13 +700,41 @@ internal class Gles2dBatch {
         circleRingTexId = 0
         pillTexId = 0
 
+        if (vaoId != 0) {
+            val vaos = intArrayOf(vaoId)
+            GLES30.glDeleteVertexArrays(1, vaos, 0)
+            vaoId = 0
+        }
+
+        val bufs = intArrayOf(vboId, eboId).filter { it != 0 }.toIntArray()
+        if (bufs.isNotEmpty()) {
+            GLES20.glDeleteBuffers(bufs.size, bufs, 0)
+        }
+        vboId = 0
+        eboId = 0
+
         if (programId != 0) {
             GLES20.glDeleteProgram(programId)
             programId = 0
         }
+        usingEs3Shader = false
     }
 
-    private fun createProgram(vsSource: String, fsSource: String): Int {
+    private fun drainGlErrors(): Int {
+        var firstErr = GLES20.GL_NO_ERROR
+        while (true) {
+            val err = GLES20.glGetError()
+            if (err == GLES20.GL_NO_ERROR) break
+            if (firstErr == GLES20.GL_NO_ERROR) firstErr = err
+        }
+        return firstErr
+    }
+
+    private fun createProgram(
+        vsSource: String,
+        fsSource: String,
+        bindExplicitAttribs: Boolean
+    ): Int {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, vsSource)
         if (vs == 0) return 0
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fsSource)
@@ -622,6 +750,11 @@ internal class Gles2dBatch {
         }
         GLES20.glAttachShader(prog, vs)
         GLES20.glAttachShader(prog, fs)
+        if (bindExplicitAttribs) {
+            GLES20.glBindAttribLocation(prog, ATTR_POS_LOC, "aPos")
+            GLES20.glBindAttribLocation(prog, ATTR_UV_LOC, "aUv")
+            GLES20.glBindAttribLocation(prog, ATTR_COLOR_LOC, "aColor")
+        }
         GLES20.glLinkProgram(prog)
         val linkStatus = IntArray(1)
         GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
@@ -674,7 +807,6 @@ internal class Gles2dBatch {
                     minOf(outerA, innerA)
                 }
                 val aInt = (alpha * 255f).toInt().coerceIn(0, 255)
-                // Premultiplied white (R=G=B=A)
                 pixels[y * size + x] = (aInt shl 24) or (aInt shl 16) or (aInt shl 8) or aInt
             }
         }
@@ -714,6 +846,7 @@ internal class Gles2dBatch {
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
         if (texId != 0) {
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)

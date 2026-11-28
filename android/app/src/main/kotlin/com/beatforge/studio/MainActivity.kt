@@ -198,12 +198,25 @@ private fun BeatForgeRootContent(
     aiState: AiAssistantUiState,
     viewModel: StudioViewModel
 ) {
+    val isGlesGameplayScreen = state.initialized &&
+        !state.isLoadingProject &&
+        state.hasSelectedProject &&
+        state.currentScreen == StudioScreen.Gameplay &&
+        RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend) != RenderBackendKind.Canvas2d
+
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(StudioColors.BgDark)
-            .displayCutoutPadding()
-            .imePadding()
+        modifier = if (isGlesGameplayScreen) {
+            Modifier
+                .fillMaxSize()
+                .displayCutoutPadding()
+                .imePadding()
+        } else {
+            Modifier
+                .fillMaxSize()
+                .background(StudioColors.BgDark)
+                .displayCutoutPadding()
+                .imePadding()
+        }
     ) {
         if (!state.initialized) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

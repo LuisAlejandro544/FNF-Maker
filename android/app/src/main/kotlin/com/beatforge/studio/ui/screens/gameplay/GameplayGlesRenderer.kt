@@ -7,8 +7,11 @@
 
 package com.beatforge.studio.ui.screens.gameplay
 
+import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +19,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -216,6 +219,7 @@ internal class GameplayGlesRenderer(
     private val ratingPool: RatingPopupPoolHolder,
     private val splashPool: SplashPoolHolder,
     private val onGlContextReady: (resolvedLabel: String) -> Unit,
+    private val onFirstFrameRendered: () -> Unit,
     private val onGlFatalFallback: (reason: String) -> Unit
 ) : GLSurfaceView.Renderer {
 
@@ -230,6 +234,7 @@ internal class GameplayGlesRenderer(
     @Volatile var eglRequestedMajor: Int = 3
     @Volatile var eglFellBackToEs2: Boolean = false
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val snap = GlRenderSnapshot()
     private val batch = Gles2dBatch()
     private val texCache = GlesTextureCache()
@@ -237,6 +242,8 @@ internal class GameplayGlesRenderer(
     private var viewW: Float = 1280f
     private var viewH: Float = 720f
     private var glInitializedOk: Boolean = false
+    private var firstDrawVerified: Boolean = false
+    private var firstFrameNotified: Boolean = false
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(
@@ -248,25 +255,41 @@ internal class GameplayGlesRenderer(
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        // Mantener el canal alfa del framebuffer en 1.0 para que el SurfaceView nunca trasluzca negro
+        GLES20.glBlendFuncSeparate(
+            GLES20.GL_ONE,
+            GLES20.GL_ONE_MINUS_SRC_ALPHA,
+            GLES20.GL_ZERO,
+            GLES20.GL_ONE
+        )
 
         val versionStr = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
         val parsedMajor = parseGlMajorVersion(versionStr)
         val effectiveMajor = minOf(parsedMajor, eglRequestedMajor.coerceAtLeast(2))
 
+        firstDrawVerified = false
         texCache.releaseAll()
+        texCache.refreshGlLimits()
+
         glInitializedOk = batch.initGl(effectiveMajor)
         if (!glInitializedOk) {
-            onGlFatalFallback("Error compilando shaders OpenGL ES")
+            mainHandler.post {
+                onGlFatalFallback("Error compilando shaders/buffers OpenGL ES")
+            }
             return
         }
 
+        warmupInitialTextures()
+
+        val fellBackInShader = effectiveMajor >= 3 && !batch.usingEs3Shader
         val resolvedLabel = when {
             effectiveMajor >= 3 && batch.usingEs3Shader -> "GLES 3.0"
-            eglFellBackToEs2 -> "GLES 2.0 (Fallback)"
+            eglFellBackToEs2 || fellBackInShader -> "GLES 2.0 (Fallback)"
             else -> "GLES 2.0"
         }
-        onGlContextReady(resolvedLabel)
+        mainHandler.post {
+            onGlContextReady(resolvedLabel)
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -285,6 +308,61 @@ internal class GameplayGlesRenderer(
         snap.copyFrom(frameState)
         if (snap.drawTick < 0L) return
 
+        renderCurrentSnapshot()
+
+        if (!firstDrawVerified) {
+            val drawErr = batch.consumeFirstError()
+            if (drawErr != GLES20.GL_NO_ERROR) {
+                if (batch.usingEs3Shader) {
+                    // Fallback automático en caliente a GLES 2.0 sin VAO si el driver rechazó el draw ES 3.0
+                    if (batch.initGl(2)) {
+                        batch.setViewport(viewW.roundToInt(), viewH.roundToInt())
+                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                        renderCurrentSnapshot()
+                        val retryErr = batch.consumeFirstError()
+                        if (retryErr == GLES20.GL_NO_ERROR) {
+                            firstDrawVerified = true
+                            mainHandler.post { onGlContextReady("GLES 2.0 (Fallback)") }
+                        } else {
+                            glInitializedOk = false
+                            mainHandler.post { onGlFatalFallback("Error OpenGL ES ($retryErr)") }
+                            return
+                        }
+                    } else {
+                        glInitializedOk = false
+                        mainHandler.post { onGlFatalFallback("Error inicializando fallback GLES 2.0") }
+                        return
+                    }
+                } else {
+                    glInitializedOk = false
+                    mainHandler.post { onGlFatalFallback("Error OpenGL ES ($drawErr)") }
+                    return
+                }
+            } else {
+                firstDrawVerified = true
+            }
+        }
+
+        if (!firstFrameNotified) {
+            firstFrameNotified = true
+            mainHandler.post { onFirstFrameRendered() }
+        }
+    }
+
+    private fun warmupInitialTextures() {
+        for (bmp in arrowBitmaps.values) texCache.getOrUploadBitmap(bmp)
+        for (bmp in receptorBitmaps.values) texCache.getOrUploadBitmap(bmp)
+        texCache.getOrUploadBitmap(hurtArrowXBitmap)
+        for (bmp in ratingBitmaps.values) texCache.getOrUploadBitmap(bmp)
+        texCache.getOrUploadBitmap(noteSplashBitmap)
+        for (loaded in compiledBitmapsByIndex) {
+            if (loaded != null) {
+                texCache.getOrUploadBitmap(loaded.bitmap)
+            }
+        }
+    }
+
+    private fun renderCurrentSnapshot() {
         texCache.beginFrame()
         batch.beginFrame()
 
@@ -333,6 +411,7 @@ internal class GameplayGlesRenderer(
 
     fun releaseGl() {
         glInitializedOk = false
+        firstDrawVerified = false
         texCache.releaseAll()
         batch.releaseGl()
     }
@@ -1017,6 +1096,8 @@ internal fun GameplayGlesSurface(
     frameState: GameplayFrameState,
     touchMaskState: GameplayTouchMaskState,
     preferEs3: Boolean,
+    waitingForInitialFrame: Boolean,
+    paused: Boolean,
     arrowBitmaps: Map<Int, ImageBitmap>,
     receptorBitmaps: Map<Int, ImageBitmap>,
     hurtArrowXBitmap: ImageBitmap?,
@@ -1027,11 +1108,15 @@ internal fun GameplayGlesSurface(
     splashPool: SplashPoolHolder,
     lanePalettes: List<ArrowLanePalette>,
     onGlContextReady: (resolvedLabel: String) -> Unit,
+    onFirstFrameRendered: () -> Unit,
     onGlFatalFallback: (reason: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    val currentOnContextReady by rememberUpdatedState(onGlContextReady)
+    val currentOnFirstFrame by rememberUpdatedState(onFirstFrameRendered)
+    val currentOnFatalFallback by rememberUpdatedState(onGlFatalFallback)
 
     val renderer = remember(frameState, touchMaskState, ratingPool, splashPool) {
         GameplayGlesRenderer(
@@ -1039,8 +1124,9 @@ internal fun GameplayGlesSurface(
             touchMaskState = touchMaskState,
             ratingPool = ratingPool,
             splashPool = splashPool,
-            onGlContextReady = onGlContextReady,
-            onGlFatalFallback = onGlFatalFallback
+            onGlContextReady = { label -> currentOnContextReady(label) },
+            onFirstFrameRendered = { currentOnFirstFrame() },
+            onGlFatalFallback = { reason -> currentOnFatalFallback(reason) }
         )
     }
 
@@ -1058,20 +1144,26 @@ internal fun GameplayGlesSurface(
         }
     }
 
-    LaunchedEffect(glViewRef) {
+    val desiredMode = if (paused && !waitingForInitialFrame) {
+        GLSurfaceView.RENDERMODE_WHEN_DIRTY
+    } else {
+        GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+
+    LaunchedEffect(glViewRef, desiredMode) {
         val view = glViewRef ?: return@LaunchedEffect
-        snapshotFlow {
-            (frameState.drawTick shl 6) xor touchMaskState.pressedMask.toLong()
-        }.collect {
-            view.requestRender()
-        }
+        view.renderMode = desiredMode
+        view.requestRender()
     }
 
     DisposableEffect(lifecycleOwner, glViewRef) {
         val view = glViewRef
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> view?.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    view?.onResume()
+                    view?.requestRender()
+                }
                 Lifecycle.Event.ON_PAUSE -> view?.onPause()
                 else -> Unit
             }
@@ -1089,9 +1181,17 @@ internal fun GameplayGlesSurface(
         modifier = modifier,
         factory = { context ->
             renderer.densityPx = context.resources.displayMetrics.density.coerceAtLeast(1f)
+            renderer.compiledBitmapsByIndex = compiledBitmapsByIndex
+            renderer.arrowBitmaps = arrowBitmaps
+            renderer.receptorBitmaps = receptorBitmaps
+            renderer.hurtArrowXBitmap = hurtArrowXBitmap
+            renderer.ratingBitmaps = ratingBitmaps
+            renderer.noteSplashBitmap = noteSplashBitmap
+            renderer.lanePalettes = lanePalettes
             try {
                 GLSurfaceView(context).apply {
-                    setEGLConfigChooser(StudioGlesConfigChooser())
+                    holder.setFormat(PixelFormat.RGBA_8888)
+                    setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
                     setEGLContextFactory(
                         StudioGlesContextFactory(preferEs3 = preferEs3) { actualMajor, fellBack ->
                             renderer.eglRequestedMajor = actualMajor
@@ -1100,7 +1200,7 @@ internal fun GameplayGlesSurface(
                     )
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
-                    renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                     glViewRef = this
                 }
             } catch (err: Throwable) {
@@ -1111,6 +1211,9 @@ internal fun GameplayGlesSurface(
         update = { view ->
             if (glViewRef !== view) {
                 glViewRef = view
+            }
+            if (view.renderMode != desiredMode) {
+                view.renderMode = desiredMode
             }
         }
     )

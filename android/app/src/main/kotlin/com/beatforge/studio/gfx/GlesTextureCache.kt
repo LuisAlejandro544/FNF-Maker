@@ -1,7 +1,7 @@
 // Archivo: android/app/src/main/kotlin/com/beatforge/studio/gfx/GlesTextureCache.kt
-// Propósito: Caché LRU y gestor de carga/liberación de texturas OpenGL ES en `GLThread`
+// Propósito: Caché LRU y gestor seguro de carga/liberación de texturas OpenGL ES en `GLThread`
 // para `ImageBitmap` (atlas, íconos, ratings, `RGB_565` y multipágina) y textos dinámicos
-// generados por scripts (`makeText`) sin fugas de memoria VRAM en 32 y 64 bits.
+// (`makeText`), respetando `GL_MAX_TEXTURE_SIZE` y `GL_UNPACK_ALIGNMENT = 1` en 32/64 bits.
 
 package com.beatforge.studio.gfx
 
@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import java.lang.ref.WeakReference
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal class CachedBitmapTexture(
@@ -60,6 +61,13 @@ internal class GlesTextureCache(
     }
 
     private var frameCounter: Long = 0L
+    private var maxTextureSize: Int = 4096
+
+    fun refreshGlLimits() {
+        val maxArr = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxArr, 0)
+        maxTextureSize = maxArr[0].coerceAtLeast(2048)
+    }
 
     fun beginFrame() {
         frameCounter += 1L
@@ -86,9 +94,7 @@ internal class GlesTextureCache(
             val tracked = existing.bitmapRef.get()
             if (tracked === androidBmp &&
                 !tracked.isRecycled &&
-                existing.generationId == genId &&
-                existing.width == androidBmp.width &&
-                existing.height == androidBmp.height
+                existing.generationId == genId
             ) {
                 existing.lastFrameUsed = frameCounter
                 return existing
@@ -170,16 +176,65 @@ internal class GlesTextureCache(
     }
 
     private fun uploadBitmapToGl(bmp: Bitmap): Int {
+        val maxSide = max(bmp.width, bmp.height)
+        var uploadBmp = bmp
+        var tempScaled: Bitmap? = null
+        if (maxSide > maxTextureSize) {
+            val ratio = maxTextureSize.toFloat() / maxSide.toFloat()
+            val targetW = (bmp.width * ratio).roundToInt().coerceAtLeast(1)
+            val targetH = (bmp.height * ratio).roundToInt().coerceAtLeast(1)
+            tempScaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
+            uploadBmp = tempScaled
+        }
+
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
-        if (texId == 0) return 0
+        if (texId == 0) {
+            tempScaled?.recycle()
+            return 0
+        }
+
+        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+            // Limpiar errores previos
+        }
+
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+
+        var uploadedOk = true
+        try {
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, uploadBmp, 0)
+        } catch (_: Throwable) {
+            uploadedOk = false
+        }
+        val glErr = GLES20.glGetError()
+        if (!uploadedOk || glErr != GLES20.GL_NO_ERROR) {
+            // Reintento seguro como copia ARGB_8888 estándar si el driver rechazó formato/config
+            val safeCopy = uploadBmp.copy(Bitmap.Config.ARGB_8888, false)
+            if (safeCopy != null) {
+                try {
+                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, safeCopy, 0)
+                    uploadedOk = GLES20.glGetError() == GLES20.GL_NO_ERROR
+                } catch (_: Throwable) {
+                    uploadedOk = false
+                } finally {
+                    safeCopy.recycle()
+                }
+            } else {
+                uploadedOk = false
+            }
+        }
+
+        tempScaled?.recycle()
+        if (!uploadedOk) {
+            deleteTexture(texId)
+            return 0
+        }
         return texId
     }
 
