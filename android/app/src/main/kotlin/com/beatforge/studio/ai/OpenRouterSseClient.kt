@@ -69,7 +69,7 @@ class OpenRouterSseClient {
             .addHeader("Authorization", "Bearer ${apiKey.trim()}")
             .addHeader("Content-Type", "application/json")
             .addHeader("HTTP-Referer", "https://beatforge.studio")
-            .addHeader("X-Title", "BeatForge Studio")
+            .addHeader("X-Title", "FunkyAnvil Mobile")
             .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 

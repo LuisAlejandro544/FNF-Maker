@@ -43,6 +43,8 @@ data class StudioUiState(
     val modFilesGuideDialogOpen: Boolean = false,
     val countdownAssetsDialogOpen: Boolean = false,
     val devApiDialogOpen: Boolean = false,
+    val changelogDialogOpen: Boolean = false,
+    val changelogMarkdown: String = "",
     val stagedArrowAtlasPngPath: String? = null,
     val stagedArrowAtlasXmlPath: String? = null,
     val audioPreviewPlaying: Boolean = false,

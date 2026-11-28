@@ -13,6 +13,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val isReleaseRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+
+val releaseStoreFilePath = System.getenv("RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning =
+    releaseStoreFilePath != null &&
+    file(releaseStoreFilePath).exists() &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
+val generatedChangelogAssetsDir = layout.buildDirectory.dir("generated/assets/changelog")
+
 android {
     namespace = "com.beatforge.studio"
     compileSdk = 35
@@ -23,22 +40,34 @@ android {
         // minSdk 26 (Android 8.0+) habilita AAudio nativo y WebP lossless completo en 32 y 64 bits
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 10000
+        versionName = "1.0.0"
     }
 
-    // Genera 2 APKs separados por arquitectura: 64 bits (arm64-v8a) y 32 bits (armeabi-v7a)
+    // En Debug genera 2 APKs (arm64-v8a y armeabi-v7a); en Release genera 3 APKs (+ universal)
     splits {
         abi {
             isEnable = true
             reset()
             include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = false
+            isUniversalApk = isReleaseRequested
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -52,10 +81,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Firma de debug temporal para permitir instalar el APK directo en Uptodown / prueba;
-            // puede reemplazarse con keystore propio en releaseSigning.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Usa el keystore configurado en GitHub Secrets si está disponible; si no, firma Debug temporal instalable
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -71,8 +104,8 @@ android {
 
     sourceSets {
         getByName("main") {
-            // Empaqueta los SKILL.md modulares del asistente IA dentro de assets/ del APK
-            assets.srcDirs("src/main/assets", "../../skills/beatforge_ai")
+            // Empaqueta los SKILL.md del asistente IA y el CHANGELOG.md sincronizado desde la raíz
+            assets.srcDirs("src/main/assets", "../../skills/beatforge_ai", generatedChangelogAssetsDir)
         }
     }
 }
@@ -96,15 +129,17 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // Cliente HTTP y SSE streaming para OpenRouter (licencia permisiva Apache-2.0)
+    // Cliente HTTP y SSE streaming para OpenRouter y GitHub Releases (licencia permisiva Apache-2.0)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-val isReleaseRequested = gradle.startParameter.taskNames.any {
-    it.contains("Release", ignoreCase = true)
+// Copia `/CHANGELOG.md` de la raíz a assets generados para mostrarlo al primer inicio de la app
+val syncChangelogToAssets by tasks.registering(Copy::class) {
+    from(file("../../CHANGELOG.md"))
+    into(generatedChangelogAssetsDir)
 }
 
 // Tarea obligatoria: compila las librerías nativas Rust (.so) en modo Debug para 32-bit y 64-bit
@@ -123,7 +158,7 @@ val buildRustDebug by tasks.registering(Exec::class) {
     )
 }
 
-// Tarea equivalente en Release cuando se solicite assembleRelease
+// Tarea equivalente en Release cuando se solicite assembleRelease (optimización LTO + strip de Cargo.toml)
 val buildRustRelease by tasks.registering(Exec::class) {
     group = "rust"
     description = "Compila pulse_android en Release con cargo-ndk para 32 bits (armeabi-v7a) y 64 bits (arm64-v8a)"
@@ -140,5 +175,6 @@ val buildRustRelease by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild") {
+    dependsOn(syncChangelogToAssets)
     dependsOn(if (isReleaseRequested) buildRustRelease else buildRustDebug)
 }

@@ -58,6 +58,10 @@ import {
   extractArrowSkinTailColor,
   fnv1a64Hex,
   fuseDeviceAndAAudioProbe,
+  isAllowedGitHubReleaseUrl,
+  isRemoteReleaseNewer,
+  parseReleaseSemver,
+  selectBestApkAsset,
   mapRotatedSpriteSample,
   migrateProjectDevApiVersion,
   optimizeScriptLoops,
@@ -3632,3 +3636,61 @@ test('accumulateOpenRouterSseToolCalls reassembles streamed text and indexed too
   });
 });
 
+test('isRemoteReleaseNewer rejects same tag, older version, drafts, and pre-releases', () => {
+  assert.deepEqual(parseReleaseSemver('v1.0.0'), [1, 0, 0]);
+  assert.equal(parseReleaseSemver('v1.1.0-beta.1'), null);
+
+  // Mismo tag o versión menor/igual: nunca descarga
+  assert.equal(isRemoteReleaseNewer('v1.0.0', '1.0.0', false, false), false);
+  assert.equal(isRemoteReleaseNewer('1.0.0', 'v1.0.0', false, false), false);
+  assert.equal(isRemoteReleaseNewer('v0.9.9', '1.0.0', false, false), false);
+
+  // Draft o pre-release (tanto bandera GitHub como sufijo tag): rechazado
+  assert.equal(isRemoteReleaseNewer('v1.1.0', '1.0.0', true, false), false);
+  assert.equal(isRemoteReleaseNewer('v1.1.0', '1.0.0', false, true), false);
+  assert.equal(isRemoteReleaseNewer('v1.1.0-rc.1', '1.0.0', false, false), false);
+  assert.equal(isRemoteReleaseNewer('v1.1.0-beta', '1.0.0', false, false), false);
+
+  // Release estable estrictamente superior con tag diferente: aceptado
+  assert.equal(isRemoteReleaseNewer('v1.0.1', '1.0.0', false, false), true);
+  assert.equal(isRemoteReleaseNewer('v1.2.0', '1.0.0', false, false), true);
+  assert.equal(isRemoteReleaseNewer('2.0.0', '1.9.4', false, false), true);
+});
+
+test('selectBestApkAsset chooses native 64-bit, 32-bit, or universal release APK and rejects untrusted hosts', () => {
+  const assets = [
+    {
+      name: 'FunkyAnvilMobile-v1.1.0-armeabi-v7a-release.apk',
+      downloadUrl: 'https://github.com/LuisAlejandro544/FNF-Maker/releases/download/v1.1.0/FunkyAnvilMobile-v1.1.0-armeabi-v7a-release.apk',
+      sizeBytes: 32_000_000,
+    },
+    {
+      name: 'FunkyAnvilMobile-v1.1.0-arm64-v8a-release.apk',
+      downloadUrl: 'https://github.com/LuisAlejandro544/FNF-Maker/releases/download/v1.1.0/FunkyAnvilMobile-v1.1.0-arm64-v8a-release.apk',
+      sizeBytes: 35_000_000,
+    },
+    {
+      name: 'FunkyAnvilMobile-v1.1.0-universal-release.apk',
+      downloadUrl: 'https://github.com/LuisAlejandro544/FNF-Maker/releases/download/v1.1.0/FunkyAnvilMobile-v1.1.0-universal-release.apk',
+      sizeBytes: 64_000_000,
+    },
+  ];
+
+  assert.equal(
+    selectBestApkAsset(assets, ['arm64-v8a', 'armeabi-v7a'])?.name,
+    'FunkyAnvilMobile-v1.1.0-arm64-v8a-release.apk',
+  );
+  assert.equal(
+    selectBestApkAsset(assets, ['armeabi-v7a', 'armeabi'])?.name,
+    'FunkyAnvilMobile-v1.1.0-armeabi-v7a-release.apk',
+  );
+  assert.equal(
+    selectBestApkAsset(assets, ['x86_64'])?.name,
+    'FunkyAnvilMobile-v1.1.0-universal-release.apk',
+  );
+
+  assert.equal(isAllowedGitHubReleaseUrl('https://github.com/LuisAlejandro544/FNF-Maker/releases/download/v1.1.0/a.apk'), true);
+  assert.equal(isAllowedGitHubReleaseUrl('https://objects.githubusercontent.com/github-production-release-asset/a.apk'), true);
+  assert.equal(isAllowedGitHubReleaseUrl('http://github.com/insecure.apk'), false);
+  assert.equal(isAllowedGitHubReleaseUrl('https://evil.example.com/fake.apk'), false);
+});

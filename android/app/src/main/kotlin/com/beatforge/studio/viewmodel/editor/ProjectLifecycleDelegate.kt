@@ -112,7 +112,7 @@ internal class ProjectLifecycleDelegate(
             if (helper.uiState.value.audioPreviewPlaying) {
                 NativeEngineBridge.nativeToggleAudioPreview(false, 0.0)
             }
-            val projName = helper.uiState.value.projects.firstOrNull { it.id == projectId }?.name ?: "Mod BeatForge"
+            val projName = helper.uiState.value.projects.firstOrNull { it.id == projectId }?.name ?: "Mod FunkyAnvil"
             helper.beginLoadingOverlay(projName, 0.18f, "Abriendo las notas y la música...")
             val raw = NativeEngineBridge.nativeOpenProject(projectId)
             helper.applyProjectSwitchResult(raw, navigateToHub = true)

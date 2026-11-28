@@ -8,6 +8,7 @@
 package com.beatforge.studio
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -15,6 +16,8 @@ import androidx.lifecycle.viewModelScope
 import com.beatforge.studio.ai.AiAssistantCoordinator
 import com.beatforge.studio.ai.AiAssistantUiState
 import com.beatforge.studio.gfx.RenderBackendKind
+import com.beatforge.studio.update.AppUpdateCoordinator
+import com.beatforge.studio.update.AppUpdateUiState
 import com.beatforge.studio.viewmodel.StudioBitmapLoader
 import com.beatforge.studio.viewmodel.StudioEditorDelegate
 import com.beatforge.studio.viewmodel.StudioGameplayCoordinator
@@ -33,7 +36,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val gameplayFrameState = GameplayFrameState()
 
     private val engineExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "BeatForgeEngineIO").apply { isDaemon = true }
+        Thread(r, "FunkyAnvilEngineIO").apply { isDaemon = true }
     }
     private val engineIoDispatcher = engineExecutor.asCoroutineDispatcher()
 
@@ -74,6 +77,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     )
     val aiState: StateFlow<AiAssistantUiState> = aiCoordinator.aiState
 
+    private val updateCoordinator = AppUpdateCoordinator(
+        app = application,
+        scope = viewModelScope,
+        uiState = _uiState
+    )
+    val updateState: StateFlow<AppUpdateUiState> = updateCoordinator.updateState
+
     private var pendingImportKind: ImportKind? = null
     private var pendingExportModProjectId: String? = null
     private var launchPickerCallback: ((Array<String>) -> Unit)? = null
@@ -84,6 +94,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(selectedTier = bitmapLoader.detectOptimalDeviceTier(application)) }
         editorDelegate.initializeEngine()
         aiCoordinator.initialize()
+        updateCoordinator.initialize()
     }
 
     override fun onCleared() {
@@ -128,7 +139,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             .lowercase()
             .replace(Regex("[^a-z0-9_-]+"), "_")
             .trim('_')
-            .ifBlank { "beatforge_mod" }
+            .ifBlank { "funkyanvil_mod" }
         launchExportModCallback?.invoke("$safeName.mod")
     }
 
@@ -205,6 +216,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun setDevApiDialogOpen(open: Boolean) {
         _uiState.update { it.copy(devApiDialogOpen = open) }
     }
+
+    fun openChangelogDialog() = updateCoordinator.openChangelogDialog()
+
+    fun dismissChangelogDialog() = updateCoordinator.dismissChangelogDialog()
+
+    fun checkForAppUpdates(manual: Boolean = true) = updateCoordinator.checkForUpdates(manual)
+
+    fun downloadAndInstallUpdate(context: Context) = updateCoordinator.downloadAndInstallUpdate(context)
+
+    fun openInstallPermissionSettings(context: Context) = updateCoordinator.openInstallUnknownAppsSettings(context)
+
+    fun openUpdateReleaseInBrowser(context: Context) = updateCoordinator.openReleaseInBrowser(context)
+
+    fun dismissUpdateDialog() = updateCoordinator.dismissUpdateDialog()
 
     fun upgradeProjectDevApi() = editorDelegate.upgradeProjectDevApi()
 

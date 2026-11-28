@@ -1,6 +1,6 @@
-# BeatForge Studio — Motor y Juego Modular de Mods de Ritmo
+# FunkyAnvil Mobile (`v1.0.0`) — Motor y Juego Modular de Mods de Ritmo
 
-BeatForge Studio (`com.beatforge.studio`) es un **motor de creación de mods de ritmo y juego horizontal jugable** para Android, construido con un núcleo nativo modular en **Rust** (`pulse_core`, `pulse_audio`, `pulse_scripting`, `pulse_android`), **audio AAudio en Rust puro** (sin C++), **Lua 5.4**, **TypeScript**, **JavaScript** y una interfaz moderna en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended**.
+FunkyAnvil Mobile (namespace interno `com.beatforge.studio`) es un **motor de creación de mods de ritmo y juego horizontal jugable** para Android, construido con un núcleo nativo modular en **Rust** (`pulse_core`, `pulse_audio`, `pulse_scripting`, `pulse_android`), **audio AAudio en Rust puro** (sin C++), **Lua 5.4**, **TypeScript**, **JavaScript** y una interfaz moderna en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended**.
 
 > **Nota sobre la vista web (`src/App.tsx`):** La aplicación web Vite muestra únicamente `Hello World` para compilar y previsualizar limpiamente en este entorno de navegador. Todo el motor nativo móvil, la interfaz Compose y la configuración Android residen de forma modular en `/engine`, `/android`, `/sdk` y `/.github/workflows`.
 
@@ -84,17 +84,31 @@ BeatForge Studio (`com.beatforge.studio`) es un **motor de creación de mods de 
 
 ---
 
-## Compilar los 2 APKs Debug sin PC (GitHub Actions Manual)
+## Compilar APKs sin PC (GitHub Actions Debug y Release)
 
-El proyecto está pensado para compilarse directamente en la nube desde tu teléfono y distribuirse en Uptodown o tiendas APK de terceros:
+El proyecto está pensado para compilarse directamente en la nube desde tu teléfono y distribuirse mediante GitHub Releases, Uptodown o tiendas APK de terceros:
 
-1. Sube este repositorio a tu cuenta de GitHub.
-2. Abre la pestaña **Actions** desde el navegador del teléfono.
-3. Selecciona el workflow **Compilar BeatForge Studio APK (Debug Manual)** y pulsa **Run workflow** (solo se ejecuta manualmente mediante `workflow_dispatch`; nunca se dispara automáticamente en `push` ni `pull_request`).
-4. El flujo utiliza caché (Rust, `cargo-ndk`, Gradle), descarga dependencias e instala targets de **64 bits** (`arm64-v8a`) y **32 bits** (`armeabi-v7a`).
-5. Al terminar, descarga el artefacto correspondiente a tu dispositivo:
-   - `BeatForgeStudio-64bit-arm64-v8a-Debug` (teléfonos modernos de 64 bits)
-   - `BeatForgeStudio-32bit-armeabi-v7a-Debug` (teléfonos de 32 bits)
+### 1. Compilación Manual Debug (`/.github/workflows/build-apk.yml`)
+1. Abre la pestaña **Actions** desde el navegador del teléfono.
+2. Selecciona el workflow **Compilar FunkyAnvil Mobile APK (Debug Manual)** y pulsa **Run workflow** (solo se ejecuta manualmente mediante `workflow_dispatch`; nunca en `push` ni `pull_request`).
+3. Al terminar, descarga el artefacto correspondiente a tu dispositivo:
+   - `FunkyAnvilMobile-64bit-arm64-v8a-Debug` (teléfonos modernos de 64 bits)
+   - `FunkyAnvilMobile-32bit-armeabi-v7a-Debug` (teléfonos de 32 bits)
+
+### 2. Compilación Automática Release + 3 APKs en Assets (`/.github/workflows/build-release-apk.yml`)
+- Se activa **únicamente cuando publicas un Release oficial en GitHub** (`on: release: types: [published]`).
+- Compila en modo **Release optimizado** (Cargo `--release` con LTO/strip + R8 `isMinifyEnabled` + `isShrinkResources`), adjunta `CHANGELOG.md` si no redactaste notas manuales y sube **3 APKs** directamente a los **Assets** del Release:
+  - `FunkyAnvilMobile-<tag>-arm64-v8a-release.apk` (64 bits)
+  - `FunkyAnvilMobile-<tag>-armeabi-v7a-release.apk` (32 bits)
+  - `FunkyAnvilMobile-<tag>-universal-release.apk` (Universal 32+64 bits)
+- Los APKs **Release** incluyen el buscador automático de actualizaciones contra `https://github.com/LuisAlejandro544/FNF-Maker/releases` (descarga exclusivamente versiones estables más nuevas con tag distinto, ignorando *pre-releases* y borradores) y muestran las novedades de `CHANGELOG.md` en el primer inicio de cada versión.
+
+#### GitHub Secrets necesarios para firmar los APKs Release
+Configura estos 4 secrets en **Settings → Secrets and variables → Actions** del repositorio para firmar todos los Releases con tu misma llave:
+- `ANDROID_KEYSTORE_BASE64`: Archivo `.jks` codificado en Base64 (una sola línea).
+- `ANDROID_KEYSTORE_PASSWORD`: Contraseña del archivo keystore.
+- `ANDROID_KEY_ALIAS`: Alias de la llave dentro del keystore.
+- `ANDROID_KEY_PASSWORD`: Contraseña de ese alias.
 
 ---
 
@@ -102,7 +116,7 @@ El proyecto está pensado para compilarse directamente en la nube desde tu telé
 
 También puedes abrir esta misma guía dentro de la app tocando **`¿Dónde van?`** en **Sprites** o **`?`** en **Escena** (`ModFilesGuideDialog`):
 
-| Archivo del Mod | Dónde se importa en BeatForge Studio | Dónde suele estar en la carpeta de un mod |
+| Archivo del Mod | Dónde se importa en FunkyAnvil Mobile | Dónde suele estar en la carpeta de un mod |
 | :--- | :--- | :--- |
 | **Hoja de Sprites** (`.png` / `.webp` / `.astc`) | **Sprites** → `PNG / ASTC` (o **Escena** → `Subir PNG/.astc`) | `images/characters/` o `mods/images/characters/` (fondos/props en `images/backgrounds/` o `stages/<nombre>/`) |
 | **Recorte de Animaciones** (`.xml` Sparrow / `.json` Atlas) | **Sprites** → `XML / JSON` | En la misma carpeta que la imagen: `images/characters/<personaje>.xml` o `spritemap1.json` + `Animation.json` |
@@ -119,6 +133,7 @@ También puedes abrir esta misma guía dentro de la app tocando **`¿Dónde van?
 
 ## Documentación Relacionada
 
+- `CHANGELOG.md` — Historial de lanzamientos y novedades (`v1.0.0`, mostrado también al primer inicio).
 - `STRUCTURE.md` — Árbol completo de carpetas y propósito de cada módulo Rust y Kotlin Compose.
 - `ROADMAP.md` — Fases completadas y próximos hitos del motor y comunidad.
 - `AI_CONTEXT.md` — Contexto técnico profundo (crates Rust, AAudio puro, JNI, Jetpack Compose, `oxc`).

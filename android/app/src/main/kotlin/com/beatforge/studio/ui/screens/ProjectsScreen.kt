@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NewReleases
+import com.beatforge.studio.BuildConfig
 import com.beatforge.studio.ProjectSummary
 import com.beatforge.studio.gfx.GfxCapabilities
 import com.beatforge.studio.gfx.RenderBackendKind
@@ -76,7 +78,8 @@ fun ProjectsScreen(
     onOpenProject: (projectId: String) -> Unit,
     onExportProject: (projectId: String, projectName: String) -> Unit,
     onDuplicateProject: (projectId: String) -> Unit,
-    onDeleteProject: (projectId: String) -> Unit
+    onDeleteProject: (projectId: String) -> Unit,
+    onOpenChangelog: () -> Unit = {}
 ) {
     var createDialogOpen by remember { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<ProjectSummary?>(null) }
@@ -122,7 +125,7 @@ fun ProjectsScreen(
                     Column {
                         Text(
                             text = if (isLobbyMode) {
-                                "BeatForge Studio · Menú Principal (${projects.size})"
+                                "FunkyAnvil Mobile · Menú Principal (${projects.size})"
                             } else {
                                 "Proyectos Guardados (${projects.size})"
                             },
@@ -177,6 +180,29 @@ fun ProjectsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    OutlinedButton(
+                        onClick = onOpenChangelog,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StudioColors.AccentAmber.copy(alpha = 0.65f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.NewReleases,
+                            contentDescription = null,
+                            tint = StudioColors.AccentAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "v${BuildConfig.VERSION_NAME}",
+                            color = StudioColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
                     if (!isLobbyMode && onReturnToLobby != null) {
                         OutlinedButton(
                             onClick = onReturnToLobby,
@@ -560,7 +586,7 @@ private fun NewProjectDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, author: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("Nuevo Mod BeatForge") }
+    var name by remember { mutableStateOf("Nuevo Mod FunkyAnvil") }
     var author by remember { mutableStateOf("Creador") }
 
     AlertDialog(
@@ -592,7 +618,7 @@ private fun NewProjectDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cleanName = name.trim().ifBlank { "Nuevo Mod BeatForge" }
+                    val cleanName = name.trim().ifBlank { "Nuevo Mod FunkyAnvil" }
                     val cleanAuthor = author.trim().ifBlank { "Creador" }
                     onConfirm(cleanName, cleanAuthor)
                 },

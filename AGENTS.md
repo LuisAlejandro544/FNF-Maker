@@ -34,9 +34,10 @@ Cualquier agente de programación o colaborador que modifique este repositorio *
 
 ## 5. Flujo de GitHub Actions
 - `.github/workflows/build-apk.yml` debe activarse **únicamente de forma manual (`workflow_dispatch`)**. No añadas triggers `push` ni `pull_request`.
-- Debe mantener caché de Rust, `cargo-ndk` y Gradle, compilar `assembleDebug` y subir **2 artefactos separados**:
-  - `BeatForgeStudio-64bit-arm64-v8a-Debug`
-  - `BeatForgeStudio-32bit-armeabi-v7a-Debug`
+  - Debe mantener caché de Rust, `cargo-ndk` y Gradle, compilar `assembleDebug` y subir **2 artefactos separados**:
+    - `FunkyAnvilMobile-64bit-arm64-v8a-Debug`
+    - `FunkyAnvilMobile-32bit-armeabi-v7a-Debug`
+- `.github/workflows/build-release-apk.yml` debe activarse **únicamente al publicar un Release (`on: release: types: [published]`)** y subir directamente a los Assets del Release los **3 APKs optimizados** (`arm64-v8a`, `armeabi-v7a` y `universal`) junto con `CHANGELOG.md`.
 
 ## 6. Verificación y Honestidad Técnica
 - En este entorno web sin `rustc` ni Android SDK, verifica siempre:

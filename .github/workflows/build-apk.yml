@@ -5,7 +5,7 @@
 # utiliza caché para Rust (`Swatinem/rust-cache`), `cargo-ndk` y Gradle,
 # compila en modo Debug y sube 2 APKs separados (64 bits `arm64-v8a` y 32 bits `armeabi-v7a`).
 
-name: Compilar BeatForge Studio APK (Debug Manual)
+name: Compilar FunkyAnvil Mobile APK (Debug Manual)
 
 on:
   workflow_dispatch:
@@ -89,13 +89,13 @@ jobs:
       - name: Subir APK 64 bits (arm64-v8a Debug)
         uses: actions/upload-artifact@v5
         with:
-          name: BeatForgeStudio-64bit-arm64-v8a-Debug
+          name: FunkyAnvilMobile-64bit-arm64-v8a-Debug
           path: android/app/build/outputs/apk/debug/*arm64-v8a*debug.apk
           if-no-files-found: error
 
       - name: Subir APK 32 bits (armeabi-v7a Debug)
         uses: actions/upload-artifact@v5
         with:
-          name: BeatForgeStudio-32bit-armeabi-v7a-Debug
+          name: FunkyAnvilMobile-32bit-armeabi-v7a-Debug
           path: android/app/build/outputs/apk/debug/*armeabi-v7a*debug.apk
           if-no-files-found: error

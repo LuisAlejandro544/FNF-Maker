@@ -197,7 +197,7 @@ fun ModFilesGuideDialog(
                                     fontSize = 12.5.sp
                                 )
                                 Text(
-                                    text = "En BeatForge Studio: ${entry.whereInStudio}",
+                                    text = "En FunkyAnvil Mobile: ${entry.whereInStudio}",
                                     color = StudioColors.TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.sp

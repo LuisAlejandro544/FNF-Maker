@@ -1,6 +1,6 @@
-# AI Context — Arquitectura Técnica de BeatForge Studio
+# AI Context — Arquitectura Técnica de FunkyAnvil Mobile (`v1.0.0`)
 
-Este archivo concentra el contexto técnico profundo necesario para entender cómo interactúan **Rust** (lógica, audio AAudio puro, scripting y rasterizado), **JNI**, **Kotlin Coroutines (`Dispatchers.IO`)** y **Jetpack Compose + Material 3** dentro de **BeatForge Studio**.
+Este archivo concentra el contexto técnico profundo necesario para entender cómo interactúan **Rust** (lógica, audio AAudio puro, scripting y rasterizado), **JNI**, **Kotlin Coroutines (`Dispatchers.IO`)** y **Jetpack Compose + Material 3** dentro de **FunkyAnvil Mobile** (namespace interno `com.beatforge.studio`).
 
 ---
 
@@ -13,7 +13,7 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
 2. **Motor Móvil Real (`/engine`, `/android`, `/sdk`)**:
    - Toda la lógica del juego, parseo de charts, decodificación de audio, mezcla en tiempo real, XML Sparrow, scripting Lua/TS/JS, SVG `resvg`, compilación en caliente (`rayon`) y simulación de gameplay vive en **Rust** (`/engine`).
    - Toda la interfaz gráfica horizontal, edición de texto con teclado nativo, navegación por pantallas y renderizado Compose Canvas vive en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended** (`/android`), conectado al motor mediante **JNI directo (`NativeEngineBridge.kt` ↔ `pulse_android`)**.
-   - El contenedor del entorno web no tiene `rustc` ni Android NDK instalados localmente; la compilación nativa de las arquitecturas `arm64-v8a` (64 bits) y `armeabi-v7a` (32 bits) se ejecuta mediante GitHub Actions (`.github/workflows/build-apk.yml`).
+   - El contenedor del entorno web no tiene `rustc` ni Android NDK instalados localmente; la compilación nativa de las arquitecturas `arm64-v8a` (64 bits), `armeabi-v7a` (32 bits) y `universal` (Release) se ejecuta mediante GitHub Actions (`.github/workflows/build-apk.yml` para Debug manual y `.github/workflows/build-release-apk.yml` para Releases publicados).
 
 ---
 
@@ -159,7 +159,7 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
 
 ## 4. Política de Licencias y Propiedad Intelectual
 - **Cero licencias copyleft fuertes/débiles**: Todas las dependencias Rust y Android son **MIT**, **Apache-2.0**, **Zlib** o equivalentes permisivas. Se descartaron librerías MPL-2.0 / GPL / LGPL (por ejemplo, se usa `lewton` + `hound` + `rmp3` en lugar de `symphonia`, y `texture2ddecoder` es `MIT OR Apache-2.0`).
-- **Sin marcas registradas**: Prohibido incluir nombres de personajes, canciones o archivos con derechos de autor de terceros. La marca del proyecto es **BeatForge Studio** y las flechas por defecto son SVG geométricos originales (`sdk/assets/arrows/`).
+- **Sin marcas registradas**: Prohibido incluir nombres de personajes, canciones o archivos con derechos de autor de terceros. La marca del proyecto es **FunkyAnvil Mobile** y las flechas por defecto son SVG geométricos originales (`sdk/assets/arrows/`).
 
 ---
 
@@ -198,4 +198,18 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
   - Expone herramientas en `AiPatchEngine`: `list_scripts`, `read_script` (con `start_line`/`end_line`), **`patch_script`** (parche único `old_text -> new_text` + guardado en Rust + `nativeValidateScript`), `create_script`, **`list_stage_sprites`** (nombres, IDs, roles, posiciones, visibilidad, animaciones y cámaras **sin enviar imágenes**), `get_chart_timing_info` y `read_skill`.
 - **"API de desarrollo" (`pulse_core/src/project/dev_api.rs` + `DevApiDialog.kt`)**:
   - `CURRENT_DEV_API_VERSION = 2`. Todo mod nuevo nace en la versión vigente; los proyectos heredados sin campo inician en `v1` (`LEGACY_DEV_API_VERSION`) y pueden migrarse explícitamente desde `HubScreen` (`DevApiDialog` → `nativeUpgradeProjectDevApi()`), conservando todos sus charts, pistas, sprites y scripts.
+
+---
+
+## 7. Release Optimizado (`v1.0.0`), `CHANGELOG.md` al Primer Inicio y Auto-Actualizador
+
+- **Compilación Release y 3 APKs (`/.github/workflows/build-release-apk.yml` + `android/app/build.gradle.kts`)**:
+  - Se dispara exclusivamente en `on: release: types: [published]` (ignorando drafts).
+  - Usa `versionCode = 10000`, `versionName = "1.0.0"`, Cargo `build --release` (con LTO/strip en `engine/Cargo.toml`), `isMinifyEnabled = true`, `isShrinkResources = true`, `splits.abi.isUniversalApk = isReleaseRequested` y firma con `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD` desde GitHub Secrets (respaldo Debug temporal si no están definidos para no generar APKs sin firma).
+  - Sube **3 APKs** directamente a los Assets del Release (`arm64-v8a`, `armeabi-v7a` y `universal`) y adjunta `CHANGELOG.md` si la descripción del Release está vacía.
+- **Cartel de Novedades (`CHANGELOG.md` + `ChangelogWelcomeDialog.kt`)**:
+  - `syncChangelogToAssets` copia `/CHANGELOG.md` a los assets generados de Android; `AppUpdateCoordinator` comprueba `SharedPreferences` (`last_seen_changelog_version`) y abre `ChangelogWelcomeDialog` la primera vez que se ejecuta cada versión (reabrible desde el botón `v1.0.0` en `ProjectsScreen`).
+- **Buscador Automático de Actualizaciones solo en Release (`android/.../update/` + `AppUpdateDialog.kt`)**:
+  - Corre únicamente cuando `!BuildConfig.DEBUG` sobre `Dispatchers.IO` consultando `https://api.github.com/repos/LuisAlejandro544/FNF-Maker/releases`.
+  - `GitHubReleaseUpdateChecker.isRemoteReleaseNewer()` rechaza `draft == true`, `prerelease == true`, sufijos SemVer `-alpha`/`-beta`/`-rc`, tags iguales al instalado y versiones menores o iguales; solo descarga lanzamientos estables estrictamente más nuevos, seleccionando automáticamente el asset `arm64-v8a`, `armeabi-v7a` o `universal` según `Build.SUPPORTED_ABIS` e instalándolo con `FileProvider` + `REQUEST_INSTALL_PACKAGES`.
 

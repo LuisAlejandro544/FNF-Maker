@@ -89,7 +89,7 @@ class AiPatchEngine(
             put(
                 toolDef(
                     name = "read_skill",
-                    description = "Lee el contenido completo de un SKILL.md interno de BeatForge Studio.",
+                    description = "Lee el contenido completo de un SKILL.md interno de FunkyAnvil Mobile.",
                     properties = JSONObject().apply {
                         put("skill_id", strProp("ID del skill (ej. '01_scripting_api', '02_psych_migration', '03_stage_sprites_camera', '04_chart_events_dev_api')"))
                     },

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Archivo: android/app/src/main/res/xml/file_paths.xml
+  Propósito: Expone de forma segura la subcarpeta temporal `cacheDir/updates/` mediante
+  `FileProvider` para lanzar el instalador nativo de Android sobre APKs descargados
+  desde GitHub Releases en compilaciones Release.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
+</paths>

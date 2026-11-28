@@ -379,7 +379,7 @@ class AiAssistantCoordinator(
                     .append("`, lenguaje=").append(activeScript.language).append(")\n")
             }
             if (enabledSkills.isNotEmpty()) {
-                append("\n## Skills modulares de BeatForge Studio activos\n")
+                append("\n## Skills modulares de FunkyAnvil Mobile activos\n")
                 enabledSkills.forEach { sk ->
                     append("\n### Skill [").append(sk.id).append("]: ").append(sk.title).append("\n")
                     append(sk.content).append("\n")

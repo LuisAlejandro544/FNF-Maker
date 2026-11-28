@@ -1,6 +1,6 @@
-# Roadmap — BeatForge Studio
+# Roadmap — FunkyAnvil Mobile
 
-Hoja de ruta técnica y de producto para **BeatForge Studio** (`com.beatforge.studio`).
+Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.0.0`, namespace `com.beatforge.studio`).
 
 ---
 
@@ -19,8 +19,9 @@ Hoja de ruta técnica y de producto para **BeatForge Studio** (`com.beatforge.st
   - Integración obligatoria de `cargo-ndk` en `preBuild` generando 2 APKs separados (`arm64-v8a` 64 bits y `armeabi-v7a` 32 bits).
 - [x] **SDK & Pruebas (`/sdk`)**:
   - Definiciones `.d.ts` (`switchCamera`, `getActiveCamera`, `setCameraFollowPos`, `clearCameraFollowPos`, `setCameraClamp`, `getGfSection`, `setCameraVignette`, `tweenCameraVignette`, `clearCameraVignette`, `getCameraVignetteAlpha`, `triggerGameOver`, `isGameOver`, `onGameOver`, `noteType`), scripts de muestra (`.lua`, `.ts`, `.js`), flechas SVG originales (incluyendo `hurt_x.svg`) y suite de pruebas unitarias TypeScript (`tsx --test`) cubriendo **API de desarrollo (`migrateProjectDevApiVersion`), parcheo parcial (`applyScriptPartialPatch`), contexto sin imágenes (`buildNonImageStageSpritesContext`), acumulador SSE (`accumulateOpenRouterSseToolCalls`)**, `chart.json`, multicámara/viñeta, countdown, `.astc`, `.json` sprites, `BFGP` v2, notas X, audio DSP/Lookahead/AAudio, `atlas_repack`, `timeline`, `RGB_565`+`exoquant`, Vanilla `.mod` y centrado universal.
-- [x] **Workflow GitHub Actions Manual (`build-apk.yml`)**:
-  - Disparo exclusivo `workflow_dispatch`, caché de Rust/Cargo/Gradle y subida de los 2 APKs Debug.
+- [x] **Workflows GitHub Actions (`build-apk.yml` + `build-release-apk.yml`)**:
+  - `build-apk.yml`: disparo exclusivo `workflow_dispatch`, caché de Rust/Cargo/Gradle y subida de los 2 APKs Debug.
+  - `build-release-apk.yml`: disparo exclusivo al publicar un Release en GitHub, compilando con Rust `--release` + R8/ShrinkResources y subiendo los 3 APKs (`arm64-v8a`, `armeabi-v7a`, `universal`) + `CHANGELOG.md` a los Assets del Release.
 
 ---
 
@@ -50,12 +51,14 @@ Hoja de ruta técnica y de producto para **BeatForge Studio** (`com.beatforge.st
 
 ---
 
-## Fase 4 — Distribución en Uptodown y Tiendas de Terceros
+## Fase 4 — Distribución Oficial v1.0.0, Release Automático y Actualizaciones
 
-- [ ] **Perfil Release Optimizado (LTO + Strip)**:
-  - Opción en workflow manual para compilar APKs `Release` firmados con keystore configurado vía GitHub Secrets.
-- [ ] **Iconos Adaptativos y Banner Horizontal**:
-  - Recursos `mipmap-*` originales libres de derechos (`branding/`) para publicación limpia en Uptodown y tiendas APK alternativas.
-- [ ] **Pruebas Automatizadas Rust en CI**:
-  - Paso adicional de `cargo test --workspace` en host Linux dentro de GitHub Actions antes del cross-compile Android.
+- [x] **Perfil Release Optimizado (LTO + Strip + R8 + 3 APKs) (`v1.0.0`)**:
+  - Workflow automático `build-release-apk.yml` activado al publicar un Release en GitHub, generando **3 APKs** (`arm64-v8a`, `armeabi-v7a` y `universal`) firmados con GitHub Secrets y subidos directamente a los Assets del Release junto con `CHANGELOG.md`.
+- [x] **Buscador Automático de Actualizaciones (solo Release) y Cartel `CHANGELOG.md` al Primer Inicio**:
+  - Comprobación automática en `https://github.com/LuisAlejandro544/FNF-Maker/releases` únicamente cuando `!BuildConfig.DEBUG`, filtrando estrictamente *pre-releases*, borradores y tags iguales/anteriores, descargando en `Dispatchers.IO` e instalando mediante `FileProvider` (`ChangelogWelcomeDialog` + `AppUpdateDialog`).
+- [x] **Pruebas Automatizadas Rust en CI**:
+  - Ejecución automática de `cargo test --workspace --no-fail-fast` en ambos workflows (`build-apk.yml` y `build-release-apk.yml`) antes del cross-compile Android.
+- [ ] **Iconos Adaptativos y Banner Horizontal Actualizados**:
+  - Renovar recursos gráficos finales de tienda (`branding/`) con la identidad visual definitiva de **FunkyAnvil Mobile**.
 

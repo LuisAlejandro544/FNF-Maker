@@ -1,4 +1,4 @@
-# Estructura del Proyecto — BeatForge Studio
+# Estructura del Proyecto — FunkyAnvil Mobile (`v1.0.0`)
 
 Este documento describe el árbol modular del repositorio y la responsabilidad de cada carpeta y archivo.
 
@@ -6,7 +6,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 .
 ├── .github/
 │   └── workflows/
-│       └── build-apk.yml                # CI manual (workflow_dispatch): compila 2 APKs Debug (64b + 32b)
+│       ├── build-apk.yml                # CI manual (workflow_dispatch): compila 2 APKs Debug (64b + 32b)
+│       └── build-release-apk.yml        # CI automático en Release (published): compila 3 APKs Release (64b, 32b, universal) y los sube al Release con CHANGELOG.md
 │
 ├── src/                                 # Cascarón Web Vite/React ("Hello World" para entorno AI Studio)
 │   ├── App.tsx                          # Vista mínima Hello World (mantiene compilación web verde)
@@ -182,16 +183,18 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── gradle.properties
 │   ├── gradle/wrapper/gradle-wrapper.properties
 │   └── app/
-│       ├── build.gradle.kts             # Splits 32b/64b, Compose BOM, Material Icons Extended y cargo-ndk en preBuild
-│       ├── proguard-rules.pro           # Reglas JNI para NativeEngineBridge y SafFileBridge
+│       ├── build.gradle.kts             # Splits 32b/64b (+ universal en Release), v1.0.0, R8/ShrinkResources, firma Release desde env vars, syncChangelogToAssets y cargo-ndk
+│       ├── proguard-rules.pro           # Reglas JNI para NativeEngineBridge, SafFileBridge, update/**, audio/**, gfx/**, models/** y FileProvider
 │       └── src/main/
-│           ├── AndroidManifest.xml      # `sensorLandscape`, `<uses-feature>` opcional para OpenGL ES 2.0 y Vulkan, iconos y permisos Android 8..15
+│           ├── AndroidManifest.xml      # `sensorLandscape`, `REQUEST_INSTALL_PACKAGES`, `FileProvider`, `<uses-feature>` GLES/Vulkan y permisos Android 8..15
 │           ├── res/
 │           │   ├── drawable/
 │           │   │   └── ic_launcher_monochrome.xml # Silueta monocroma VectorDrawable (Android 13+)
 │           │   ├── mipmap-anydpi-v26/   # Adaptive Icons (`ic_launcher.xml`, `ic_launcher_round.xml`)
 │           │   ├── mipmap-mdpi..xxxhdpi/# Iconos PNG `ic_launcher`, `ic_launcher_round`, `_foreground` y `_background`
-│           │   └── values/strings.xml
+│           │   ├── xml/
+│           │   │   └── file_paths.xml   # Rutas `FileProvider` para instalar APKs descargados desde `cacheDir/updates/`
+│           │   └── values/strings.xml   # `app_name = FunkyAnvil Mobile`
 │           └── kotlin/com/beatforge/studio/
 │               ├── MainActivity.kt      # ComponentActivity + Lobby inicial/Pantalla de carga + OpenDocument/CreateDocument (.json, .mod, NOTE_assets)
 │               ├── CrashReportActivity.kt # Pantalla aislada (:crash) para copiar diagnóstico técnico en teléfono
@@ -206,8 +209,13 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── GameplayModels.kt # `CompileReportSnapshot` (incl. rutas countdown/íconos), `ProjectSnapshot`, `ScriptSnapshot` y `GameplayStep`
 │               │   ├── StudioJsonHelpers.kt # Helpers internos `org.json` (mapas, listas, cámara, countdown, timeline windows y acústica)
 │               │   └── StudioJsonParser.kt # Deserializador principal `StudioJsonParser` hacia snapshots Kotlin
-│               ├── StudioUiState.kt     # Estado reactivo (`hasSelectedProject`, `isLoadingProject`, `debug*`, `stagedArrowAtlas*`) y `LoadedEntityBitmap` (`extraPages` + `pageAt()`)
-│               ├── StudioViewModel.kt   # Coordinador principal (`StateFlow`) que delega en `viewmodel/*` sobre `Dispatchers.IO`
+│               ├── StudioUiState.kt     # Estado reactivo (`hasSelectedProject`, `isLoadingProject`, `changelogDialogOpen`, `debug*`, `stagedArrowAtlas*`) y `LoadedEntityBitmap`
+│               ├── StudioViewModel.kt   # Coordinador principal (`StateFlow`) que delega en `viewmodel/*`, `ai/*` y `update/*` sobre `Dispatchers.IO`
+│               ├── update/              # Subsistema de novedades (`CHANGELOG.md`) y actualizador automático Release-only (GitHub Releases)
+│               │   ├── AppUpdateModels.kt          # Modelos inmutables (`AppUpdateReleaseInfo`, `GitHubReleaseAsset`, `AppUpdateUiState`, `ChangelogSection`)
+│               │   ├── GitHubReleaseUpdateChecker.kt # Cliente OkHttp + SemVer estricto (rechaza drafts/pre-releases/mismo tag) + selector `arm64-v8a`/`armeabi-v7a`/`universal`
+│               │   ├── AppUpdatePrefsStore.kt      # `SharedPreferences` de versión vista + lector y parser de `CHANGELOG.md` desde assets
+│               │   └── AppUpdateCoordinator.kt     # Cartel de bienvenida en primer inicio y descarga/instalación `FileProvider` solo en `!BuildConfig.DEBUG`
 │               ├── audio/               # Sondeo físico del audio de Android (sin bloqueos en UI)
 │               │   └── AndroidAudioDeviceProbe.kt # Consulta `AudioManager` + cruce exacto `AudioDeviceInfo.id == aaudioDeviceId` en `Dispatchers.IO` (`aaudioMatched`)
 │               ├── ai/                  # Subsistema del Asistente IA (OpenRouter SSE streaming + tool calling + Skills .md)
@@ -241,13 +249,15 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   ├── StudioLoadingVisuals.kt# Anillos y barras animadas de carga del estudio
 │                   │   └── CodeEditorWithLineNumbers.kt # Editor de código Compose puro con números de línea 1:1, coloreado sintáctico y barra rápida móvil
 │                   ├── popups/
-│                   │   ├── ArrowSkinDialog.kt     # Modal para personalizar flechas `.svg` o importar 2 pasos `NOTE_assets.png + .xml` (+ vista Nota X)
-│                   │   ├── CharacterIconsDialog.kt# Modal para íconos normal/perdiendo (auto-split 2-frame) y barra de vida .svg
+│                   │   ├── AppUpdateDialog.kt       # Modal de actualización estable desde GitHub Releases con progreso y activación del instalador APK
+│                   │   ├── ArrowSkinDialog.kt       # Modal para personalizar flechas `.svg` o importar 2 pasos `NOTE_assets.png + .xml` (+ vista Nota X)
+│                   │   ├── ChangelogWelcomeDialog.kt# Modal automático al primer inicio de cada versión conectado con `CHANGELOG.md`
+│                   │   ├── CharacterIconsDialog.kt  # Modal para íconos normal/perdiendo (auto-split 2-frame) y barra de vida .svg
 │                   │   ├── CountdownAssetsDialog.kt # Modal 2 · 1 · ¡YA! (imagen/XML por paso + voz/SFX separada + botón Probar)
 │                   │   ├── DevApiDialog.kt          # Modal de "API de desarrollo": muestra versión del mod, historial y migración segura a v2
 │                   │   ├── ChartJsonDetailsDialog.kt # Modal para editar metadatos `chart.json`, `changeBPM`, eventos e intro UI Blackout (hasta 600 s)
-│                   │   ├── ChartStepCueDialog.kt  # Modal coordinador en columna `#` que aloja las 5 pestañas de `ui/popups/chart_cue/` y lista de eventos activos
-│                   │   ├── chart_cue/             # Submódulos UI de pestañas del modal de cues del chart
+│                   │   ├── ChartStepCueDialog.kt    # Modal coordinador en columna `#` que aloja las 5 pestañas de `ui/popups/chart_cue/` y lista de eventos activos
+│                   │   ├── chart_cue/               # Submódulos UI de pestañas del modal de cues del chart
 │                   │   │   ├── ChartCueModels.kt      # Estado compartido `ChartCueDialogState`, enum `VisibilityAction` y paletas preset de flash/viñeta
 │                   │   │   ├── CueSharedComponents.kt # Chips, botones de pestaña y banner de estado de escena en el paso
 │                   │   │   ├── CueVisibilityTab.kt    # Pestaña 0: Swaps de visibilidad (`Stage Swap`) y reciclaje de RAM
@@ -255,7 +265,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   │   ├── CueCharactersTab.kt    # Pestaña 2: `Change Character` y `Preload Sprite` manual
 │                   │   │   ├── CueBlackoutTab.kt      # Pestaña 3: `UI Blackout` Inicio→Fin / ocultar flechas y acceso a `ui_blackout.lua`
 │                   │   │   └── CueCameraTab.kt        # Pestaña 4: `Switch Camera`, `Camera Follow Pos`, `ZoomCamera`, pulso y `Camera Vignette`
-│                   │   └── ModFilesGuideDialog.kt # Modal guía (10 entradas): qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets` y cuenta regresiva)
+│                   │   └── ModFilesGuideDialog.kt   # Modal guía (10 entradas): qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets` y cuenta regresiva)
 │                   └── screens/
 │                       ├── HubScreen.kt           # Metadatos del mod, selector `Motor Gráfico (Terreno GPU)`, métricas y accesos directos
 │                       ├── ProjectsScreen.kt      # Lobby principal al arranque + gestión, creación, copia, borrado, `.mod` e insignia GPU
@@ -303,7 +313,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │
 ├── skills/beatforge_ai/                 # Skills modulares `.md` incluidos en assets Android para el Asistente IA
 │   ├── 01_scripting_api/SKILL.md        # Callbacks, Watchdog, HUD/FX, audio, tweens, timers y objetos dinámicos
-│   ├── 02_psych_migration/SKILL.md      # Guía de traducción Psych Engine -> BeatForge Studio
+│   ├── 02_psych_migration/SKILL.md      # Guía de traducción Psych Engine -> FunkyAnvil Mobile
 │   ├── 03_stage_sprites_camera/SKILL.md # Lienzo 1280×720, sprites, animaciones/RAM y multicámara
 │   └── 04_chart_events_dev_api/SKILL.md # Chart, bloques protegidos, countdown 2-1-¡YA! y API de desarrollo
 │
@@ -312,15 +322,16 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── samples/                         # Scripts de muestra (.lua, .ts, .js)
 │   └── ts/src/
 │       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`switchCamera`, `setCameraFollowPos`, `getGfSection`, `setCameraVignette`, `tweenCameraVignette`, `clearCameraVignette`, `triggerGameOver`, `noteType`)
-│       ├── engine-tools.ts              # Validación, API de desarrollo (`migrateProjectDevApiVersion`), resolución GPU (`resolveActiveGameplayRenderBackend`), parches parciales, sprites sin imágenes, OpenRouter SSE, multicámara + viñeta lateral, UI Blackout Inicio→Fin, `Lanczos3` viewport scaling, `PassThrough` manifest & aux countdown/icon scaling, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, multi-page splitting, adaptador DSP + Lookahead/M-S/Crossfeed/TPDF + cruce AAudio + offset Bluetooth + poda v3, `optimizeSparrowAtlasPlan`, eliminar/vaciar escena, countdown XML/audio, `.mod`, `BFGP` v2 (`168B`)
+│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI (`isRemoteReleaseNewer`, `selectBestApkAsset`), API de desarrollo, resolución GPU, parches parciales, multicámara + viñeta, UI Blackout, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2
 │       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test`
 │
-├── branding/                            # Identidad visual "Beat Hammer" (SVGs maestros, generador y PNGs de tienda/miniatura)
+├── branding/                            # Recursos gráficos vectoriales maestros e íconos PNG de tienda/miniatura
 │   ├── generate_pngs.mjs                # Conversor automático SVG -> PNG (resvg-js) para Android y tiendas
 │   ├── svg/                             # Fuentes vectoriales (.svg): icono, redondo, foreground/background/monochrome, banner y miniatura
 │   └── png/                             # PNGs listos para Uptodown/tiendas (512, 1024, banner 1024x500) y miniaturas (1280x720, 640x360)
 │
 └── Documentación raíz
+    ├── CHANGELOG.md                     # Historial oficial de lanzamientos (`v1.0.0`, incluido en APK y GitHub Releases)
     ├── README.md
     ├── ROADMAP.md
     ├── STRUCTURE.md

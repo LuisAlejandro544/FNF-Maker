@@ -25,7 +25,7 @@ class CrashReportActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: "Error al iniciar BeatForge Studio"
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: "Error al iniciar FunkyAnvil Mobile"
         val details = intent.getStringExtra(EXTRA_DETAILS) ?: "Sin detalles adicionales."
 
         val root = LinearLayout(this).apply {
@@ -72,7 +72,7 @@ class CrashReportActivity : AppCompatActivity() {
             text = "Copiar reporte"
             setOnClickListener {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("BeatForge Crash", "$title\n\n$details"))
+                clipboard?.setPrimaryClip(ClipData.newPlainText("FunkyAnvil Crash", "$title\n\n$details"))
                 Toast.makeText(this@CrashReportActivity, "Diagnóstico copiado al portapapeles", Toast.LENGTH_SHORT).show()
             }
         }

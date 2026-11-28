@@ -8155,3 +8155,122 @@ export function accumulateOpenRouterSseToolCalls(deltas: ReadonlyArray<OpenRoute
   return { assistantText, toolCalls };
 }
 
+export interface ReleaseApkAssetInfo {
+  name: string;
+  downloadUrl: string;
+  sizeBytes: number;
+}
+
+export function normalizeReleaseTag(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.toLowerCase().startsWith('v') ? trimmed.slice(1).trim() : trimmed;
+}
+
+export function isPreReleaseTagSuffix(tag: string): boolean {
+  const noBuild = normalizeReleaseTag(tag).split('+', 1)[0] ?? '';
+  return noBuild.includes('-');
+}
+
+export function parseReleaseSemver(tag: string): readonly [number, number, number] | null {
+  const noBuild = normalizeReleaseTag(tag).split('+', 1)[0] ?? '';
+  if (!noBuild || noBuild.includes('-')) return null;
+  const parts = noBuild.split('.');
+  if (parts.length < 2 || parts.length > 3) return null;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : Number.NaN));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0)) return null;
+  return [nums[0]!, nums[1]!, nums[2] ?? 0];
+}
+
+export function compareReleaseSemver(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1;
+  if (a[2] !== b[2]) return a[2] < b[2] ? -1 : 1;
+  return 0;
+}
+
+/**
+ * Espejo puro de `GitHubReleaseUpdateChecker.isRemoteReleaseNewer`:
+ * solo acepta releases estables (no draft, no pre-release, sin sufijo `-alpha/-beta/-rc`),
+ * con tag distinto al instalado y versión SemVer estrictamente superior.
+ */
+export function isRemoteReleaseNewer(
+  remoteTag: string,
+  currentVersion: string,
+  isDraft: boolean,
+  isPrerelease: boolean,
+): boolean {
+  if (isDraft || isPrerelease) return false;
+  if (isPreReleaseTagSuffix(remoteTag)) return false;
+
+  const normRemote = normalizeReleaseTag(remoteTag);
+  const normCurrent = normalizeReleaseTag(currentVersion);
+  if (!normRemote || normRemote.toLowerCase() === normCurrent.toLowerCase()) {
+    return false;
+  }
+
+  const remoteVer = parseReleaseSemver(normRemote);
+  const currentVer = parseReleaseSemver(normCurrent);
+  if (!remoteVer || !currentVer) return false;
+
+  return compareReleaseSemver(remoteVer, currentVer) > 0;
+}
+
+export function isAllowedGitHubReleaseUrl(rawUrl: string): boolean {
+  try {
+    const uri = new URL(rawUrl.trim());
+    const host = uri.hostname.toLowerCase();
+    return (
+      uri.protocol === 'https:' &&
+      (host === 'github.com' ||
+        host === 'api.github.com' ||
+        host === 'githubusercontent.com' ||
+        host.endsWith('.githubusercontent.com'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Espejo puro de `GitHubReleaseUpdateChecker.selectBestApkAsset`:
+ * selecciona `arm64-v8a`, `armeabi-v7a` o `universal` según `supportedAbis`,
+ * descartando paquetes `-debug` cuando existen binarios Release.
+ */
+export function selectBestApkAsset(
+  assets: ReadonlyArray<ReleaseApkAssetInfo>,
+  supportedAbis: ReadonlyArray<string>,
+): ReleaseApkAssetInfo | null {
+  const apkAssets = assets.filter(
+    (a) => a.name.toLowerCase().endsWith('.apk') && isAllowedGitHubReleaseUrl(a.downloadUrl),
+  );
+  if (apkAssets.length === 0) return null;
+
+  const releaseApks = apkAssets.filter((a) => !a.name.toLowerCase().includes('-debug'));
+  const pool = releaseApks.length > 0 ? releaseApks : apkAssets;
+
+  for (const abi of supportedAbis) {
+    const abiLower = abi.toLowerCase();
+    let matched: ReleaseApkAssetInfo | undefined;
+    if (abiLower.includes('arm64')) {
+      matched = pool.find((a) => {
+        const n = a.name.toLowerCase();
+        return n.includes('arm64-v8a') || n.includes('arm64');
+      });
+    } else if (abiLower.includes('armeabi-v7a')) {
+      matched = pool.find((a) => {
+        const n = a.name.toLowerCase();
+        return n.includes('armeabi-v7a') || n.includes('armeabi') || n.includes('32bit');
+      });
+    }
+    if (matched) return matched;
+  }
+
+  return (
+    pool.find((a) => a.name.toLowerCase().includes('universal')) ??
+    pool[0] ??
+    null
+  );
+}

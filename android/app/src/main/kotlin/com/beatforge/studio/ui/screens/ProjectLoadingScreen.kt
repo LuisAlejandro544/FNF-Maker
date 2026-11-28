@@ -119,7 +119,7 @@ fun ProjectLoadingScreen(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = projectName.ifBlank { "BeatForge Mod" },
+                                text = projectName.ifBlank { "FunkyAnvil Mod" },
                                 color = StudioColors.TextPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,

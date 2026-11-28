@@ -99,7 +99,7 @@ import com.beatforge.studio.ai.OPENROUTER_PRESET_MODELS
 import com.beatforge.studio.ui.theme.StudioColors
 
 private val QUICK_PROMPTS = listOf(
-    "Traducir Psych Lua" to "Inspecciona el script abierto con read_script y traduce cualquier función de Psych Engine a la API oficial de BeatForge usando patch_script.",
+    "Traducir Psych Lua" to "Inspecciona el script abierto con read_script y traduce cualquier función de Psych Engine a la API oficial de FunkyAnvil Mobile usando patch_script.",
     "Ver sprites y escena" to "Usa list_stage_sprites y get_chart_timing_info para decirme exactamente qué sprites, personajes, cámaras y secciones tenemos en este mod.",
     "Animar sprite en beat" to "Usa list_stage_sprites para ver los sprites disponibles y agrega en stage_events.lua (con patch_script) un efecto visual o movimiento en onBeatHit sobre un sprite real.",
     "Revisar y corregir" to "Lista los scripts con list_scripts, lee el script activo y corrige cualquier error de sintaxis o API usando patch_script."
@@ -640,7 +640,7 @@ private fun ChatMessageBubble(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = if (isUser) "Tú" else "Asistente BeatForge",
+                    text = if (isUser) "Tú" else "Asistente FunkyAnvil",
                     color = if (isUser) StudioColors.AccentCyan else StudioColors.AccentPurple,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -1006,7 +1006,7 @@ private fun AiSettingsAndSkillsTab(
                 }
 
                 Text(
-                    text = "Documentación modular de BeatForge Studio inyectada al asistente. Desactiva los que no necesites para ahorrar tokens.",
+                    text = "Documentación modular de FunkyAnvil Mobile inyectada al asistente. Desactiva los que no necesites para ahorrar tokens.",
                     color = StudioColors.TextMuted,
                     fontSize = 10.sp,
                     lineHeight = 13.sp

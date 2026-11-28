@@ -73,7 +73,7 @@ data class CompileReportSnapshot(
 
 data class ProjectSnapshot(
     val id: String = "",
-    val name: String = "Nuevo Mod BeatForge",
+    val name: String = "Nuevo Mod FunkyAnvil",
     val author: String = "Creador",
     val devApiVersion: Int = 2,
     val currentDevApiVersion: Int = 2,

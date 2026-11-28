@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatforge.studio.ai.AiAssistantUiState
 import com.beatforge.studio.gfx.RenderBackendKind
@@ -58,7 +59,9 @@ import com.beatforge.studio.ui.components.StudioEqualizerBars
 import com.beatforge.studio.ui.components.StudioGlowingProgressBar
 import com.beatforge.studio.ui.components.StudioNavRail
 import com.beatforge.studio.ui.components.StudioOrbitProgressRing
+import com.beatforge.studio.ui.popups.AppUpdateDialog
 import com.beatforge.studio.ui.popups.ArrowSkinDialog
+import com.beatforge.studio.ui.popups.ChangelogWelcomeDialog
 import com.beatforge.studio.ui.popups.CharacterIconsDialog
 import com.beatforge.studio.ui.popups.CountdownAssetsDialog
 import com.beatforge.studio.ui.popups.DevApiDialog
@@ -77,6 +80,7 @@ import com.beatforge.studio.ui.screens.SpriteLabScreen
 import com.beatforge.studio.ui.screens.StageEditorScreen
 import com.beatforge.studio.ui.theme.BeatForgeTheme
 import com.beatforge.studio.ui.theme.StudioColors
+import com.beatforge.studio.update.AppUpdateUiState
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -107,7 +111,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
             launchCrashScreen(
-                "Error inesperado en BeatForge Studio",
+                "Error inesperado en FunkyAnvil Mobile",
                 throwable.stackTraceToString()
             )
             try {
@@ -146,9 +150,11 @@ class MainActivity : ComponentActivity() {
             BeatForgeTheme {
                 val state by studioViewModel.uiState.collectAsStateWithLifecycle()
                 val aiState by studioViewModel.aiState.collectAsStateWithLifecycle()
+                val updateState by studioViewModel.updateState.collectAsStateWithLifecycle()
                 BeatForgeRootContent(
                     state = state,
                     aiState = aiState,
+                    updateState = updateState,
                     viewModel = studioViewModel
                 )
             }
@@ -196,8 +202,10 @@ class MainActivity : ComponentActivity() {
 private fun BeatForgeRootContent(
     state: StudioUiState,
     aiState: AiAssistantUiState,
+    updateState: AppUpdateUiState,
     viewModel: StudioViewModel
 ) {
+    val context = LocalContext.current
     val isGlesGameplayScreen = state.initialized &&
         !state.isLoadingProject &&
         state.hasSelectedProject &&
@@ -243,7 +251,7 @@ private fun BeatForgeRootContent(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "BeatForge Studio",
+                                text = "FunkyAnvil Mobile",
                                 color = StudioColors.TextPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
@@ -291,7 +299,8 @@ private fun BeatForgeRootContent(
                     onOpenProject = { id -> viewModel.openProject(id) },
                     onExportProject = { id, name -> viewModel.requestExportModPackage(id, name) },
                     onDuplicateProject = { id -> viewModel.duplicateProject(id) },
-                    onDeleteProject = { id -> viewModel.deleteProject(id) }
+                    onDeleteProject = { id -> viewModel.deleteProject(id) },
+                    onOpenChangelog = { viewModel.openChangelogDialog() }
                 )
 
                 val lobbyBanner = state.statusBanner
@@ -329,6 +338,22 @@ private fun BeatForgeRootContent(
                         }
                     }
                 }
+            }
+            if (state.changelogDialogOpen) {
+                ChangelogWelcomeDialog(
+                    changelogMarkdown = state.changelogMarkdown,
+                    isCheckingUpdate = updateState.isChecking,
+                    onCheckUpdatesNow = { viewModel.checkForAppUpdates(manual = true) },
+                    onDismiss = { viewModel.dismissChangelogDialog() }
+                )
+            } else if (updateState.dialogOpen) {
+                AppUpdateDialog(
+                    updateState = updateState,
+                    onDownloadAndInstall = { viewModel.downloadAndInstallUpdate(context) },
+                    onOpenInstallPermissionSettings = { viewModel.openInstallPermissionSettings(context) },
+                    onOpenInBrowser = { viewModel.openUpdateReleaseInBrowser(context) },
+                    onDismiss = { viewModel.dismissUpdateDialog() }
+                )
             }
             return@Row
         }
@@ -392,7 +417,8 @@ private fun BeatForgeRootContent(
                         onOpenProject = { id -> viewModel.openProject(id) },
                         onExportProject = { id, name -> viewModel.requestExportModPackage(id, name) },
                         onDuplicateProject = { id -> viewModel.duplicateProject(id) },
-                        onDeleteProject = { id -> viewModel.deleteProject(id) }
+                        onDeleteProject = { id -> viewModel.deleteProject(id) },
+                        onOpenChangelog = { viewModel.openChangelogDialog() }
                     )
 
                     StudioScreen.Chart -> ChartScreen(
@@ -696,6 +722,23 @@ private fun BeatForgeRootContent(
             snapshot = state.snapshot,
             onUpgrade = { viewModel.upgradeProjectDevApi() },
             onDismiss = { viewModel.setDevApiDialogOpen(false) }
+        )
+    }
+
+    if (state.changelogDialogOpen) {
+        ChangelogWelcomeDialog(
+            changelogMarkdown = state.changelogMarkdown,
+            isCheckingUpdate = updateState.isChecking,
+            onCheckUpdatesNow = { viewModel.checkForAppUpdates(manual = true) },
+            onDismiss = { viewModel.dismissChangelogDialog() }
+        )
+    } else if (updateState.dialogOpen) {
+        AppUpdateDialog(
+            updateState = updateState,
+            onDownloadAndInstall = { viewModel.downloadAndInstallUpdate(context) },
+            onOpenInstallPermissionSettings = { viewModel.openInstallPermissionSettings(context) },
+            onOpenInBrowser = { viewModel.openUpdateReleaseInBrowser(context) },
+            onDismiss = { viewModel.dismissUpdateDialog() }
         )
     }
 }

@@ -1,0 +1,148 @@
+# Archivo: .github/workflows/build-release-apk.yml
+# Propósito: Flujo de GitHub Actions que se ejecuta EXCLUSIVAMENTE al publicar un Release oficial.
+# Reutiliza la configuración Rust + Android SDK/NDK + cachés del flujo Debug, pero compila
+# en modo Release optimizado (Cargo `--release` con LTO/strip + R8 + ShrinkResources),
+# firma con los GitHub Secrets configurados y sube 3 APKs directamente a los Assets del Release:
+# 1. arm64-v8a (64 bits)
+# 2. armeabi-v7a (32 bits)
+# 3. universal (ambas arquitecturas)
+# Además sincroniza `CHANGELOG.md` en las notas del Release si no se redactaron manualmente.
+
+name: Compilar y Publicar FunkyAnvil Mobile APK (Release)
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-apks:
+    if: ${{ !github.event.release.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v5
+
+      - name: Instalar dependencias nativas de compilación (C/C++/Clang/libclang/CMake)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config clang libclang-dev llvm cmake ninja-build
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar caché e instalar Android SDK + NDK r27
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+
+      - name: Configurar Rust + targets 64 bits y 32 bits
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Caché de dependencias y compilación Rust Release (Cargo + target)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+          key: android-release-32-64
+
+      - name: Caché de cargo-ndk
+        id: cache-cargo-ndk
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-${{ runner.os }}-v1
+
+      - name: Instalar cargo-ndk (si no está en caché)
+        if: steps.cache-cargo-ndk.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --locked
+
+      - name: Configurar Gradle con caché de dependencias y wrapper
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Ejecutar pruebas unitarias Rust (cargo test --workspace)
+        working-directory: engine
+        run: cargo test --workspace --no-fail-fast
+
+      - name: Preparar firma Release desde GitHub Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | tr -d '\n\r ' | base64 --decode > /tmp/release-keystore.jks
+            echo "RELEASE_STORE_FILE=/tmp/release-keystore.jks" >> "$GITHUB_ENV"
+            echo "RELEASE_STORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+            echo "Firma Release configurada con keystore oficial."
+          else
+            echo "::warning::Secrets de firma Release no configurados; se usará firma Debug temporal instalable."
+          fi
+
+      - name: Compilar 3 APKs Release optimizados (arm64-v8a, armeabi-v7a y universal)
+        working-directory: android
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          gradle wrapper --gradle-version 8.11.1
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Empaquetar y renombrar los 3 APKs Release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG_SAFE="${RELEASE_TAG//\//-}"
+          mkdir -p release-apks
+          APK_DIR="android/app/build/outputs/apk/release"
+          ls -la "$APK_DIR"
+
+          ARM64_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name "*arm64-v8a*release*.apk" | head -n 1)
+          ARM32_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name "*armeabi-v7a*release*.apk" | head -n 1)
+          UNIV_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name "*universal*release*.apk" | head -n 1)
+
+          if [ -z "$ARM64_APK" ] || [ -z "$ARM32_APK" ] || [ -z "$UNIV_APK" ]; then
+            echo "Error: No se encontraron los 3 APKs Release esperados (arm64-v8a, armeabi-v7a y universal) en $APK_DIR"
+            exit 1
+          fi
+
+          cp "$ARM64_APK" "release-apks/FunkyAnvilMobile-${TAG_SAFE}-arm64-v8a-release.apk"
+          cp "$ARM32_APK" "release-apks/FunkyAnvilMobile-${TAG_SAFE}-armeabi-v7a-release.apk"
+          cp "$UNIV_APK"  "release-apks/FunkyAnvilMobile-${TAG_SAFE}-universal-release.apk"
+          ls -lh release-apks/
+
+      - name: Subir los 3 APKs directamente a los Assets del Release y adjuntar CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            release-apks/*.apk \
+            --clobber
+
+          if [ -z "${RELEASE_BODY// }" ] && [ -f "CHANGELOG.md" ]; then
+            gh release edit "$RELEASE_TAG" --notes-file CHANGELOG.md
+          fi
+
+      - name: Guardar respaldo de APKs Release como artefactos del workflow
+        uses: actions/upload-artifact@v5
+        with:
+          name: FunkyAnvilMobile-Release-APKs-${{ github.event.release.tag_name }}
+          path: release-apks/*.apk
+          if-no-files-found: error
+
+      - name: Limpiar keystore temporal
+        if: always()
+        run: rm -f /tmp/release-keystore.jks
