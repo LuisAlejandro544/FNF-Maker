@@ -14,8 +14,22 @@ class AiPreferencesStore(context: Context) {
 
     fun load(): AiSettings {
         val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
-        val selectedModel = prefs.getString(KEY_SELECTED_MODEL, DEFAULT_OPENROUTER_MODEL)
-            ?.takeIf { it.isNotBlank() } ?: DEFAULT_OPENROUTER_MODEL
+        val storedModel = prefs.getString(KEY_SELECTED_MODEL, null)?.takeIf { it.isNotBlank() }
+        val migratedDefault = prefs.getBoolean(KEY_MIGRATED_OPENROUTER_FREE_V1, false)
+        val selectedModel = if (!migratedDefault) {
+            val resolved = if (storedModel == null || storedModel == LEGACY_DEFAULT_MODEL) {
+                DEFAULT_OPENROUTER_MODEL
+            } else {
+                storedModel
+            }
+            prefs.edit()
+                .putString(KEY_SELECTED_MODEL, resolved)
+                .putBoolean(KEY_MIGRATED_OPENROUTER_FREE_V1, true)
+                .apply()
+            resolved
+        } else {
+            storedModel ?: DEFAULT_OPENROUTER_MODEL
+        }
         val systemPrompt = prefs.getString(KEY_SYSTEM_PROMPT, null)
             ?.takeIf { it.isNotBlank() } ?: DEFAULT_AI_SYSTEM_PROMPT
 
@@ -68,5 +82,7 @@ class AiPreferencesStore(context: Context) {
         private const val KEY_CUSTOM_MODELS = "openrouter_custom_models"
         private const val KEY_SYSTEM_PROMPT = "ai_system_prompt"
         private const val KEY_DISABLED_SKILLS = "ai_disabled_skills"
+        private const val KEY_MIGRATED_OPENROUTER_FREE_V1 = "migrated_default_openrouter_free_v1"
+        private const val LEGACY_DEFAULT_MODEL = "baidu/ernie-5.5-flash-preview:free"
     }
 }

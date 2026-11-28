@@ -1,17 +1,22 @@
 // Archivo: android/app/src/main/kotlin/com/beatforge/studio/ai/AiModels.kt
 // Propósito: Modelos de datos para el Asistente IA de Script Studio (configuración de proveedor
-// OpenRouter, selector de modelos con `baidu/ernie-5.5-flash-preview:free` por defecto,
+// OpenRouter, selector de modelos con `openrouter/free` por defecto,
 // system prompt editable, skills modulares `.md`, historial de chat y llamadas a herramientas).
 
 package com.beatforge.studio.ai
 
-const val DEFAULT_OPENROUTER_MODEL = "baidu/ernie-5.5-flash-preview:free"
+const val DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 
 val OPENROUTER_PRESET_MODELS: List<AiModelOption> = listOf(
     AiModelOption(
+        id = "openrouter/free",
+        label = "OpenRouter Free (Auto)",
+        badge = "Por defecto"
+    ),
+    AiModelOption(
         id = "baidu/ernie-5.5-flash-preview:free",
         label = "ERNIE 5.5 Flash Preview (Free)",
-        badge = "Por defecto"
+        badge = "Gratis"
     ),
     AiModelOption(
         id = "qwen/qwen3-coder:free",

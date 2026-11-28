@@ -219,7 +219,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               ├── audio/               # Sondeo físico del audio de Android (sin bloqueos en UI)
 │               │   └── AndroidAudioDeviceProbe.kt # Consulta `AudioManager` + cruce exacto `AudioDeviceInfo.id == aaudioDeviceId` en `Dispatchers.IO` (`aaudioMatched`)
 │               ├── ai/                  # Subsistema del Asistente IA (OpenRouter SSE streaming + tool calling + Skills .md)
-│               │   ├── AiModels.kt                # Modelos de configuración, selector (`baidu/ernie-5.5-flash-preview:free`), chat y herramientas
+│               │   ├── AiModels.kt                # Modelos de configuración, selector (`openrouter/free`), chat y herramientas
 │               │   ├── AiPreferencesStore.kt      # Almacenamiento local (`SharedPreferences`) de API Key, modelos y System Prompt editable
 │               │   ├── AiSkillsRepository.kt      # Lector desde assets de los módulos `/skills/beatforge_ai/*/SKILL.md`
 │               │   ├── AiPatchEngine.kt           # Herramientas: `list_scripts`, `read_script`, `patch_script`, `create_script`, `list_stage_sprites` (sin imágenes), `get_chart_timing_info`, `read_skill`

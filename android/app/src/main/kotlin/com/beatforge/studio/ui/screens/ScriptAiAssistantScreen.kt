@@ -3,7 +3,7 @@
 // evitar saturar una sola vista). Incluye pestaña de Chat en streaming SSE con registro de
 // herramientas ejecutadas (lectura/parcheo parcial, sprites sin imágenes, tiempos del chart) y
 // pestaña de Configuración (OpenRouter API Key local, selector de modelos con
-// `baidu/ernie-5.5-flash-preview:free`, System Prompt editable y visor/toggle de `SKILL.md`).
+// `openrouter/free`, System Prompt editable y visor/toggle de `SKILL.md`).
 
 package com.beatforge.studio.ui.screens
 
@@ -825,7 +825,7 @@ private fun AiSettingsAndSkillsTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Selector de modelos con baidu/ernie-5.5-flash-preview:free por defecto
+                    // Selector de modelos con openrouter/free por defecto
                     Text(
                         text = "Modelo activo",
                         color = StudioColors.TextMuted,
