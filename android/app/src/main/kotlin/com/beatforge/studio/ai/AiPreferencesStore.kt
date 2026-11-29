@@ -46,12 +46,19 @@ class AiPreferencesStore(context: Context) {
         } catch (_: Exception) {
         }
 
+        val migratedModel = if (selectedModel in REMOVED_PRESET_MODELS && selectedModel !in customModels) {
+            prefs.edit().putString(KEY_SELECTED_MODEL, DEFAULT_OPENROUTER_MODEL).apply()
+            DEFAULT_OPENROUTER_MODEL
+        } else {
+            selectedModel
+        }
+
         val disabledSkills = prefs.getStringSet(KEY_DISABLED_SKILLS, emptySet())?.toSet() ?: emptySet()
 
         return AiSettings(
             provider = "openrouter",
             apiKey = apiKey,
-            selectedModel = selectedModel,
+            selectedModel = migratedModel,
             customModels = customModels,
             systemPrompt = systemPrompt,
             disabledSkillIds = disabledSkills
@@ -84,5 +91,11 @@ class AiPreferencesStore(context: Context) {
         private const val KEY_DISABLED_SKILLS = "ai_disabled_skills"
         private const val KEY_MIGRATED_OPENROUTER_FREE_V1 = "migrated_default_openrouter_free_v1"
         private const val LEGACY_DEFAULT_MODEL = "baidu/ernie-5.5-flash-preview:free"
+        private val REMOVED_PRESET_MODELS = setOf(
+            "qwen/qwen3-coder:free",
+            "deepseek/deepseek-chat-v3-0324:free",
+            "google/gemini-2.5-flash",
+            "anthropic/claude-3.7-sonnet"
+        )
     }
 }

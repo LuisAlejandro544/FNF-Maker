@@ -41,6 +41,7 @@ import {
   computeChartSustainGridCells,
   computeCountdownState,
   computeDiskCacheBudgetSplit,
+  computeGlesRingBatchSlice,
   computeProjectMaxCameraZoom,
   computeReceptorLayout,
   computeSmartTextureScale,
@@ -73,9 +74,11 @@ import {
   planMultiProjectLruEviction,
   quantizeF32ToI16Tpdf,
   renderCameraLuaConfigBlock,
+  resolveAvailableOpenRouterModel,
   resolveChartPlayheadStep,
   resolveChartStageStateAtTime,
   resolveCompiledSpriteTarget,
+  resolveGameplayCutoutPolicy,
   resolveMobileTouchLanes,
   resolveRatingPopupPlayerAnchor,
   serializeChartJson,
@@ -1704,6 +1707,46 @@ test('resolveActiveGameplayRenderBackend enforces GLES 3.0 default with automati
   assert.equal(shaderFailureFallback.activeBackend, 'canvas2d');
   assert.equal(shaderFailureFallback.label, 'Canvas 2D (Fallback)');
   assert.equal(shaderFailureFallback.fellBackToCanvas, true);
+});
+
+test('computeGlesRingBatchSlice, resolveGameplayCutoutPolicy, and resolveAvailableOpenRouterModel uphold GLES/cutout/AI invariants', () => {
+  // VBO ring batching advances offsets cleanly without reallocating and wraps cleanly on overflow
+  const firstBatch = computeGlesRingBatchSlice(0, 12, 2048, 128);
+  assert.deepEqual(firstBatch, { byteOffset: 0, nextQuadCursor: 12, overflowed: false });
+
+  const secondBatch = computeGlesRingBatchSlice(firstBatch.nextQuadCursor, 8, 2048, 128);
+  assert.deepEqual(secondBatch, { byteOffset: 1536, nextQuadCursor: 20, overflowed: false });
+
+  const overflowBatch = computeGlesRingBatchSlice(2045, 10, 2048, 128);
+  assert.deepEqual(overflowBatch, { byteOffset: 0, nextQuadCursor: 10, overflowed: true });
+
+  // Gameplay runs edge-to-edge behind Dynamic Display cutout while protecting HUD edges
+  assert.deepEqual(resolveGameplayCutoutPolicy(true, 'gles3'), {
+    applyRootCutoutPadding: false,
+    applyHudEdgeCutoutPadding: true,
+    paintRootBgDark: false,
+  });
+  assert.deepEqual(resolveGameplayCutoutPolicy(true, 'canvas2d'), {
+    applyRootCutoutPadding: false,
+    applyHudEdgeCutoutPadding: true,
+    paintRootBgDark: true,
+  });
+  assert.deepEqual(resolveGameplayCutoutPolicy(false, 'gles3'), {
+    applyRootCutoutPadding: true,
+    applyHudEdgeCutoutPadding: false,
+    paintRootBgDark: true,
+  });
+
+  // Removed OpenRouter presets fall back to openrouter/free unless kept in customModels
+  const removed = new Set([
+    'qwen/qwen3-coder:free',
+    'deepseek/deepseek-chat-v3-0324:free',
+    'google/gemini-2.5-flash',
+    'anthropic/claude-3.7-sonnet',
+  ]);
+  assert.equal(resolveAvailableOpenRouterModel('qwen/qwen3-coder:free', removed, []), 'openrouter/free');
+  assert.equal(resolveAvailableOpenRouterModel('google/gemini-2.5-flash', removed, ['google/gemini-2.5-flash']), 'google/gemini-2.5-flash');
+  assert.equal(resolveAvailableOpenRouterModel('baidu/ernie-5.5-flash-preview:free', removed, []), 'baidu/ernie-5.5-flash-preview:free');
 });
 
 test('normalizeAndCenterAtlasFrames centers misaligned poses, aligns untrimmed frames, and is idempotent', () => {

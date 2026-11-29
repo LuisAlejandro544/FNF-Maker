@@ -17,26 +17,6 @@ val OPENROUTER_PRESET_MODELS: List<AiModelOption> = listOf(
         id = "baidu/ernie-5.5-flash-preview:free",
         label = "ERNIE 5.5 Flash Preview (Free)",
         badge = "Gratis"
-    ),
-    AiModelOption(
-        id = "qwen/qwen3-coder:free",
-        label = "Qwen 3 Coder (Free)",
-        badge = "Código"
-    ),
-    AiModelOption(
-        id = "deepseek/deepseek-chat-v3-0324:free",
-        label = "DeepSeek V3 0324 (Free)",
-        badge = "Razonamiento"
-    ),
-    AiModelOption(
-        id = "google/gemini-2.5-flash",
-        label = "Gemini 2.5 Flash",
-        badge = "Rápido"
-    ),
-    AiModelOption(
-        id = "anthropic/claude-3.7-sonnet",
-        label = "Claude 3.7 Sonnet",
-        badge = "Avanzado"
     )
 )
 

@@ -128,6 +128,10 @@ class GameplayFrameState {
 
     private var strScratch = ByteArray(1024)
 
+    // Callback opcional de notificación inmediata hacia GLThread (`RENDERMODE_WHEN_DIRTY`)
+    @Volatile
+    var onDrawTickCommitted: (() -> Unit)? = null
+
     // Tick leído exclusivamente dentro de `Canvas` y la capa visual para redibujar a 60 FPS sin recomponer el HUD
     var drawTick by mutableLongStateOf(0L)
         private set
@@ -204,52 +208,56 @@ class GameplayFrameState {
         directBuffer = ByteBuffer.allocateDirect(newCap).order(ByteOrder.LITTLE_ENDIAN)
     }
 
-    fun reset() = synchronized(renderLock) {
-        active = false
-        paused = false
-        finished = false
-        gameOver = false
-        gameOverPhase = 0
-        botplay = false
-        practiceMode = false
-        entityCount = 0
-        entityIdsByIndex = emptyList()
-        visibleNoteCount = 0
-        dynamicCount = 0
-        holdingLanesMask = 0
-        opponentHoldingLanesMask = 0
-        health = 0.5f
-        beatPhase = 0f
-        hudVisible = true
-        hudOpacity = 1f
-        hudZoom = 1f
-        arrowsVisible = true
-        arrowsOpacity = 1f
-        screenBlackoutAlpha = 0f
-        flashColorArgb = -1
-        flashAlpha = 0f
-        flashOverHud = false
-        vignetteColorArgb = 0xFFEF4444.toInt()
-        vignetteAlpha = 0f
-        vignetteWidth = 0.24f
-        vignettePulse = 0.35f
-        vignetteOverHud = false
-        activePlayerIdx = -1
-        activeOpponentIdx = -1
-        lastRatingCode = 0
-        ratingEventId = 0
-        splashEventId = 0
-        splashLane = 0
-        for (s in strumOverrides) s.reset()
-        cachedJudgement = ""
-        cachedCountdownLabel = ""
-        cachedScriptError = ""
-        cachedScriptLog = ""
-        hudState = GameplayHudState()
-        drawTick += 1L
+    fun reset() {
+        synchronized(renderLock) {
+            active = false
+            paused = false
+            finished = false
+            gameOver = false
+            gameOverPhase = 0
+            botplay = false
+            practiceMode = false
+            entityCount = 0
+            entityIdsByIndex = emptyList()
+            visibleNoteCount = 0
+            dynamicCount = 0
+            holdingLanesMask = 0
+            opponentHoldingLanesMask = 0
+            health = 0.5f
+            beatPhase = 0f
+            hudVisible = true
+            hudOpacity = 1f
+            hudZoom = 1f
+            arrowsVisible = true
+            arrowsOpacity = 1f
+            screenBlackoutAlpha = 0f
+            flashColorArgb = -1
+            flashAlpha = 0f
+            flashOverHud = false
+            vignetteColorArgb = 0xFFEF4444.toInt()
+            vignetteAlpha = 0f
+            vignetteWidth = 0.24f
+            vignettePulse = 0.35f
+            vignetteOverHud = false
+            activePlayerIdx = -1
+            activeOpponentIdx = -1
+            lastRatingCode = 0
+            ratingEventId = 0
+            splashEventId = 0
+            splashLane = 0
+            for (s in strumOverrides) s.reset()
+            cachedJudgement = ""
+            cachedCountdownLabel = ""
+            cachedScriptError = ""
+            cachedScriptLog = ""
+            hudState = GameplayHudState()
+            drawTick += 1L
+        }
+        onDrawTickCommitted?.invoke()
     }
 
-    fun seedFromJsonStep(step: GameplayStep) = synchronized(renderLock) {
+    fun seedFromJsonStep(step: GameplayStep) {
+        synchronized(renderLock) {
         active = step.active
         downscroll = step.downscroll
         paused = step.paused
@@ -419,21 +427,25 @@ class GameplayFrameState {
             scriptError = cachedScriptError,
             scriptLog = cachedScriptLog
         )
-        drawTick += 1L
+            drawTick += 1L
+        }
+        onDrawTickCommitted?.invoke()
     }
 
     /**
      * Decodifica el paquete binario `BFGP` v2 escrito por Rust en `directBuffer`
      * reutilizando los pools sin crear objetos por frame.
      */
-    fun decodeFromDirectBuffer(byteCount: Int) = synchronized(renderLock) {
-        if (byteCount < BINARY_HEADER_SIZE) return@synchronized
-        val buf = directBuffer
-        buf.position(0)
-        buf.limit(byteCount)
+    fun decodeFromDirectBuffer(byteCount: Int) {
+        var committed = false
+        synchronized(renderLock) {
+            if (byteCount < BINARY_HEADER_SIZE) return@synchronized
+            val buf = directBuffer
+            buf.position(0)
+            buf.limit(byteCount)
 
-        val magic = buf.int
-        if (magic != BINARY_FRAME_MAGIC) return@synchronized
+            val magic = buf.int
+            if (magic != BINARY_FRAME_MAGIC) return@synchronized
 
         val flags = buf.int
         /* val hudRev = */ buf.int
@@ -666,7 +678,12 @@ class GameplayFrameState {
             )
         }
 
-        drawTick += 1L
+            drawTick += 1L
+            committed = true
+        }
+        if (committed) {
+            onDrawTickCommitted?.invoke()
+        }
     }
 
     private fun readUtf16LenStr(buf: ByteBuffer): String {

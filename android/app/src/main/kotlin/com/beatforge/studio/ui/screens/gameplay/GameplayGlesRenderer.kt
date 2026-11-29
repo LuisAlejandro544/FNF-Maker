@@ -731,6 +731,11 @@ internal class GameplayGlesRenderer(
         val curReceptors = receptorBitmaps
         val curPalettes = lanePalettes
 
+        val cachedArrowTex = Array(4) { dir -> texCache.getOrUploadBitmap(curArrows[dir]) }
+        val cachedReceptorTex = Array(4) { dir ->
+            texCache.getOrUploadBitmap(curReceptors[dir] ?: curArrows[dir])
+        }
+
         if (globalArrowsAlpha > 0.01f) {
             for (dir in 0..3) {
                 val oppOverride = snap.strumOverrides[dir]
@@ -741,8 +746,8 @@ internal class GameplayGlesRenderer(
                 val plrX = resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx) + plrOverride.offsetX * sx
                 val plrY = basePlrY + plrOverride.offsetY * sy
 
-                val coloredBmp = curArrows[dir]
-                val neutralBmp = curReceptors[dir] ?: coloredBmp
+                val coloredTex = cachedArrowTex[dir]
+                val neutralTex = cachedReceptorTex[dir]
                 val laneColor = curPalettes.getOrNull(dir)?.bodyColor ?: StudioColors.LaneColors[dir]
 
                 val oppHolding = (snap.opponentHoldingLanesMask and (1 shl dir)) != 0
@@ -754,7 +759,7 @@ internal class GameplayGlesRenderer(
                         sizePx = oppNoteSize * (if (oppHolding) 1.06f else 0.94f) * oppOverride.scale,
                         angleDeg = oppOverride.angle,
                         colorArgb = (if (oppHolding) laneColor else Color(0xFF94A3B8)).toArgb(),
-                        bitmap = if (oppHolding) coloredBmp else neutralBmp,
+                        tex = if (oppHolding) coloredTex else neutralTex,
                         alpha = oppAlpha
                     )
                 }
@@ -780,7 +785,7 @@ internal class GameplayGlesRenderer(
                         sizePx = plrNoteSize * playerScale,
                         angleDeg = plrOverride.angle,
                         colorArgb = (if (showColoredPlayer) laneColor else Color(0xFF94A3B8)).toArgb(),
-                        bitmap = if (showColoredPlayer) coloredBmp else neutralBmp,
+                        tex = if (showColoredPlayer) coloredTex else neutralTex,
                         alpha = plrAlpha
                     )
                 }
@@ -791,8 +796,10 @@ internal class GameplayGlesRenderer(
             val curSongPosMs = snap.songPosMs
             val hurtTex = texCache.getOrUploadBitmap(hurtArrowXBitmap)
 
+            // Pasada 1: todas las colas sustain agrupadas en un solo batch con `pillTexId`
             for (i in 0 until noteCount) {
                 val note = snap.notes[i]
+                if (note.sustainMs <= 45.0) continue
                 val dir = note.direction.coerceIn(0, 3)
                 val strumOv = snap.strumOverrides[if (note.isPlayer) 4 + dir else dir]
                 val noteAlpha = (strumOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
@@ -822,77 +829,99 @@ internal class GameplayGlesRenderer(
                 val bodyColor = (palette?.bodyColor ?: StudioColors.LaneColors[dir]).toArgb()
                 val coreColor = (palette?.coreColor ?: Color.White).toArgb()
 
-                if (note.sustainMs > 45.0) {
-                    val tailTop = if (laneDownscroll) tailEndY else anchorY
-                    val tailBottom = if (laneDownscroll) anchorY else tailEndY
-                    val tailHeight = tailBottom - tailTop
-                    if (tailHeight > 2f) {
-                        val bodyWidth = notePxSize * 0.30f
-                        val coreWidth = notePxSize * 0.11f
-                        batch.drawRoundedVerticalPill(
-                            left = noteX - bodyWidth * 0.5f,
-                            top = tailTop,
-                            width = bodyWidth,
-                            height = tailHeight,
-                            argb = bodyColor,
-                            alphaScale = (if (note.headHit) 0.84f else 0.64f) * noteAlpha
-                        )
-                        batch.drawRoundedVerticalPill(
-                            left = noteX - coreWidth * 0.5f,
-                            top = tailTop,
-                            width = coreWidth,
-                            height = tailHeight,
-                            argb = coreColor,
-                            alphaScale = (if (note.headHit) 0.58f else 0.36f) * noteAlpha
-                        )
-                    }
+                val tailTop = if (laneDownscroll) tailEndY else anchorY
+                val tailBottom = if (laneDownscroll) anchorY else tailEndY
+                val tailHeight = tailBottom - tailTop
+                if (tailHeight > 2f) {
+                    val bodyWidth = notePxSize * 0.30f
+                    val coreWidth = notePxSize * 0.11f
+                    batch.drawRoundedVerticalPill(
+                        left = noteX - bodyWidth * 0.5f,
+                        top = tailTop,
+                        width = bodyWidth,
+                        height = tailHeight,
+                        argb = bodyColor,
+                        alphaScale = (if (note.headHit) 0.84f else 0.64f) * noteAlpha
+                    )
+                    batch.drawRoundedVerticalPill(
+                        left = noteX - coreWidth * 0.5f,
+                        top = tailTop,
+                        width = coreWidth,
+                        height = tailHeight,
+                        argb = coreColor,
+                        alphaScale = (if (note.headHit) 0.58f else 0.36f) * noteAlpha
+                    )
+                }
+            }
+
+            // Pasada 2: cabezas de nota visibles sin alternar textura por cada cola sustain
+            for (i in 0 until noteCount) {
+                val note = snap.notes[i]
+                if (note.headHit) continue
+                val dir = note.direction.coerceIn(0, 3)
+                val strumOv = snap.strumOverrides[if (note.isPlayer) 4 + dir else dir]
+                val noteAlpha = (strumOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
+                if (noteAlpha <= 0.01f) continue
+
+                val baseNoteX = if (note.isPlayer) {
+                    resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                } else {
+                    resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                }
+                val noteX = baseNoteX + strumOv.offsetX * sx
+                val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * sy
+                val laneDownscroll = if (note.isPlayer) plrDownscroll else oppDownscroll
+                val notePxSize = (if (note.isPlayer) plrNoteSize else oppNoteSize) * strumOv.scale
+
+                val headDeltaMs = (note.timeMs - curSongPosMs).toFloat()
+                val headY = if (laneDownscroll) receptorY - headDeltaMs * pxPerMs else receptorY + headDeltaMs * pxPerMs
+                if (headY < -notePxSize || headY > viewH + notePxSize) continue
+
+                val palette = curPalettes.getOrNull(dir)
+                val bodyColor = (palette?.bodyColor ?: StudioColors.LaneColors[dir]).toArgb()
+                val isHazardX = note.noteKindCode == 1 || note.noteKindCode == 2
+                val isInstakill = note.noteKindCode == 2
+                val isDodge = note.noteKindCode == 3
+                val noteTex = if (isHazardX) hurtTex else cachedArrowTex[dir]
+
+                batch.pushMatrix()
+                if (strumOv.angle != 0f) {
+                    batch.rotateDeg(strumOv.angle, noteX, headY)
                 }
 
-                if (!note.headHit) {
-                    val isHazardX = note.noteKindCode == 1 || note.noteKindCode == 2
-                    val isInstakill = note.noteKindCode == 2
-                    val isDodge = note.noteKindCode == 3
-                    val noteTex = if (isHazardX) hurtTex else texCache.getOrUploadBitmap(curArrows[dir])
-
-                    batch.pushMatrix()
-                    if (strumOv.angle != 0f) {
-                        batch.rotateDeg(strumOv.angle, noteX, headY)
-                    }
-
-                    if (isDodge) {
-                        batch.drawCircleRing(noteX, headY, notePxSize * 0.52f, StudioColors.AccentAmber.toArgb(), 0.72f * noteAlpha)
-                    } else if (isInstakill) {
-                        batch.drawCircleRing(noteX, headY, notePxSize * 0.54f, 0xFFFF1744.toInt(), 0.65f * noteAlpha)
-                    }
-
-                    if (noteTex != null) {
-                        val half = notePxSize * 0.5f
-                        val tintR = if (isInstakill) 0x99 / 255f else 1f
-                        val tintG = if (isInstakill) 0x1B / 255f else 1f
-                        val tintB = if (isInstakill) 0x1B / 255f else 1f
-                        batch.drawTexturedQuad(
-                            texId = noteTex.texId,
-                            left = noteX - half,
-                            top = headY - half,
-                            width = notePxSize.coerceAtLeast(2f),
-                            height = notePxSize.coerceAtLeast(2f),
-                            tintR = tintR,
-                            tintG = tintG,
-                            tintB = tintB,
-                            alpha = noteAlpha
-                        )
-                    } else if (isHazardX) {
-                        val halfCross = notePxSize * 0.34f
-                        val xColor = if (isInstakill) 0xFFFF1744.toInt() else StudioColors.AccentCoral.toArgb()
-                        batch.drawCircleFill(noteX, headY, notePxSize * 0.43f, 0xFF1F070A.toInt(), 0.9f * noteAlpha)
-                        batch.drawLine(noteX - halfCross, headY - halfCross, noteX + halfCross, headY + halfCross, 6f * densityPx, xColor, noteAlpha)
-                        batch.drawLine(noteX + halfCross, headY - halfCross, noteX - halfCross, headY + halfCross, 6f * densityPx, xColor, noteAlpha)
-                    } else {
-                        batch.drawCircleFill(noteX, headY, notePxSize * 0.4f, bodyColor, noteAlpha)
-                    }
-
-                    batch.popMatrix()
+                if (isDodge) {
+                    batch.drawCircleRing(noteX, headY, notePxSize * 0.52f, StudioColors.AccentAmber.toArgb(), 0.72f * noteAlpha)
+                } else if (isInstakill) {
+                    batch.drawCircleRing(noteX, headY, notePxSize * 0.54f, 0xFFFF1744.toInt(), 0.65f * noteAlpha)
                 }
+
+                if (noteTex != null) {
+                    val half = notePxSize * 0.5f
+                    val tintR = if (isInstakill) 0x99 / 255f else 1f
+                    val tintG = if (isInstakill) 0x1B / 255f else 1f
+                    val tintB = if (isInstakill) 0x1B / 255f else 1f
+                    batch.drawTexturedQuad(
+                        texId = noteTex.texId,
+                        left = noteX - half,
+                        top = headY - half,
+                        width = notePxSize.coerceAtLeast(2f),
+                        height = notePxSize.coerceAtLeast(2f),
+                        tintR = tintR,
+                        tintG = tintG,
+                        tintB = tintB,
+                        alpha = noteAlpha
+                    )
+                } else if (isHazardX) {
+                    val halfCross = notePxSize * 0.34f
+                    val xColor = if (isInstakill) 0xFFFF1744.toInt() else StudioColors.AccentCoral.toArgb()
+                    batch.drawCircleFill(noteX, headY, notePxSize * 0.43f, 0xFF1F070A.toInt(), 0.9f * noteAlpha)
+                    batch.drawLine(noteX - halfCross, headY - halfCross, noteX + halfCross, headY + halfCross, 6f * densityPx, xColor, noteAlpha)
+                    batch.drawLine(noteX + halfCross, headY - halfCross, noteX - halfCross, headY + halfCross, 6f * densityPx, xColor, noteAlpha)
+                } else {
+                    batch.drawCircleFill(noteX, headY, notePxSize * 0.4f, bodyColor, noteAlpha)
+                }
+
+                batch.popMatrix()
             }
 
             val splashTex = texCache.getOrUploadBitmap(noteSplashBitmap)
@@ -952,7 +981,7 @@ internal class GameplayGlesRenderer(
         sizePx: Float,
         angleDeg: Float,
         colorArgb: Int,
-        bitmap: ImageBitmap?,
+        tex: com.beatforge.studio.gfx.CachedBitmapTexture?,
         alpha: Float
     ) {
         val half = sizePx * 0.5f
@@ -960,7 +989,6 @@ internal class GameplayGlesRenderer(
         if (angleDeg != 0f) {
             batch.rotateDeg(angleDeg, cx, cy)
         }
-        val tex = texCache.getOrUploadBitmap(bitmap)
         if (tex != null) {
             batch.drawTexturedQuad(
                 texId = tex.texId,
@@ -1144,20 +1172,25 @@ internal fun GameplayGlesSurface(
         }
     }
 
-    val desiredMode = if (paused && !waitingForInitialFrame) {
-        GLSurfaceView.RENDERMODE_WHEN_DIRTY
-    } else {
-        GLSurfaceView.RENDERMODE_CONTINUOUSLY
-    }
+    // Sincronización 1:1 con `withFrameNanos` / `onDrawTickCommitted` evita el desfase de
+    // BufferQueue entre GLThread y el hilo principal que provocaba caídas cíclicas de FPS.
+    val desiredMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
 
-    LaunchedEffect(glViewRef, desiredMode) {
+    LaunchedEffect(glViewRef, waitingForInitialFrame, paused) {
         val view = glViewRef ?: return@LaunchedEffect
         view.renderMode = desiredMode
         view.requestRender()
     }
 
-    DisposableEffect(lifecycleOwner, glViewRef) {
+    DisposableEffect(lifecycleOwner, glViewRef, frameState) {
         val view = glViewRef
+        val commitCallback: () -> Unit = {
+            view?.requestRender()
+        }
+        if (view != null) {
+            frameState.onDrawTickCommitted = commitCallback
+            view.requestRender()
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
@@ -1170,6 +1203,9 @@ internal fun GameplayGlesSurface(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            if (frameState.onDrawTickCommitted === commitCallback) {
+                frameState.onDrawTickCommitted = null
+            }
             lifecycleOwner.lifecycle.removeObserver(observer)
             view?.queueEvent {
                 renderer.releaseGl()
@@ -1200,7 +1236,7 @@ internal fun GameplayGlesSurface(
                     )
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
-                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
                     glViewRef = this
                 }
             } catch (err: Throwable) {
@@ -1214,6 +1250,7 @@ internal fun GameplayGlesSurface(
             }
             if (view.renderMode != desiredMode) {
                 view.renderMode = desiredMode
+                view.requestRender()
             }
         }
     )

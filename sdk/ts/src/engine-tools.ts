@@ -4842,6 +4842,87 @@ export function resolveActiveGameplayRenderBackend(
   };
 }
 
+export interface GlesRingBatchSlice {
+  byteOffset: number;
+  nextQuadCursor: number;
+  overflowed: boolean;
+}
+
+/**
+ * Calcula el desplazamiento en bytes dentro del VBO activo del anillo triple (`glBufferSubData`)
+ * para evitar reasignaciones con `glBufferData` por cada cambio de textura en GLES 3.0 / 2.0.
+ */
+export function computeGlesRingBatchSlice(
+  ringQuadCursor: number,
+  quadCount: number,
+  ringQuadsCapacity = 2048,
+  bytesPerQuad = 4 * 8 * 4
+): GlesRingBatchSlice {
+  if (quadCount <= 0) {
+    return {
+      byteOffset: Math.max(0, ringQuadCursor) * bytesPerQuad,
+      nextQuadCursor: Math.max(0, ringQuadCursor),
+      overflowed: false,
+    };
+  }
+  const safeCursor = Math.max(0, ringQuadCursor);
+  const overflowed = safeCursor + quadCount > ringQuadsCapacity;
+  const startQuad = overflowed ? 0 : safeCursor;
+  return {
+    byteOffset: startQuad * bytesPerQuad,
+    nextQuadCursor: startQuad + quadCount,
+    overflowed,
+  };
+}
+
+export interface GameplayCutoutLayoutPolicy {
+  applyRootCutoutPadding: boolean;
+  applyHudEdgeCutoutPadding: boolean;
+  paintRootBgDark: boolean;
+}
+
+/**
+ * Define la política de bordes para pantallas con Dynamic Display / punch-hole:
+ * en Gameplay el mundo y la superficie GLES/Canvas ocupan el 100% detrás de la muesca,
+ * mientras solo los overlays HUD laterales respetan `displayCutoutPadding`.
+ */
+export function resolveGameplayCutoutPolicy(
+  isGameplayScreen: boolean,
+  preferredBackendRaw?: string | null
+): GameplayCutoutLayoutPolicy {
+  if (!isGameplayScreen) {
+    return {
+      applyRootCutoutPadding: true,
+      applyHudEdgeCutoutPadding: false,
+      paintRootBgDark: true,
+    };
+  }
+  const backend = normalizeRenderBackendKind(preferredBackendRaw);
+  return {
+    applyRootCutoutPadding: false,
+    applyHudEdgeCutoutPadding: true,
+    paintRootBgDark: backend === 'canvas2d',
+  };
+}
+
+/**
+ * Migra el modelo seleccionado en preferencias cuando un preset antiguo ha sido retirado
+ * y no figura en los modelos personalizados del usuario.
+ */
+export function resolveAvailableOpenRouterModel(
+  storedModel: string | null | undefined,
+  removedPresetIds: ReadonlySet<string>,
+  customModels: readonly string[],
+  defaultModel = 'openrouter/free'
+): string {
+  const clean = (storedModel ?? '').trim();
+  if (!clean) return defaultModel;
+  if (removedPresetIds.has(clean) && !customModels.includes(clean)) {
+    return defaultModel;
+  }
+  return clean;
+}
+
 export interface ArrowSparrowMatch {
   kind: 'arrow' | 'receptor' | 'hurt';
   direction?: 'left' | 'down' | 'up' | 'right';

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -252,6 +253,7 @@ internal fun BoxScope.GameplayPauseButton(
     Surface(
         modifier = Modifier
             .align(Alignment.TopEnd)
+            .displayCutoutPadding()
             .padding(top = 8.dp, end = 12.dp)
             .size(if (discreet) 30.dp else 36.dp)
             .alpha(if (discreet) 0.28f else 1f),
@@ -317,6 +319,7 @@ internal fun BoxScope.GameplayDebugOverlay(
     Surface(
         modifier = Modifier
             .align(Alignment.TopStart)
+            .displayCutoutPadding()
             .padding(start = 10.dp, top = 8.dp),
         shape = RoundedCornerShape(9.dp),
         color = Color(0xCC0D0E12),
@@ -433,6 +436,7 @@ internal fun BoxScope.GameplayGameOverOverlay(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .displayCutoutPadding()
                 .padding(top = 18.dp),
             shape = RoundedCornerShape(14.dp),
             color = Color(0xD9160A0D),
@@ -472,6 +476,7 @@ internal fun BoxScope.GameplayGameOverOverlay(
                 border = BorderStroke(1.dp, StudioColors.BorderSubtle),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .displayCutoutPadding()
                     .padding(14.dp)
             ) {
                 Icon(Icons.Rounded.Home, contentDescription = null, tint = StudioColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -488,6 +493,7 @@ internal fun BoxScope.GameplayScriptBanner(hud: GameplayHudState) {
     Surface(
         modifier = Modifier
             .align(Alignment.BottomStart)
+            .displayCutoutPadding()
             .padding(start = 12.dp, bottom = 10.dp),
         shape = RoundedCornerShape(6.dp),
         color = StudioColors.AccentCoral.copy(alpha = 0.88f)

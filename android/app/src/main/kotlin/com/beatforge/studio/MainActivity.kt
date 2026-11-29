@@ -7,6 +7,7 @@
 package com.beatforge.studio
 
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -133,6 +134,7 @@ class MainActivity : ComponentActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(0xFF101012.toInt()))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         configureImmersiveLandscape()
 
@@ -173,7 +175,12 @@ class MainActivity : ComponentActivity() {
 
     private fun configureImmersiveLandscape() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -206,20 +213,23 @@ private fun BeatForgeRootContent(
     viewModel: StudioViewModel
 ) {
     val context = LocalContext.current
-    val isGlesGameplayScreen = state.initialized &&
+    val isGameplayScreen = state.initialized &&
         !state.isLoadingProject &&
         state.hasSelectedProject &&
-        state.currentScreen == StudioScreen.Gameplay &&
+        state.currentScreen == StudioScreen.Gameplay
+    val isGlesGameplayScreen = isGameplayScreen &&
         RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend) != RenderBackendKind.Canvas2d
 
     Row(
-        modifier = if (isGlesGameplayScreen) {
-            Modifier
+        modifier = when {
+            isGlesGameplayScreen -> Modifier
                 .fillMaxSize()
-                .displayCutoutPadding()
                 .imePadding()
-        } else {
-            Modifier
+            isGameplayScreen -> Modifier
+                .fillMaxSize()
+                .background(StudioColors.BgDark)
+                .imePadding()
+            else -> Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
                 .displayCutoutPadding()
