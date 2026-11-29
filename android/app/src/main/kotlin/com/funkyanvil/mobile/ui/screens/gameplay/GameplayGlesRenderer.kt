@@ -12,19 +12,20 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1140,82 +1141,26 @@ internal fun GameplayGlesSurface(
     onGlFatalFallback: (reason: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     val currentOnContextReady by rememberUpdatedState(onGlContextReady)
     val currentOnFirstFrame by rememberUpdatedState(onFirstFrameRendered)
     val currentOnFatalFallback by rememberUpdatedState(onGlFatalFallback)
 
-    val renderer = remember(frameState, touchMaskState, ratingPool, splashPool) {
-        GameplayGlesRenderer(
-            frameState = frameState,
-            touchMaskState = touchMaskState,
-            ratingPool = ratingPool,
-            splashPool = splashPool,
-            onGlContextReady = { label -> currentOnContextReady(label) },
-            onFirstFrameRendered = { currentOnFirstFrame() },
-            onGlFatalFallback = { reason -> currentOnFatalFallback(reason) }
-        )
-    }
-
-    SideEffect {
-        val bitmapsChanged = renderer.compiledBitmapsByIndex !== compiledBitmapsByIndex
-        renderer.compiledBitmapsByIndex = compiledBitmapsByIndex
-        renderer.arrowBitmaps = arrowBitmaps
-        renderer.receptorBitmaps = receptorBitmaps
-        renderer.hurtArrowXBitmap = hurtArrowXBitmap
-        renderer.ratingBitmaps = ratingBitmaps
-        renderer.noteSplashBitmap = noteSplashBitmap
-        renderer.lanePalettes = lanePalettes
-        if (bitmapsChanged) {
-            glViewRef?.requestRender()
+    key(preferEs3) {
+        val renderer = remember(frameState, touchMaskState, ratingPool, splashPool, preferEs3) {
+            GameplayGlesRenderer(
+                frameState = frameState,
+                touchMaskState = touchMaskState,
+                ratingPool = ratingPool,
+                splashPool = splashPool,
+                onGlContextReady = { label -> currentOnContextReady(label) },
+                onFirstFrameRendered = { currentOnFirstFrame() },
+                onGlFatalFallback = { reason -> currentOnFatalFallback(reason) }
+            )
         }
-    }
 
-    // Sincronización 1:1 con `withFrameNanos` / `onDrawTickCommitted` evita el desfase de
-    // BufferQueue entre GLThread y el hilo principal que provocaba caídas cíclicas de FPS.
-    val desiredMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-
-    LaunchedEffect(glViewRef, waitingForInitialFrame, paused) {
-        val view = glViewRef ?: return@LaunchedEffect
-        view.renderMode = desiredMode
-        view.requestRender()
-    }
-
-    DisposableEffect(lifecycleOwner, glViewRef, frameState) {
-        val view = glViewRef
-        val commitCallback: () -> Unit = {
-            view?.requestRender()
-        }
-        if (view != null) {
-            frameState.onDrawTickCommitted = commitCallback
-            view.requestRender()
-        }
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    view?.onResume()
-                    view?.requestRender()
-                }
-                Lifecycle.Event.ON_PAUSE -> view?.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            if (frameState.onDrawTickCommitted === commitCallback) {
-                frameState.onDrawTickCommitted = null
-            }
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.queueEvent {
-                renderer.releaseGl()
-            }
-        }
-    }
-
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
+        val glView = remember(context, renderer, preferEs3) {
             renderer.densityPx = context.resources.displayMetrics.density.coerceAtLeast(1f)
             renderer.compiledBitmapsByIndex = compiledBitmapsByIndex
             renderer.arrowBitmaps = arrowBitmaps
@@ -1226,7 +1171,8 @@ internal fun GameplayGlesSurface(
             renderer.lanePalettes = lanePalettes
             try {
                 GLSurfaceView(context).apply {
-                    holder.setFormat(PixelFormat.RGBA_8888)
+                    // Surface opaca: evita agujeros o velos negros por composición alfa sobre DecorView
+                    holder.setFormat(PixelFormat.OPAQUE)
                     setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
                     setEGLContextFactory(
                         StudioGlesContextFactory(preferEs3 = preferEs3) { actualMajor, fellBack ->
@@ -1237,21 +1183,80 @@ internal fun GameplayGlesSurface(
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
                     renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-                    glViewRef = this
                 }
             } catch (err: Throwable) {
-                onGlFatalFallback(err.message ?: "Error creando GLSurfaceView")
-                GLSurfaceView(context)
-            }
-        },
-        update = { view ->
-            if (glViewRef !== view) {
-                glViewRef = view
-            }
-            if (view.renderMode != desiredMode) {
-                view.renderMode = desiredMode
-                view.requestRender()
+                currentOnFatalFallback(err.message ?: "Error creando GLSurfaceView")
+                null
             }
         }
-    )
+
+        SideEffect {
+            val bitmapsChanged = renderer.compiledBitmapsByIndex !== compiledBitmapsByIndex
+            renderer.compiledBitmapsByIndex = compiledBitmapsByIndex
+            renderer.arrowBitmaps = arrowBitmaps
+            renderer.receptorBitmaps = receptorBitmaps
+            renderer.hurtArrowXBitmap = hurtArrowXBitmap
+            renderer.ratingBitmaps = ratingBitmaps
+            renderer.noteSplashBitmap = noteSplashBitmap
+            renderer.lanePalettes = lanePalettes
+            if (bitmapsChanged) {
+                glView?.requestRender()
+            }
+        }
+
+        // Sincronización 1:1 con `withFrameNanos` / `onDrawTickCommitted` evita el desfase de
+        // BufferQueue entre GLThread y el hilo principal que provocaba caídas cíclicas de FPS.
+        val desiredMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+
+        LaunchedEffect(glView, waitingForInitialFrame, paused) {
+            val view = glView ?: return@LaunchedEffect
+            if (view.renderMode != desiredMode) {
+                view.renderMode = desiredMode
+            }
+            view.requestRender()
+        }
+
+        DisposableEffect(lifecycleOwner, glView, frameState) {
+            val view = glView
+            val commitCallback: () -> Unit = {
+                view?.requestRender()
+            }
+            if (view != null) {
+                frameState.onDrawTickCommitted = commitCallback
+                view.requestRender()
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        view?.onResume()
+                        view?.requestRender()
+                    }
+                    Lifecycle.Event.ON_PAUSE -> view?.onPause()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                if (frameState.onDrawTickCommitted === commitCallback) {
+                    frameState.onDrawTickCommitted = null
+                }
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                view?.queueEvent {
+                    renderer.releaseGl()
+                }
+            }
+        }
+
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx -> glView ?: View(ctx) },
+            update = { view ->
+                val activeGlView = view as? GLSurfaceView ?: return@AndroidView
+                if (activeGlView.renderMode != desiredMode) {
+                    activeGlView.renderMode = desiredMode
+                }
+                activeGlView.requestRender()
+            }
+        )
+    }
 }

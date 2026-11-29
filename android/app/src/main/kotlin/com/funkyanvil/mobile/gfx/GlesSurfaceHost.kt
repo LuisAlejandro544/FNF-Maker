@@ -49,7 +49,6 @@ class StudioGlesConfigChooser(
             EGL10.EGL_RED_SIZE, 8,
             EGL10.EGL_GREEN_SIZE, 8,
             EGL10.EGL_BLUE_SIZE, 8,
-            EGL10.EGL_ALPHA_SIZE, 8,
             EGL10.EGL_NONE
         )
         val numConfigs = IntArray(1)
@@ -81,10 +80,11 @@ class StudioGlesConfigChooser(
             val samples = attr(cfg, EGL10.EGL_SAMPLES)
             val caveat = attr(cfg, EGL10.EGL_CONFIG_CAVEAT, EGL10.EGL_NONE)
 
-            if (r < 8 || g < 8 || b < 8 || a < 8) continue
+            if (r < 8 || g < 8 || b < 8) continue
             var score = 0
             if (caveat == EGL10.EGL_SLOW_CONFIG) score += 10_000
-            score += (r - 8) * 10 + (g - 8) * 10 + (b - 8) * 10 + (a - 8) * 10
+            score += (r - 8) * 10 + (g - 8) * 10 + (b - 8) * 10
+            if (a != 0 && a != 8) score += 200
             score += depth * 2 + stencil * 2
             score += sampleBuffers * 500 + samples * 50
             if (score < bestScore) {
@@ -210,7 +210,7 @@ fun GlesSurfaceHost(
         modifier = modifier,
         factory = { context ->
             GLSurfaceView(context).apply {
-                holder.setFormat(PixelFormat.RGBA_8888)
+                holder.setFormat(PixelFormat.OPAQUE)
                 setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
                 setEGLContextFactory(StudioGlesContextFactory(preferEs3 = preferEs3))
                 preserveEGLContextOnPause = true

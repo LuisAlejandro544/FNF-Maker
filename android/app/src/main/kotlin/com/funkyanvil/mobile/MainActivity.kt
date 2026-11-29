@@ -6,7 +6,9 @@
 
 package com.funkyanvil.mobile
 
+import android.app.Activity
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
@@ -43,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -219,6 +222,20 @@ private fun FunkyAnvilRootContent(
         state.currentScreen == StudioScreen.Gameplay
     val isGlesGameplayScreen = isGameplayScreen &&
         RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend) != RenderBackendKind.Canvas2d
+
+    val hostActivity = context as? Activity
+    DisposableEffect(hostActivity, isGlesGameplayScreen) {
+        val window = hostActivity?.window
+        if (window != null && isGlesGameplayScreen) {
+            // Quitar el fondo opaco de PhoneWindow para permitir el hole-punching del GLSurfaceView
+            window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+        }
+        onDispose {
+            if (window != null && isGlesGameplayScreen) {
+                window.setBackgroundDrawable(ColorDrawable(0xFF101012.toInt()))
+            }
+        }
+    }
 
     Row(
         modifier = when {
