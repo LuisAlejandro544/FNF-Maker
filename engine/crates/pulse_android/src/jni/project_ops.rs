@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetCacheQuota(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetCacheQuota(
     _env: JNIEnv,
     _cls: JClass,
     quota_bytes: jlong,
@@ -26,7 +26,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetCac
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeInit<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeInit<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     cache_dir: JString<'local>,
@@ -35,7 +35,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeInit<'
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
-            .with_tag("BeatForgeEngine"),
+            .with_tag("FunkyAnvilEngine"),
     );
     let cdir = PathBuf::from(read_str(&mut env, &cache_dir));
     let ddir_raw = read_str(&mut env, &data_dir);
@@ -50,7 +50,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeInit<'
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeFlushSave(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeFlushSave(
     _env: JNIEnv,
     _cls: JClass,
 ) {
@@ -58,7 +58,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeFlushS
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeListProjects<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeListProjects<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -67,7 +67,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeListPr
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeCreateProject<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeCreateProject<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     name: JString<'local>,
@@ -80,7 +80,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeCreate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeOpenProject<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeOpenProject<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     project_id: JString<'local>,
@@ -91,7 +91,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeOpenPr
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeDuplicateProject<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeDuplicateProject<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     project_id: JString<'local>,
@@ -102,7 +102,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeDuplic
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeDeleteProject<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeDeleteProject<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     project_id: JString<'local>,
@@ -113,7 +113,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeDelete
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeExportModPackage<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeExportModPackage<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     project_id: JString<'local>,
@@ -129,7 +129,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeExport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportModPackage<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportModPackage<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     path: JString<'local>,
@@ -140,7 +140,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetSnapshot<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetSnapshot<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -149,7 +149,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetSna
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateProjectMeta<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateProjectMeta<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     name: JString<'local>,
@@ -174,7 +174,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpgradeProjectDevApi<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpgradeProjectDevApi<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {

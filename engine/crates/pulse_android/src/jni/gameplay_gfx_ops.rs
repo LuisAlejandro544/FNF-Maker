@@ -9,7 +9,7 @@ use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jfloat, jint};
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetHotCompileProgress<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetHotCompileProgress<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -19,7 +19,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetHot
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeHotCompile<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeHotCompile<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     tier_code: jint,
@@ -46,7 +46,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeHotCom
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeHotCompileWithViewport<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeHotCompileWithViewport<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     tier_code: jint,
@@ -77,7 +77,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeHotCom
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStartGameplay<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeStartGameplay<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -86,7 +86,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStartG
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStepGameplay<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeStepGameplay<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     dt_sec: jfloat,
@@ -100,7 +100,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStepGa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStepGameplayBinary<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeStepGameplayBinary<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     dt_sec: jfloat,
@@ -126,7 +126,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStepGa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetGameplayPaused<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetGameplayPaused<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     paused: jboolean,
@@ -136,7 +136,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetGam
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStopGameplay<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeStopGameplay<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -145,7 +145,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeStopGa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeTriggerGameOver<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeTriggerGameOver<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -154,7 +154,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeTrigge
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeConfirmGameOverRetry<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeConfirmGameOverRetry<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -163,7 +163,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeConfir
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestartGameplay<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRestartGameplay<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -172,7 +172,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestar
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetGameplayDebug<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetGameplayDebug<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     botplay: jboolean,
@@ -185,7 +185,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetGam
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeProbeGraphicsBackends<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeProbeGraphicsBackends<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -194,7 +194,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeProbeG
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetPreferredRenderBackend<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetPreferredRenderBackend<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     backend_key: JString<'local>,

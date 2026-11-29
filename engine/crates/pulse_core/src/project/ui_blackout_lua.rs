@@ -239,7 +239,7 @@ pub fn render_ui_blackout_lua_script(chart: &ChartData, existing_source: Option<
             }
         }
 
-        // Parseo KV estructurado BeatForge (tanto en value1 como en value2)
+        // Parseo KV estructurado FunkyAnvil (tanto en value1 como en value2)
         for kv_source in [&ev.value1, &ev.value2] {
             for (k, v) in parse_kv_params(kv_source) {
                 match k.as_str() {
@@ -469,7 +469,7 @@ local UI_BLACKOUT_CUES = {{\n{}\n}}\n\
     }
 
     format!(
-        "-- Script maestro de Pantalla en Negro y Visibilidad de UI (BeatForge Studio)\n\
+        "-- Script maestro de Pantalla en Negro y Visibilidad de UI (FunkyAnvil Mobile)\n\
 {}\n\
 -- Controla intros con pantalla negra y UI/flechas ocultas conservando visible el '2, 1, ¡YA!'\n\
 -- y apagones/desvanecimientos sincronizados con chart.json (uiBlackout) y eventos '#'.\n\

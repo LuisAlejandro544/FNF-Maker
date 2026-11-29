@@ -30,18 +30,45 @@ val hasReleaseSigning =
 
 val generatedChangelogAssetsDir = layout.buildDirectory.dir("generated/assets/changelog")
 
+fun computeVersionCodeFromSemver(versionName: String): Int {
+    val clean = versionName.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+')
+    val parts = clean.split('.')
+    val major = parts.getOrNull(0)?.toIntOrNull() ?: 1
+    val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+    return (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
+}
+
+val resolvedVersionName = System.getenv("RELEASE_VERSION_NAME")
+    ?.trim()
+    ?.removePrefix("v")
+    ?.removePrefix("V")
+    ?.takeIf { it.isNotBlank() }
+    ?: (findProperty("releaseVersionName") as? String)
+        ?.trim()
+        ?.removePrefix("v")
+        ?.removePrefix("V")
+        ?.takeIf { it.isNotBlank() }
+    ?: "1.0.0"
+
+val resolvedVersionCode = System.getenv("RELEASE_VERSION_CODE")
+    ?.trim()
+    ?.toIntOrNull()
+    ?: (findProperty("releaseVersionCode") as? String)?.trim()?.toIntOrNull()
+    ?: computeVersionCodeFromSemver(resolvedVersionName)
+
 android {
-    namespace = "com.beatforge.studio"
+    namespace = "com.funkyanvil.mobile"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.beatforge.studio"
+        applicationId = "com.funkyanvil.mobile"
         // minSdk 26 (Android 8.0+) habilita AAudio nativo y WebP lossless completo en 32 y 64 bits
         minSdk = 26
         targetSdk = 35
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
     }
 
     // En Debug genera 2 APKs (arm64-v8a y armeabi-v7a); en Release genera 3 APKs (+ universal)
@@ -98,7 +125,8 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Comprime libpulse_android.so dentro del APK para reducir peso de descarga (~40-50%)
+            useLegacyPackaging = true
         }
     }
 

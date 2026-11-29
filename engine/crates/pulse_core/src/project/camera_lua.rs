@@ -93,7 +93,7 @@ local CAM_COUNT = {}\n\
     }
 
     format!(
-        "-- Script real del Sistema Multicámara (BeatForge Studio)\n\
+        "-- Script real del Sistema Multicámara (FunkyAnvil Mobile)\n\
 {}\n\
 -- El motor nativo gestiona Cam 0 (Fija inicial), Cam 1 (Jugador), Cam 2 (Enemigo), Cam 3+\n\
 -- y todos los eventos de chart.json (FocusCamera, ZoomCamera, Camera Follow Pos, Switch Camera).\n\

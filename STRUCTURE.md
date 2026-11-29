@@ -83,7 +83,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── fingerprints.rs  # Huellas FNV-1a de texturas, pantalla física, zoom máx., audio (desde 1 pista activa) y scripts
 │       │       ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v7 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`)
 │       │       ├── analysis.rs      # Planificación incremental, `compute_timeline_asset_lifecycle` (4s/1.5s), zoom máx. y escala `Lanczos3` por pantalla
-│       │       ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva (3-2-1-¡YA!) e íconos de personaje (`normal`/`losing`)
+│       │       ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva (2-1-¡YA!) e íconos de personaje (`normal`/`losing`)
 │       │       ├── script_cache.rs  # Optimización incremental de scripts con caché por `source_hash` en `manifest.scripts`
 │       │       ├── entity_compile.rs# Compilación paralela por entidad (`CacheHit`, `PassThrough`, `atlas_repack`, `Lanczos3`, WebP/`RGB_565`) y limpieza de huérfanos
 │       │       ├── pipeline.rs      # Orquestador `hot_compile_project*`: coordina scripts, pool `rayon`, auxiliares, limpieza y reporte
@@ -138,7 +138,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │           ├── build.rs                 # Script de compilación limpio (sin C++ ni GameActivity)
 │           └── src/
 │               ├── lib.rs               # Punto de entrada crate `pulse_android`: estado global `SESSION`, `JNI_OnLoad` y registro modular
-│               ├── jni/                 # Puentes JNI (`Java_com_beatforge_studio_NativeEngineBridge_*`) separados por dominio
+│               ├── jni/                 # Puentes JNI (`Java_com_funkyanvil_mobile_NativeEngineBridge_*`) separados por dominio
 │               │   ├── mod.rs           # Registro de submódulos JNI (activado bajo `target_os = "android"`)
 │               │   ├── project_ops.rs   # JNI de ciclo de vida del motor, proyectos, caché y exportación Vanilla `.mod`
 │               │   ├── chart_ops.rs     # JNI de chart, secciones (`cameraSlot`), notas especiales, eventos y metadata JSON
@@ -195,7 +195,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │           │   ├── xml/
 │           │   │   └── file_paths.xml   # Rutas `FileProvider` para instalar APKs descargados desde `cacheDir/updates/`
 │           │   └── values/strings.xml   # `app_name = FunkyAnvil Mobile`
-│           └── kotlin/com/beatforge/studio/
+│           └── kotlin/com/funkyanvil/mobile/
 │               ├── MainActivity.kt      # ComponentActivity + Lobby inicial/Pantalla de carga + OpenDocument/CreateDocument (.json, .mod, NOTE_assets)
 │               ├── CrashReportActivity.kt # Pantalla aislada (:crash) para copiar diagnóstico técnico en teléfono
 │               ├── GameplayFrameState.kt# Decoder binario BFGP v2 (`168B` cabecera: GameOver, Botplay, Práctica, `vignetteOverHud`, offsets viñeta `152..168`, `noteKindCode`, `pageIndex`, flash, preload/retired)
@@ -281,8 +281,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                       │       ├── ChartPlayheadOverlay.kt# Capa Canvas a 60 Hz del hilo reproductor luminoso y puntero lateral `#`
 │                       │       ├── ChartSectionHeader.kt  # Cabecera de sección con estelas sustain que cruzan, selector `Auto / Cam N` y `Jugador/Oponente`
 │                       │       └── ChartStepRow.kt        # Fila de 34.dp con celda `#` (cues / salto largo) y `Canvas` de 8 carriles con caché de glifos
-│                       ├── AudioScreen.kt         # Mezclador multicanal de hasta 3 pistas + forma de onda + toggle del Adaptador Acústico + botón `Voces 3-2-1`
-│                       ├── SpriteLabScreen.kt     # PNG/ASTC + XML/JSON, slots `Miss` + `Death Start/Loop/Confirm`, `Posición (.json/.xml)`, `Offset Pose X/Y`, botón `3-2-1` y visor 1:1
+│                       ├── AudioScreen.kt         # Mezclador multicanal de hasta 3 pistas + forma de onda + toggle del Adaptador Acústico + botón `Voces 2-1-¡YA!`
+│                       ├── SpriteLabScreen.kt     # PNG/ASTC + XML/JSON, slots `Miss` + `Death Start/Loop/Confirm`, `Posición (.json/.xml)`, `Offset Pose X/Y`, botón `2-1-¡YA!` y visor 1:1
 │                       ├── StageEditorScreen.kt   # Coordinador del editor visual de escenario en 3 columnas (60 FPS) + `Escena .json/.xml` + confirmaciones eliminar/vaciar escena + multicámara
 │                       ├── stage/                 # Subcomponentes modulares del editor de escenario
 │                       │   ├── StageLiveTransformState.kt # Estado en vivo 60Hz aislado para entidades y ranura de cámara activa (`resolveCameraSlotPreviewCenter`)

@@ -617,7 +617,7 @@ impl EngineSession {
         self.invalidate_adapted_audio();
 
         let clean_name = if name.trim().is_empty() {
-            "Nuevo Mod BeatForge".to_string()
+            "Nuevo Mod FunkyAnvil".to_string()
         } else {
             name.trim().to_string()
         };

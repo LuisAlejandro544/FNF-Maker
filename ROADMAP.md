@@ -1,6 +1,6 @@
 # Roadmap — FunkyAnvil Mobile
 
-Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.0.0`, namespace `com.beatforge.studio`).
+Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.0.0`, namespace `com.funkyanvil.mobile`).
 
 ---
 

@@ -1,5 +1,5 @@
 # Archivo: engine/Cargo.toml
-# Propósito: Define el Workspace modular de Rust para BeatForge Studio.
+# Propósito: Define el Workspace modular de Rust para FunkyAnvil Mobile.
 # Centraliza las versiones de todas las dependencias (100% licencias permisivas MIT/Apache-2.0)
 # para evitar conflictos entre crates y asegurar compatibilidad en Android 32-bit (armeabi-v7a)
 # y 64-bit (arm64-v8a / x86_64).
@@ -14,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
 
@@ -74,7 +74,11 @@ debug = true
 opt-level = 2
 
 [profile.release]
-opt-level = 3
-lto = "thin"
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
+panic = "abort"
+
+[profile.release.package.pulse_audio]
+opt-level = 3

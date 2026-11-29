@@ -10,7 +10,7 @@ use jni::sys::{jboolean, jdouble, jfloat, jint};
 use std::path::PathBuf;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportAudioTrack<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportAudioTrack<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -22,7 +22,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemoveAudioTrack<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveAudioTrack<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -32,7 +32,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemove
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateAudioTrackConfig<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateAudioTrackConfig<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -50,7 +50,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetAudioAdaptEnabled<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetAudioAdaptEnabled<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     enabled: jboolean,
@@ -60,7 +60,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetAud
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetAudioAdaptProgress<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetAudioAdaptProgress<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -69,7 +69,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetAud
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetAAudioDeviceId(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetAAudioDeviceId(
     _env: JNIEnv,
     _cls: JClass,
 ) -> jint {
@@ -77,7 +77,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetAAu
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAdaptAudioForDevice<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAdaptAudioForDevice<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     device_probe_json: JString<'local>,
@@ -105,7 +105,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAdaptA
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggleAudioPreview(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeToggleAudioPreview(
     _env: JNIEnv,
     _cls: JClass,
     play: jboolean,
@@ -134,7 +134,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggle
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetAudioPreviewTransport(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetAudioPreviewTransport(
     _env: JNIEnv,
     _cls: JClass,
     play: jboolean,
@@ -167,7 +167,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetAud
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeReadAudioPreviewState<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeReadAudioPreviewState<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     out_state: JDoubleArray<'local>,
@@ -188,7 +188,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeReadAu
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportCountdownAudio<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCountdownAudio<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -202,7 +202,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearCountdownAudio<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearCountdownAudio<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -212,7 +212,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearC
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativePreviewCountdownAudio<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativePreviewCountdownAudio<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,

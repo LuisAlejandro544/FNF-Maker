@@ -1,6 +1,6 @@
 // Archivo: android/settings.gradle.kts
 // Propósito: Configura los repositorios Maven (Google y MavenCentral) y declara el módulo `:app`
-// de BeatForge Studio para compilar el APK de Android.
+// de FunkyAnvil Mobile para compilar el APK de Android.
 
 pluginManagement {
     repositories {
@@ -18,5 +18,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BeatForgeStudio"
+rootProject.name = "FunkyAnvilMobile"
 include(":app")

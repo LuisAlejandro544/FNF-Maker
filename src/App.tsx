@@ -6,7 +6,7 @@
 /**
  * Archivo: src/App.tsx
  * Propósito: Entrada web mínima ("Hello World") requerida para que el entorno Vite/React
- * compile y sirva sin errores mientras el motor nativo completo en Rust + Lua + TS/JS + Android/Oboe
+ * compile y sirva sin errores mientras el motor nativo completo en Rust + Lua + TS/JS + Android/AAudio
  * reside de forma modular en /engine, /android y /sdk.
  */
 export default function App() {

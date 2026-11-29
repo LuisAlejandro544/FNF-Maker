@@ -1,9 +1,9 @@
 ---
-name: beatforge-scripting-api
-description: Referencia completa de callbacks, VM (Lua 5.4, TypeScript oxc, JavaScript QuickJS-NG), Watchdog, Tweens, HUD, Audio y FX nativos de BeatForge Studio.
+name: funkyanvil-scripting-api
+description: Referencia completa de callbacks, VM (Lua 5.4, TypeScript oxc, JavaScript QuickJS-NG), Watchdog, Tweens, HUD, Audio y FX nativos de FunkyAnvil Mobile.
 ---
 
-# BeatForge Studio — API Oficial de Scripting (Lua 5.4 / TS / JS)
+# FunkyAnvil Mobile — API Oficial de Scripting (Lua 5.4 / TS / JS)
 
 Todos los scripts viven dentro del mod activo y se ejecutan en Rust nativo (`pulse_scripting`) sin JNI por frame:
 - **Lua 5.4** (`mlua`, compilado a bytecode en Hot Compile).

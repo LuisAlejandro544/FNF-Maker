@@ -189,7 +189,7 @@ impl ModProject {
         let stage_events_lua = render_stage_events_lua_script(&chart, &stage, None);
         let ui_blackout_lua = render_ui_blackout_lua_script(&chart, None);
 
-        let default_lua = r#"-- Script Lua de ejemplo para BeatForge Studio
+        let default_lua = r#"-- Script Lua de ejemplo para FunkyAnvil Mobile
 function onCreate()
     -- Escena Lua lista
 end

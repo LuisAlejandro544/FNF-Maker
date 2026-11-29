@@ -10,7 +10,7 @@ use jni::sys::{jboolean, jdouble, jfloat, jint};
 use std::path::PathBuf;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportChart<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportChart<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     path: JString<'local>,
@@ -21,7 +21,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestoreDemoChart<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRestoreDemoChart<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -40,7 +40,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestor
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetChartBpm<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetChartBpm<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     bpm: jdouble,
@@ -50,7 +50,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetCha
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeExportChartJson<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeExportChartJson<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -59,7 +59,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeExport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateChartDetails<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateChartDetails<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     title: JString<'local>,
@@ -88,7 +88,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateChartIntroUi<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateChartIntroUi<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     start_blackout: jboolean,
@@ -112,7 +112,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSectionBpm<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetSectionBpm<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     sec_index: jint,
@@ -128,7 +128,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSec
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddChartEvent<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddChartEvent<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     time_ms: jdouble,
@@ -144,7 +144,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddCha
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemoveChartEvent<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveChartEvent<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     index: jint,
@@ -154,7 +154,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemove
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddChartSection<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddChartSection<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     must_hit: jboolean,
@@ -164,7 +164,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddCha
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggleSectionMustHit<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeToggleSectionMustHit<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     sec_index: jint,
@@ -176,7 +176,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggle
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSectionCameraSlot<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetSectionCameraSlot<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     sec_index: jint,
@@ -189,7 +189,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSec
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggleChartNote<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeToggleChartNote<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     sec_index: jint,
@@ -207,7 +207,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggle
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeToggleChartNoteWithType<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeToggleChartNoteWithType<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     sec_index: jint,

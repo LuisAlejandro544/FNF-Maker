@@ -95,7 +95,12 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
           ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          TAG_CLEAN="${RELEASE_TAG#v}"
+          TAG_CLEAN="${TAG_CLEAN#V}"
+          export RELEASE_VERSION_NAME="$TAG_CLEAN"
+          echo "Versión interna sincronizada con Release Tag: $RELEASE_VERSION_NAME"
           gradle wrapper --gradle-version 8.11.1
           ./gradlew assembleRelease --no-daemon --stacktrace
 

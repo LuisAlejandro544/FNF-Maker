@@ -1,6 +1,6 @@
 ---
-name: beatforge-chart-events-dev-api
-description: Convenciones de tiempo (ms, beats, steps, secciones), eventos de chart.json, cuenta regresiva 2-1-¡YA! y sistema de versionado API de desarrollo de BeatForge Studio.
+name: funkyanvil-chart-events-dev-api
+description: Convenciones de tiempo (ms, beats, steps, secciones), eventos de chart.json, cuenta regresiva 2-1-¡YA! y sistema de versionado API de desarrollo de FunkyAnvil Mobile.
 ---
 
 # Chart, Eventos Temporales y API de Desarrollo
@@ -25,7 +25,7 @@ El motor sincroniza automáticamente marcadores protegidos dentro de los scripts
 **Regla importante**: Al editar scripts del sistema con `patch_script`, **nunca borres ni corrompas los marcadores `-- [CAM_CFG_START]`, `-- [STAGE_CUES_START]` o `-- [UI_BLACKOUT_START]`**; agrega tu lógica personalizada fuera de esos bloques o en un script propio para que los editores visuales no sobrescriban tu código.
 
 ## 3. API de Desarrollo (`devApiVersion`)
-BeatForge Studio versiona sus capacidades mediante `devApiVersion` en `project.json`:
+FunkyAnvil Mobile versiona sus capacidades mediante `devApiVersion` en `project.json`:
 - **v1 (Base Inicial)**: Scripts Lua 5.4 / TS / JS básicos, cámara estándar, cuenta regresiva inicial y chart básico.
 - **v2 (Actual — Scripting Pro, Multicámara & Chart Cues)**:
   - Multicámara `Cam 0..3+` (`switchCamera`, `setCameraFollowPos`, `setCameraClamp`) y viñeta lateral animable (`setCameraVignette` / `tweenCameraVignette`).

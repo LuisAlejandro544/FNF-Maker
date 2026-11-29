@@ -187,7 +187,7 @@ pub fn render_stage_events_lua_script(
     }
 
     format!(
-        "-- Script maestro de Eventos de Escenario, Flashes y Cambios de Personaje (BeatForge Studio)\n\
+        "-- Script maestro de Eventos de Escenario, Flashes y Cambios de Personaje (FunkyAnvil Mobile)\n\
 -- Sincronizado automáticamente con las marcas '#' del Chart Editor.\n\
 -- Gestiona precarga anticipada (4s antes en IO), swaps de visibilidad, flashes y reciclaje de RAM.\n\
 {}\n\n\

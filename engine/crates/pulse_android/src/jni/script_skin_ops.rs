@@ -10,7 +10,7 @@ use jni::sys::{jboolean, jint};
 use std::path::PathBuf;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddScript<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddScript<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     language: JString<'local>,
@@ -21,7 +21,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddScr
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportScript<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportScript<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     path: JString<'local>,
@@ -32,7 +32,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateScript<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateScript<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     script_id: JString<'local>,
@@ -46,7 +46,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeValidateScript<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeValidateScript<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     script_id: JString<'local>,
@@ -57,7 +57,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeValida
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportArrowSvg<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportArrowSvg<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     direction: jint,
@@ -71,7 +71,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestoreDefaultArrowSvg<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRestoreDefaultArrowSvg<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -80,7 +80,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestor
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetArrowPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetArrowPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     direction: jint,
@@ -92,7 +92,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetArr
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetReceptorPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetReceptorPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     direction: jint,
@@ -104,7 +104,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetRec
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportCharacterIcon<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCharacterIcon<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -120,7 +120,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearCharacterIcons<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearCharacterIcons<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -131,7 +131,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearC
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportHealthBarSvg<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportHealthBarSvg<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     path: JString<'local>,
@@ -142,7 +142,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestoreDefaultHealthBarSvg<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRestoreDefaultHealthBarSvg<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -151,7 +151,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestor
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetHealthBarPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetHealthBarPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JByteArray<'local> {
@@ -160,7 +160,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetHea
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetRatingPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetRatingPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     rating_code: jint,
@@ -172,7 +172,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetRat
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetDefaultIconPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetDefaultIconPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
     is_player: jboolean,
@@ -185,7 +185,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetDef
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetNoteSplashPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetNoteSplashPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JByteArray<'local> {
@@ -194,7 +194,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetNot
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportArrowAtlas<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportArrowAtlas<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     png_path: JString<'local>,
@@ -207,7 +207,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetHurtArrowPngBytes<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetHurtArrowPngBytes<'local>(
     env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JByteArray<'local> {

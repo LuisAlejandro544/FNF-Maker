@@ -1,6 +1,6 @@
 ---
-name: beatforge-stage-sprites-camera
-description: Modelo de escena 1280x720, entidades/sprites (roles, propiedades válidas, animaciones), multicámara (Cam 0..3+) y viñeta lateral en BeatForge Studio.
+name: funkyanvil-stage-sprites-camera
+description: Modelo de escena 1280x720, entidades/sprites (roles, propiedades válidas, animaciones), multicámara (Cam 0..3+) y viñeta lateral en FunkyAnvil Mobile.
 ---
 
 # Escenario, Sprites y Sistema Multicámara

@@ -10,7 +10,7 @@ use jni::sys::{jboolean, jfloat, jint};
 use std::path::PathBuf;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportSpriteSheetPng<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportSpriteSheetPng<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -23,7 +23,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportSparrowXml<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportSparrowXml<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -36,7 +36,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSparrowBinding<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetSparrowBinding<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -51,7 +51,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetSpa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetSparrowFrameInfo<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetSparrowFrameInfo<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -67,7 +67,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeGetSpa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportCharacterConfig<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCharacterConfig<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -80,7 +80,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetEntityAnimOffset<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetEntityAnimOffset<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -97,7 +97,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSetEnt
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportStageConfig<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportStageConfig<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     path: JString<'local>,
@@ -108,7 +108,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddStageEntity<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddStageEntity<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     name: JString<'local>,
@@ -121,7 +121,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddSta
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemoveStageEntity<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveStageEntity<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -132,7 +132,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemove
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearStageScene<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearStageScene<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {
@@ -141,7 +141,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearS
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateStageEntity<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateStageEntity<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -180,7 +180,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeReorderStageEntity<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeReorderStageEntity<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     entity_id: JString<'local>,
@@ -193,7 +193,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeReorde
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateStageCamera<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateStageCamera<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     enabled: jboolean,
@@ -224,7 +224,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateStageCameraVignette<
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateStageCameraVignette<
     'local,
 >(
     mut env: JNIEnv<'local>,
@@ -251,7 +251,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSelectStageCamera<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSelectStageCamera<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot_index: jint,
@@ -263,7 +263,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeSelect
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdateCameraSlot<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpdateCameraSlot<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot_index: jint,
@@ -296,7 +296,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeUpdate
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddCustomCamera<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddCustomCamera<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     name: JString<'local>,
@@ -325,7 +325,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeAddCus
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemoveCustomCamera<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveCustomCamera<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot_index: jint,
@@ -337,7 +337,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRemove
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportCountdownSpriteImage<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCountdownSpriteImage<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -351,7 +351,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImportCountdownSpriteXml<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCountdownSpriteXml<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -365,7 +365,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeImport
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearCountdownSprite<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearCountdownSprite<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
     slot: jint,
@@ -377,7 +377,7 @@ pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeClearC
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_beatforge_studio_NativeEngineBridge_nativeRestoreDefaultCountdownAssets<'local>(
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRestoreDefaultCountdownAssets<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,
 ) -> JString<'local> {

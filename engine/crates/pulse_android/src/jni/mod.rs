@@ -1,6 +1,6 @@
 //! Archivo: engine/crates/pulse_android/src/jni/mod.rs
 //! Propósito: Punto de entrada del módulo JNI para Android (`libpulse_android.so`).
-//! Agrupa por dominio las exportaciones `Java_com_beatforge_studio_NativeEngineBridge_*`
+//! Agrupa por dominio las exportaciones `Java_com_funkyanvil_mobile_NativeEngineBridge_*`
 //! y proporciona utilidades compartidas para leer y construir cadenas `JString`.
 
 pub mod audio_ops;
