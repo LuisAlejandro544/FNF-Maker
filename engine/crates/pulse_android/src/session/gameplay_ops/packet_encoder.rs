@@ -69,7 +69,7 @@ fn compute_entity_frame_render<'a>(
         .get(&ent.active_anim)
         .copied()
         .unwrap_or([0.0, 0.0]);
-    let off_x = if ent.flip_x && !crate::session::has_pre_swapped_flip_descriptor(ent) {
+    let off_x = if crate::session::should_invert_horizontal_pose(ent) {
         -raw_off_x
     } else {
         raw_off_x

@@ -396,16 +396,17 @@ internal class GameplayGlesRenderer(
 
         val vw = snap.virtualWidth.coerceAtLeast(1f)
         val vh = snap.virtualHeight.coerceAtLeast(1f)
-        val sx = viewW / vw
-        val sy = viewH / vh
+        val u = resolveViewportScale(viewW, viewH, vw, vh)
+        val offsetX = resolveViewportOffsetX(viewW, vw, u)
+        val offsetY = resolveViewportOffsetY(viewH, vh, u)
 
-        drawSceneLayer(nowNs, sx, sy)
+        drawSceneLayer(nowNs, u)
         if (!snap.vignetteOverHud) {
             drawCameraSideVignette()
         }
         val pressedMask = touchMaskState.pressedMask
         drawClassicHitboxColumns(pressedMask)
-        drawStrumsNotesAndSplashes(pressedMask, nowNs, sx, sy)
+        drawStrumsNotesAndSplashes(pressedMask, nowNs, u, offsetX, offsetY)
 
         batch.endFrame()
     }
@@ -417,14 +418,14 @@ internal class GameplayGlesRenderer(
         batch.releaseGl()
     }
 
-    private fun drawSceneLayer(nowNs: Long, sx: Float, sy: Float) {
+    private fun drawSceneLayer(nowNs: Long, u: Float) {
         val shakePhase = (snap.songPosMs * 0.08).toFloat()
-        val shakeX = sin(shakePhase) * snap.cameraShake * sx
-        val shakeY = cos(shakePhase * 1.3f) * snap.cameraShake * sy
+        val shakeX = sin(shakePhase) * snap.cameraShake * u
+        val shakeY = cos(shakePhase * 1.3f) * snap.cameraShake * u
         val pivotX = viewW * 0.5f
         val pivotY = viewH * 0.5f
-        val camTransX = pivotX - snap.cameraX * sx
-        val camTransY = pivotY - snap.cameraY * sy
+        val camTransX = pivotX - snap.cameraX * u
+        val camTransY = pivotY - snap.cameraY * u
 
         batch.pushMatrix()
         batch.translate(shakeX, shakeY)
@@ -450,10 +451,10 @@ internal class GameplayGlesRenderer(
                     if (pass == 1 && !isPlayerEnt) continue
                 }
 
-                val cx = ent.x * sx
-                val cy = ent.y * sy
-                val w = ent.width * ent.scale * sx
-                val h = ent.height * ent.scale * sy
+                val cx = ent.x * u
+                val cy = ent.y * u
+                val w = ent.width * ent.scale * u
+                val h = ent.height * ent.scale * u
                 val left = cx - w * 0.5f
                 val top = cy - h * 0.5f
 
@@ -575,7 +576,7 @@ internal class GameplayGlesRenderer(
             for (i in 0 until snap.dynamicCount) {
                 val item = snap.dynamics[i]
                 if (!item.isHud && item.visible && item.opacity > 0.01f) {
-                    drawDynamicItem(item, sx, sy, opacityScale = 1f)
+                    drawDynamicItem(item, scale = u, offsetX = 0f, offsetY = 0f, opacityScale = 1f)
                 }
             }
         }
@@ -605,13 +606,13 @@ internal class GameplayGlesRenderer(
                 val alpha = if (ageSec > 0.38f) (1f - (ageSec - 0.38f) / 0.30f).coerceIn(0f, 1f) else 1f
                 val worldX = anchor.x + baseOffsetX + slot.jitterX + anchor.sideSign * 18f * ageSec
                 val worldY = anchor.y + baseOffsetY + slot.jitterY - 115f * ageSec + 260f * ageSec * ageSec
-                val curX = worldX * sx
-                val curY = worldY * sy
+                val curX = worldX * u
+                val curY = worldY * u
 
                 val ratingTex = texCache.getOrUploadBitmap(ratingBitmaps[slot.ratingCode])
                 if (ratingTex != null) {
-                    val drawW = (190f * minOf(sx, sy) * popScale).coerceAtLeast(2f)
-                    val drawH = (72f * minOf(sx, sy) * popScale).coerceAtLeast(2f)
+                    val drawW = (190f * u * popScale).coerceAtLeast(2f)
+                    val drawH = (72f * u * popScale).coerceAtLeast(2f)
                     batch.drawTexturedQuad(
                         texId = ratingTex.texId,
                         left = curX - drawW * 0.5f,
@@ -633,7 +634,7 @@ internal class GameplayGlesRenderer(
                         3 -> 0xF59E0B
                         else -> 0xFB7185
                     }
-                    val fontPx = (36f * minOf(sx, sy) * popScale).coerceAtLeast(14f)
+                    val fontPx = (36f * u * popScale).coerceAtLeast(14f)
                     val textTex = texCache.getOrCreateTextTexture(label, fontPx, colorRgb)
                     if (textTex != null) {
                         batch.drawTexturedQuad(
@@ -714,18 +715,24 @@ internal class GameplayGlesRenderer(
         }
     }
 
-    private fun drawStrumsNotesAndSplashes(pressedMask: Int, nowNs: Long, sx: Float, sy: Float) {
+    private fun drawStrumsNotesAndSplashes(
+        pressedMask: Int,
+        nowNs: Long,
+        u: Float,
+        offsetX: Float,
+        offsetY: Float
+    ) {
         if (snap.gameOver) return
         val classicMode = snap.controlMode == MobileControlMode.ClassicHitbox.key
         val useDownscrollTactileLayout = !classicMode
 
-        val baseOppY = if (useDownscrollTactileLayout) 100f * sy else (if (snap.downscroll) 575f else 118f) * sy
-        val basePlrY = if (useDownscrollTactileLayout) 595f * sy else (if (snap.downscroll) 575f else 118f) * sy
+        val baseOppY = offsetY + (if (useDownscrollTactileLayout) 100f else if (snap.downscroll) 575f else 118f) * u
+        val basePlrY = offsetY + (if (useDownscrollTactileLayout) 595f else if (snap.downscroll) 575f else 118f) * u
         val oppDownscroll = if (useDownscrollTactileLayout) false else snap.downscroll
         val plrDownscroll = if (useDownscrollTactileLayout) true else snap.downscroll
 
-        val oppNoteSize = if (useDownscrollTactileLayout) 58f * minOf(sx, sy) else 84f * minOf(sx, sy)
-        val plrNoteSize = if (useDownscrollTactileLayout) 98f * minOf(sx, sy) else 84f * minOf(sx, sy)
+        val oppNoteSize = (if (useDownscrollTactileLayout) 58f else 84f) * u
+        val plrNoteSize = (if (useDownscrollTactileLayout) 98f else 84f) * u
         val globalArrowsAlpha = if (snap.arrowsVisible) snap.arrowsOpacity.coerceIn(0f, 1f) else 0f
 
         val curArrows = arrowBitmaps
@@ -742,10 +749,10 @@ internal class GameplayGlesRenderer(
                 val oppOverride = snap.strumOverrides[dir]
                 val plrOverride = snap.strumOverrides[4 + dir]
 
-                val oppX = resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx) + oppOverride.offsetX * sx
-                val oppY = baseOppY + oppOverride.offsetY * sy
-                val plrX = resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx) + plrOverride.offsetX * sx
-                val plrY = basePlrY + plrOverride.offsetY * sy
+                val oppX = offsetX + resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, u) + oppOverride.offsetX * u
+                val oppY = baseOppY + oppOverride.offsetY * u
+                val plrX = offsetX + resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, u) + plrOverride.offsetX * u
+                val plrY = basePlrY + plrOverride.offsetY * u
 
                 val coloredTex = cachedArrowTex[dir]
                 val neutralTex = cachedReceptorTex[dir]
@@ -792,7 +799,7 @@ internal class GameplayGlesRenderer(
                 }
             }
 
-            val pxPerMs = 0.44f * snap.scrollSpeed.toFloat() * sy
+            val pxPerMs = 0.44f * snap.scrollSpeed.toFloat() * u
             val noteCount = snap.visibleNoteCount
             val curSongPosMs = snap.songPosMs
             val hurtTex = texCache.getOrUploadBitmap(hurtArrowXBitmap)
@@ -807,12 +814,12 @@ internal class GameplayGlesRenderer(
                 if (noteAlpha <= 0.01f) continue
 
                 val baseNoteX = if (note.isPlayer) {
-                    resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                    resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, u)
                 } else {
-                    resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                    resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, u)
                 }
-                val noteX = baseNoteX + strumOv.offsetX * sx
-                val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * sy
+                val noteX = offsetX + baseNoteX + strumOv.offsetX * u
+                val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * u
                 val laneDownscroll = if (note.isPlayer) plrDownscroll else oppDownscroll
                 val notePxSize = (if (note.isPlayer) plrNoteSize else oppNoteSize) * strumOv.scale
 
@@ -865,12 +872,12 @@ internal class GameplayGlesRenderer(
                 if (noteAlpha <= 0.01f) continue
 
                 val baseNoteX = if (note.isPlayer) {
-                    resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                    resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, u)
                 } else {
-                    resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                    resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, u)
                 }
-                val noteX = baseNoteX + strumOv.offsetX * sx
-                val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * sy
+                val noteX = offsetX + baseNoteX + strumOv.offsetX * u
+                val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * u
                 val laneDownscroll = if (note.isPlayer) plrDownscroll else oppDownscroll
                 val notePxSize = (if (note.isPlayer) plrNoteSize else oppNoteSize) * strumOv.scale
 
@@ -936,8 +943,8 @@ internal class GameplayGlesRenderer(
                 }
                 val lane = slot.lane.coerceIn(0, 3)
                 val plrOv = snap.strumOverrides[4 + lane]
-                val splashX = resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, sx) + plrOv.offsetX * sx
-                val splashY = basePlrY + plrOv.offsetY * sy
+                val splashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
+                val splashY = basePlrY + plrOv.offsetY * u
                 val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
                 val splashAlpha = ((1f - progress * progress) * globalArrowsAlpha).coerceIn(0f, 1f)
                 val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * plrOv.scale
@@ -970,7 +977,7 @@ internal class GameplayGlesRenderer(
             for (i in 0 until snap.dynamicCount) {
                 val item = snap.dynamics[i]
                 if (item.isHud && item.visible && item.opacity > 0.01f) {
-                    drawDynamicItem(item, sx, sy, opacityScale = globalHudOpacity)
+                    drawDynamicItem(item, scale = u, offsetX = offsetX, offsetY = offsetY, opacityScale = globalHudOpacity)
                 }
             }
         }
@@ -1007,19 +1014,20 @@ internal class GameplayGlesRenderer(
 
     private fun drawDynamicItem(
         item: MutableDynamicDrawable,
-        sx: Float,
-        sy: Float,
+        scale: Float,
+        offsetX: Float,
+        offsetY: Float,
         opacityScale: Float
     ) {
-        val px = item.x * sx
-        val py = item.y * sy
-        val pw = (item.width * sx).coerceAtLeast(2f)
-        val ph = (item.height * sy).coerceAtLeast(2f)
+        val px = offsetX + item.x * scale
+        val py = offsetY + item.y * scale
+        val pw = (item.width * scale).coerceAtLeast(2f)
+        val ph = (item.height * scale).coerceAtLeast(2f)
         val alpha = (item.opacity * opacityScale).coerceIn(0f, 1f)
 
         if (item.isText) {
             if (item.text.isBlank()) return
-            val scaledFontPx = (item.height.coerceIn(10f, 96f) * minOf(sx, sy)).coerceAtLeast(12f)
+            val scaledFontPx = (item.height.coerceIn(10f, 96f) * scale).coerceAtLeast(12f)
             val baseColor = item.colorArgb
             val origAlpha = ((baseColor ushr 24) and 0xFF) / 255f
             val combinedAlpha = (origAlpha * alpha).coerceIn(0f, 1f)

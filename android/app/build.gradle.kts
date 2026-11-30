@@ -49,7 +49,7 @@ val resolvedVersionName = System.getenv("RELEASE_VERSION_NAME")
         ?.removePrefix("v")
         ?.removePrefix("V")
         ?.takeIf { it.isNotBlank() }
-    ?: "1.0.0"
+    ?: "1.1.0"
 
 val resolvedVersionCode = System.getenv("RELEASE_VERSION_CODE")
     ?.trim()

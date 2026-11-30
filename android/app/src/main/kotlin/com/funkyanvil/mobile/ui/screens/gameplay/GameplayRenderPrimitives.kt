@@ -150,10 +150,30 @@ internal class SplashPoolHolder {
     val slots = Array(8) { SplashSlot() }
 }
 
+/**
+ * Calcula una escala uniforme centrada para ajustar el lienzo virtual (`1280x720`) a pantallas
+ * anchas (`20:9`, `21:9`) sin estirar personajes, fondos, flechas ni cajas dinámicas.
+ */
+internal fun resolveViewportScale(
+    viewW: Float,
+    viewH: Float,
+    virtualW: Float,
+    virtualH: Float
+): Float = minOf(
+    viewW.coerceAtLeast(1f) / virtualW.coerceAtLeast(1f),
+    viewH.coerceAtLeast(1f) / virtualH.coerceAtLeast(1f)
+).coerceAtLeast(0.01f)
+
+internal fun resolveViewportOffsetX(viewW: Float, virtualW: Float, uniformScale: Float): Float =
+    (viewW - virtualW.coerceAtLeast(1f) * uniformScale) * 0.5f
+
+internal fun resolveViewportOffsetY(viewH: Float, virtualH: Float, uniformScale: Float): Float =
+    (viewH - virtualH.coerceAtLeast(1f) * uniformScale) * 0.5f
+
 internal fun resolvePlayerLaneBaseX(
     dir: Int,
     useDownscrollTactileLayout: Boolean,
-    sx: Float
+    scale: Float
 ): Float {
     return if (useDownscrollTactileLayout) {
         val vx = when (dir) {
@@ -162,21 +182,21 @@ internal fun resolvePlayerLaneBaseX(
             2 -> 785f
             else -> 940f
         }
-        vx * sx
+        vx * scale
     } else {
-        (765f + dir * 105f) * sx
+        (765f + dir * 105f) * scale
     }
 }
 
 internal fun resolveOpponentLaneBaseX(
     dir: Int,
     useDownscrollTactileLayout: Boolean,
-    sx: Float
+    scale: Float
 ): Float {
     return if (useDownscrollTactileLayout) {
-        (72f + dir * 68f) * sx
+        (72f + dir * 68f) * scale
     } else {
-        (105f + dir * 105f) * sx
+        (105f + dir * 105f) * scale
     }
 }
 
@@ -214,20 +234,21 @@ internal fun DrawScope.drawReceptor(
 
 internal fun DrawScope.drawDynamicItem(
     item: MutableDynamicDrawable,
-    sx: Float,
-    sy: Float,
+    scale: Float,
     textPaint: Paint,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f,
     opacityScale: Float = 1f
 ) {
-    val px = item.x * sx
-    val py = item.y * sy
-    val pw = (item.width * sx).coerceAtLeast(2f)
-    val ph = (item.height * sy).coerceAtLeast(2f)
+    val px = offsetX + item.x * scale
+    val py = offsetY + item.y * scale
+    val pw = (item.width * scale).coerceAtLeast(2f)
+    val ph = (item.height * scale).coerceAtLeast(2f)
     val alpha = (item.opacity * opacityScale).coerceIn(0f, 1f)
 
     if (item.isText) {
         if (item.text.isBlank()) return
-        val scaledFontPx = (item.height.coerceIn(10f, 96f) * minOf(sx, sy)).coerceAtLeast(12f)
+        val scaledFontPx = (item.height.coerceIn(10f, 96f) * scale).coerceAtLeast(12f)
         val baseColor = item.colorArgb
         val origAlpha = (baseColor ushr 24) and 0xFF
         val combinedAlpha = (origAlpha * alpha).roundToInt().coerceIn(0, 255)

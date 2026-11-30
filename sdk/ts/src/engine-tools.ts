@@ -1452,6 +1452,34 @@ export interface ReceptorLayoutSpec {
   opponentY: number;
 }
 
+export interface GameplayViewportMetrics {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * Calcula escala uniforme centrada (`fit`) para preservar la relación 16:9 en pantallas
+ * ultra-anchas (`20:9`, `21:9`) sin estirar sprites, flechas ni hitboxes.
+ */
+export function resolveGameplayViewportMetrics(params: {
+  screenWidth: number;
+  screenHeight: number;
+  virtualWidth?: number;
+  virtualHeight?: number;
+}): GameplayViewportMetrics {
+  const w = Math.max(1, params.screenWidth);
+  const h = Math.max(1, params.screenHeight);
+  const vw = Math.max(1, params.virtualWidth ?? 1280);
+  const vh = Math.max(1, params.virtualHeight ?? 720);
+  const scale = Math.max(0.01, Math.min(w / vw, h / vh));
+  return {
+    scale,
+    offsetX: (w - vw * scale) * 0.5,
+    offsetY: (h - vh * scale) * 0.5,
+  };
+}
+
 export function computeReceptorLayout(params: {
   controlMode: MobileControlMode;
   downscroll: boolean;
@@ -1468,26 +1496,50 @@ export function computeReceptorLayout(params: {
     virtualWidth = 1280,
     virtualHeight = 720,
   } = params;
-  const sx = Math.max(1, screenWidth) / Math.max(1, virtualWidth);
-  const sy = Math.max(1, screenHeight) / Math.max(1, virtualHeight);
+  const { scale, offsetX, offsetY } = resolveGameplayViewportMetrics({
+    screenWidth,
+    screenHeight,
+    virtualWidth,
+    virtualHeight,
+  });
   const downscrollWideTactile = controlMode === 'tap_arrows';
 
   if (downscrollWideTactile) {
     return {
       downscrollWideTactile: true,
-      playerXs: [340 * sx, 495 * sx, 785 * sx, 940 * sx],
-      playerY: 595 * sy,
-      opponentXs: [72 * sx, 140 * sx, 208 * sx, 276 * sx],
-      opponentY: 100 * sy,
+      playerXs: [
+        offsetX + 340 * scale,
+        offsetX + 495 * scale,
+        offsetX + 785 * scale,
+        offsetX + 940 * scale,
+      ],
+      playerY: offsetY + 595 * scale,
+      opponentXs: [
+        offsetX + 72 * scale,
+        offsetX + 140 * scale,
+        offsetX + 208 * scale,
+        offsetX + 276 * scale,
+      ],
+      opponentY: offsetY + 100 * scale,
     };
   }
 
-  const y = (downscroll ? 575 : 118) * sy;
+  const y = offsetY + (downscroll ? 575 : 118) * scale;
   return {
     downscrollWideTactile: false,
-    playerXs: [765 * sx, 870 * sx, 975 * sx, 1080 * sx],
+    playerXs: [
+      offsetX + 765 * scale,
+      offsetX + 870 * scale,
+      offsetX + 975 * scale,
+      offsetX + 1080 * scale,
+    ],
     playerY: y,
-    opponentXs: [105 * sx, 210 * sx, 315 * sx, 420 * sx],
+    opponentXs: [
+      offsetX + 105 * scale,
+      offsetX + 210 * scale,
+      offsetX + 315 * scale,
+      offsetX + 420 * scale,
+    ],
     opponentY: y,
   };
 }
@@ -1522,8 +1574,12 @@ export function resolveMobileTouchLanes(params: {
     return mask;
   }
 
-  const sx = w / Math.max(1, virtualWidth);
-  const sy = h / Math.max(1, virtualHeight);
+  const { scale } = resolveGameplayViewportMetrics({
+    screenWidth: w,
+    screenHeight: h,
+    virtualWidth,
+    virtualHeight,
+  });
   const layout = computeReceptorLayout({
     controlMode,
     downscroll,
@@ -1532,8 +1588,8 @@ export function resolveMobileTouchLanes(params: {
     virtualWidth,
     virtualHeight,
   });
-  const notePxSize = (layout.downscrollWideTactile ? 98 : 84) * Math.min(sx, sy);
-  const maxHitX = layout.downscrollWideTactile ? 82 * sx : Math.max(105 * sx * 0.54, notePxSize * 0.8);
+  const notePxSize = (layout.downscrollWideTactile ? 98 : 84) * scale;
+  const maxHitX = layout.downscrollWideTactile ? 82 * scale : Math.max(105 * scale * 0.54, notePxSize * 0.8);
   const maxHitY = Math.max(notePxSize * 1.3, 96);
 
   for (const t of touches) {
@@ -3753,11 +3809,15 @@ export interface ModCharacterAnimDescriptor {
   flipX: boolean | null;
 }
 
+export type CharacterDescriptorFormat = 'psych' | 'vslice' | 'codename';
+
 export interface ModCharacterDescriptor {
   kind: 'character';
   formatLabel: string;
+  format: CharacterDescriptorFormat;
   position: [number, number] | null;
   isRelativePosition: boolean;
+  declaredIsPlayer: boolean | null;
   cameraPosition: [number, number] | null;
   scale: number | null;
   flipX: boolean | null;
@@ -3859,43 +3919,70 @@ function clampFinite(value: number, min: number, max: number): number {
 }
 
 /**
+ * Resuelve el volteo horizontal efectivo (`flip_x`) según el rol asignado en escena (`player` vs `opponent`),
+ * equivalente a `pulse_core::mod_descriptors::resolve_character_flip_x`.
+ */
+export function resolveCharacterFlipX(
+  descFlipX: boolean | null,
+  declaredIsPlayer: boolean | null,
+  targetRole: EntityRole,
+): boolean | null {
+  if (descFlipX === null) return null;
+  const targetIsPlayer = targetRole === 'player';
+  const authoredForPlayer = declaredIsPlayer ?? false;
+  return descFlipX !== (targetIsPlayer !== authoredForPlayer);
+}
+
+/**
  * Convierte coordenadas de un `stage.json` / `stage.xml` hacia el lienzo virtual `1280x720`.
  */
 export function normalizeStageWorldPos(
   rawPos: [number, number],
   role: EntityRole,
   isBottomCenterCoords: boolean,
+  entitySize?: [number, number],
 ): [number, number] {
   const [rx, ry] = rawPos;
-  if (isBottomCenterCoords) {
-    return [clampFinite(rx, -400, 1700), clampFinite(ry * 0.56, 120, 680)];
+  const defaultW = role === 'background' ? 1280 : role === 'decoration' ? 240 : 280;
+  const defaultH = role === 'background' ? 720 : role === 'decoration' ? 220 : 380;
+  const ew = Math.max(1, Math.abs(entitySize?.[0] ?? defaultW));
+  const eh = Math.max(1, Math.abs(entitySize?.[1] ?? defaultH));
+  if (role === 'background') {
+    if (isBottomCenterCoords && Math.abs(rx) < 1 && Math.abs(ry) < 1) {
+      return [640, 360];
+    }
+    return [clampFinite(rx + ew * 0.5, -1000, 2600), clampFinite(ry + eh * 0.5, -1000, 1800)];
   }
-  const halfW = role === 'background' ? 640 : role === 'decoration' ? 120 : 140;
-  const halfH = role === 'background' ? 360 : role === 'decoration' ? 110 : 180;
+  if (isBottomCenterCoords) {
+    const feetX = clampFinite(rx, -600, 2000);
+    const feetY = clampFinite(ry * 0.68, 240, 690);
+    return [feetX, clampFinite(feetY - eh * 0.5, -400, 1200)];
+  }
   return [
-    clampFinite(rx + halfW, -600, 2000),
-    clampFinite(ry + halfH, -400, 1200),
+    clampFinite(rx + ew * 0.5, -600, 2000),
+    clampFinite(ry + eh * 0.5, -400, 1200),
   ];
 }
 
 /**
- * Calcula la posición final de una entidad al aplicar `position` de un descriptor de personaje.
+ * Calcula el desplazamiento relativo del descriptor de personaje preservando la posición actual (`currentPos`).
  */
 export function applyCharacterPosition(
   currentPos: [number, number],
   charPos: [number, number],
   isRelative: boolean,
-  role: EntityRole,
+  _role: EntityRole,
 ): [number, number] {
   const [px, py] = charPos;
   if (!Number.isFinite(px) || !Number.isFinite(py)) return currentPos;
-  if (!isRelative || (Math.abs(px) > 460 && py > 40)) {
+  if (!isRelative) {
     return [clampFinite(px, -1000, 2600), clampFinite(py, -1000, 1800)];
   }
-  const anchor = defaultRoleAnchor(role);
+  const dx = clampFinite(px * 0.55, -420, 420);
+  const dy = clampFinite(py * 0.25, -140, 140);
   return [
-    clampFinite(anchor[0] + px * 0.55, -1000, 2600),
-    clampFinite(anchor[1] + py * 0.25, -1000, 1800),
+    clampFinite(currentPos[0] + dx, -1000, 2600),
+    clampFinite(currentPos[1] + dy, -1000, 1800),
   ];
 }
 
@@ -3946,6 +4033,12 @@ function parseCharacterJsonDescriptor(obj: Record<string, unknown>): ModCharacte
       : typeof obj.flipX === 'boolean'
         ? obj.flipX
         : null;
+  const declaredIsPlayer =
+    typeof obj.isPlayer === 'boolean'
+      ? obj.isPlayer
+      : typeof obj.is_player === 'boolean'
+        ? obj.is_player
+        : null;
 
   const animations: ModCharacterAnimDescriptor[] = [];
   for (const item of animsRaw) {
@@ -3990,8 +4083,10 @@ function parseCharacterJsonDescriptor(obj: Record<string, unknown>): ModCharacte
   return {
     kind: 'character',
     formatLabel: isVslice ? 'Personaje JSON (V-Slice)' : 'Personaje JSON (Psych)',
+    format: isVslice ? 'vslice' : 'psych',
     position,
-    isRelativePosition: !isVslice,
+    isRelativePosition: true,
+    declaredIsPlayer,
     cameraPosition,
     scale,
     flipX,
@@ -4101,6 +4196,7 @@ function parseCharacterXmlDescriptor(xml: string): ModCharacterDescriptor {
   const rawScale = asFiniteNumber(attrs.scale);
   const scale = rawScale !== null ? clampFinite(rawScale, 0.05, 6.0) : null;
   const flipX = parseXmlBool(attrs.flipX ?? attrs.flip_x);
+  const declaredIsPlayer = parseXmlBool(attrs.isPlayer);
 
   const animations: ModCharacterAnimDescriptor[] = [];
   const animRegex = /<anim\b([^>]*)\/?\s*>/gi;
@@ -4132,8 +4228,10 @@ function parseCharacterXmlDescriptor(xml: string): ModCharacterDescriptor {
   return {
     kind: 'character',
     formatLabel: 'Personaje XML (Codename)',
+    format: 'codename',
     position,
     isRelativePosition: true,
+    declaredIsPlayer,
     cameraPosition,
     scale,
     flipX,

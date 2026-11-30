@@ -49,6 +49,8 @@ impl EngineSession {
             ent.fit_dimensions_to_atlas();
             if let Some(pending) = ent.pending_character_desc.clone() {
                 ent.apply_character_descriptor(&pending, false);
+            } else if ent.stage_raw_pos.is_some() {
+                ent.recompute_stage_or_char_position();
             }
         }
 
@@ -129,6 +131,9 @@ impl EngineSession {
             } else if let Some((w, h)) = dims {
                 ent.fit_dimensions_to_image(w, h);
             }
+            if ent.stage_raw_pos.is_some() {
+                ent.recompute_stage_or_char_position();
+            }
         }
         self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
         if old_img.as_deref() != old_raw.as_deref() {
@@ -194,6 +199,8 @@ impl EngineSession {
                         ent.fit_dimensions_to_atlas();
                         if let Some(pending) = ent.pending_character_desc.clone() {
                             ent.apply_character_descriptor(&pending, false);
+                        } else if ent.stage_raw_pos.is_some() {
+                            ent.recompute_stage_or_char_position();
                         }
                         self.invalidate_compiled_bundle();
                         self.save_active_project_now();
@@ -212,6 +219,9 @@ impl EngineSession {
                         ent.animate_spritemap = Some(sm);
                         ent.atlas = Some(fallback);
                         ent.fit_dimensions_to_atlas();
+                        if ent.stage_raw_pos.is_some() {
+                            ent.recompute_stage_or_char_position();
+                        }
                     } else {
                         return self.err_response("Objeto de escenario no encontrado");
                     }
@@ -295,6 +305,8 @@ impl EngineSession {
                     ent.fit_dimensions_to_atlas();
                     if let Some(pending) = ent.pending_character_desc.clone() {
                         ent.apply_character_descriptor(&pending, false);
+                    } else if ent.stage_raw_pos.is_some() {
+                        ent.recompute_stage_or_char_position();
                     }
                     self.invalidate_compiled_bundle();
                     self.save_active_project_now();

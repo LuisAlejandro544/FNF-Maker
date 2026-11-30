@@ -328,14 +328,30 @@ pub(super) fn has_pre_swapped_flip_descriptor(ent: &StageEntity) -> bool {
     left_points_right && right_points_left
 }
 
-/// Resuelve la animación horizontal correcta cuando la entidad está volteada (`flip_x == true`):
+/// Indica si se debe invertir la dirección horizontal de animación/offset respecto al atlas
+/// y al descriptor: para atlas normales ocurre cuando `ent.flip_x` está activo; para atlas
+/// pre-intercambiados (`pico.json`) ocurre solo si el `flip_x` final difiere del `flip_x` original.
+pub(super) fn should_invert_horizontal_pose(ent: &StageEntity) -> bool {
+    if has_pre_swapped_flip_descriptor(ent) {
+        let authored_flip = ent
+            .pending_character_desc
+            .as_ref()
+            .and_then(|d| d.flip_x)
+            .unwrap_or(false);
+        ent.flip_x != authored_flip
+    } else {
+        ent.flip_x
+    }
+}
+
+/// Resuelve la animación horizontal correcta cuando la orientación efectiva requiere espejo:
 /// al reflejar el sprite en pantalla, la pose `Left` se ve inclinada hacia la derecha y viceversa,
 /// por lo que intercambiamos `Left <-> Right` y `MissLeft <-> MissRight`.
 pub(super) fn resolve_anim_for_entity_flip(
     ent: &StageEntity,
     anim: CharacterAnimKind,
 ) -> CharacterAnimKind {
-    if !ent.flip_x || has_pre_swapped_flip_descriptor(ent) {
+    if !should_invert_horizontal_pose(ent) {
         return anim;
     }
     match anim {

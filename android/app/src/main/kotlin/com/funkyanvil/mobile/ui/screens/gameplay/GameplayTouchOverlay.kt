@@ -61,12 +61,13 @@ internal fun GameplayTouchOverlay(
                         } else {
                             val vw = frameState.virtualWidth.coerceAtLeast(1f)
                             val vh = frameState.virtualHeight.coerceAtLeast(1f)
-                            val sx = w / vw
-                            val sy = h / vh
+                            val u = resolveViewportScale(w, h, vw, vh)
+                            val offsetX = resolveViewportOffsetX(w, vw, u)
+                            val offsetY = resolveViewportOffsetY(h, vh, u)
                             val useDownscrollTactile = true
-                            val baseReceptorY = 595f * sy
-                            val notePxSize = 98f * minOf(sx, sy)
-                            val maxHitX = 82f * sx
+                            val baseReceptorY = offsetY + 595f * u
+                            val notePxSize = 98f * u
+                            val maxHitX = 82f * u
                             val maxHitY = maxOf(notePxSize * 1.30f, 96f)
 
                             event.changes.forEach { change ->
@@ -77,9 +78,9 @@ internal fun GameplayTouchOverlay(
                                     var bestDistX = Float.MAX_VALUE
                                     for (dir in 0..3) {
                                         val ov = frameState.strumOverrides[4 + dir]
-                                        val baseCx = resolvePlayerLaneBaseX(dir, useDownscrollTactile, sx)
-                                        val cx = baseCx + ov.offsetX * sx
-                                        val cy = baseReceptorY + ov.offsetY * sy
+                                        val baseCx = offsetX + resolvePlayerLaneBaseX(dir, useDownscrollTactile, u)
+                                        val cx = baseCx + ov.offsetX * u
+                                        val cy = baseReceptorY + ov.offsetY * u
                                         val dx = abs(px - cx)
                                         val dy = abs(py - cy)
                                         if (dy <= maxHitY && dx <= maxHitX && dx < bestDistX) {

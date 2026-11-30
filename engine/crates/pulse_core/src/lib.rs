@@ -65,10 +65,12 @@ pub use hot_compile::{
     hot_compile_project_to_dir_with_viewport,
 };
 pub use mod_descriptors::{
-    CharacterAnimDescriptor, CharacterDescriptor, DetectedModDescriptor, StageDescriptor,
-    StagePropDescriptor, apply_character_position, default_role_anchor, map_anim_name_to_kind,
-    normalize_stage_world_pos, parse_character_descriptor_str, parse_mod_descriptor_str,
-    parse_stage_descriptor_str,
+    CharacterAnimDescriptor, CharacterDescriptor, CharacterDescriptorFormat,
+    DetectedModDescriptor, StageDescriptor, StagePropDescriptor, apply_character_position,
+    compute_character_relative_offset, default_role_anchor, map_anim_name_to_kind,
+    normalize_stage_world_pos, normalize_stage_world_pos_for_size,
+    parse_character_descriptor_str, parse_mod_descriptor_str, parse_stage_descriptor_str,
+    resolve_character_flip_x,
 };
 pub use project::{
     AudioTrackSlot, CAMERA_SCRIPT_ID, CAMERA_SCRIPT_NAME, COUNTDOWN_STEP_COUNT,

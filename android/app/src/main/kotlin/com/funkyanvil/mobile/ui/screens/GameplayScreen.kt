@@ -59,6 +59,9 @@ import com.funkyanvil.mobile.ui.screens.gameplay.drawClassicHitboxColumns
 import com.funkyanvil.mobile.ui.screens.gameplay.drawGameplaySceneLayer
 import com.funkyanvil.mobile.ui.screens.gameplay.drawStrumsNotesAndSplashes
 import com.funkyanvil.mobile.ui.screens.gameplay.extractAllArrowLanePalettes
+import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportOffsetX
+import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportOffsetY
+import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportScale
 import com.funkyanvil.mobile.ui.theme.StudioColors
 
 @Composable
@@ -241,14 +244,14 @@ fun GameplayScreen(
 
                 val vw = frameState.virtualWidth.coerceAtLeast(1f)
                 val vh = frameState.virtualHeight.coerceAtLeast(1f)
-                val sx = size.width / vw
-                val sy = size.height / vh
+                val u = resolveViewportScale(size.width, size.height, vw, vh)
+                val offsetX = resolveViewportOffsetX(size.width, vw, u)
+                val offsetY = resolveViewportOffsetY(size.height, vh, u)
 
                 drawGameplaySceneLayer(
                     frameState = frameState,
                     nowNs = nowNs,
-                    sx = sx,
-                    sy = sy,
+                    u = u,
                     compiledBitmapsByIndex = compiledBitmapsByIndex,
                     ratingBitmaps = ratingBitmaps,
                     ratingPool = ratingPool,
@@ -269,8 +272,9 @@ fun GameplayScreen(
                     frameState = frameState,
                     pressedMask = touchMaskState.pressedMask,
                     nowNs = nowNs,
-                    sx = sx,
-                    sy = sy,
+                    u = u,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
                     arrowBitmaps = arrowBitmaps,
                     receptorBitmaps = receptorBitmaps,
                     hurtArrowXBitmap = hurtArrowXBitmap,

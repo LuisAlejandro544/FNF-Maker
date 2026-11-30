@@ -103,6 +103,8 @@ import {
   defaultRoleAnchor,
   normalizeStageWorldPos,
   applyCharacterPosition,
+  resolveCharacterFlipX,
+  resolveGameplayViewportMetrics,
   parseModDescriptor,
   parseSpecialNoteType,
   noteSpecialTypeToCode,
@@ -1434,10 +1436,11 @@ test('parseModDescriptor parses Psych and V-Slice character JSON with exact offs
   assert.equal(parsedPsych.animations[2].animKey, 'missUp');
   assert.deepEqual(parsedPsych.animations[2].offset, [20, -30]);
 
-  const relApplied = applyCharacterPosition(defaultRoleAnchor('player'), [40, 200], true, 'player');
-  assert.deepEqual(relApplied, [980 + 40 * 0.55, 430 + 200 * 0.25]);
+  // Preserva la base manual/stage actual y suma el offset relativo sin reiniciar al ancla por defecto
+  const relApplied = applyCharacterPosition([810, 405], [40, 200], true, 'player');
+  assert.deepEqual(relApplied, [810 + 40 * 0.55, 405 + 200 * 0.25]);
 
-  // V-Slice conserva offsets con signo positivo y coordenadas absolutas
+  // V-Slice conserva offsets con signo positivo y trata `offsets` raíz como desplazamiento relativo al stage
   const vsliceChar = JSON.stringify({
     assetPath: 'characters/hero',
     startingAnimation: 'idle',
@@ -1445,11 +1448,12 @@ test('parseModDescriptor parses Psych and V-Slice character JSON with exact offs
       { name: 'idle', prefix: 'HeroIdle', fps: 24, looped: true, offsets: [5, 10] },
       { name: 'singDOWN', prefix: 'HeroDown', fps: 24, looped: false, offsets: [-6, 14] },
     ],
-    offsets: [920, 440],
+    offsets: [-15, 20],
   });
   const parsedVslice = parseModDescriptor(vsliceChar);
   assert.equal(parsedVslice.kind, 'character');
-  assert.equal(parsedVslice.isRelativePosition, false);
+  assert.equal(parsedVslice.format, 'vslice');
+  assert.equal(parsedVslice.isRelativePosition, true);
   assert.deepEqual(parsedVslice.animations[1].animKey, 'down');
   assert.deepEqual(parsedVslice.animations[1].offset, [-6, 14]);
 });
@@ -1502,7 +1506,7 @@ test('parseModDescriptor parses Psych/V-Slice stage JSON and normalizes world co
   assert.equal(st1.kind, 'stage');
   assert.equal(st1.isBottomCenterCoords, false);
   assert.equal(st1.hideGf, true);
-  assert.deepEqual(normalizeStageWorldPos(st1.playerPos!, 'player', st1.isBottomCenterCoords), [960, 400]);
+  assert.deepEqual(normalizeStageWorldPos(st1.playerPos!, 'player', st1.isBottomCenterCoords), [960, 410]);
 
   const vsliceStage = JSON.stringify({
     cameraZoom: 1.1,
@@ -1528,7 +1532,8 @@ test('parseModDescriptor parses Psych/V-Slice stage JSON and normalizes world co
   assert.equal(st2.props.length, 1);
   const bfWorld = normalizeStageWorldPos(st2.playerPos!, 'player', st2.isBottomCenterCoords);
   assert.equal(bfWorld[0], 990);
-  assert.ok(Math.abs(bfWorld[1] - 880 * 0.56) < 0.01);
+  const expectedFeetY = Math.min(690, Math.max(240, 880 * 0.68));
+  assert.ok(Math.abs(bfWorld[1] - (expectedFeetY - 190)) < 0.01);
 });
 
 test('parseModDescriptor rejects empty or unrecognized mod descriptor payloads cleanly', () => {
@@ -3737,3 +3742,68 @@ test('selectBestApkAsset chooses native 64-bit, 32-bit, or universal release APK
   assert.equal(isAllowedGitHubReleaseUrl('http://github.com/insecure.apk'), false);
   assert.equal(isAllowedGitHubReleaseUrl('https://evil.example.com/fake.apk'), false);
 });
+
+test('resolveCharacterFlipX respects Psych, V-Slice, and Codename isPlayer conventions by target role', () => {
+  // Psych/V-Slice Boyfriend (flip_x: true mirando al rival): como Player NO debe voltearse; como Opponent sí
+  assert.equal(resolveCharacterFlipX(true, null, 'player'), false);
+  assert.equal(resolveCharacterFlipX(true, null, 'opponent'), true);
+  assert.equal(resolveCharacterFlipX(false, null, 'player'), true);
+  assert.equal(resolveCharacterFlipX(false, null, 'opponent'), false);
+
+  // Codename XML con isPlayer="true" y flipX="false"
+  const codenameBf = parseModDescriptor(
+    '<character isPlayer="true" flipX="false"><anim name="idle" anim="BF idle"/></character>',
+  );
+  assert.equal(codenameBf.kind, 'character');
+  assert.equal(codenameBf.declaredIsPlayer, true);
+  assert.equal(resolveCharacterFlipX(codenameBf.flipX, codenameBf.declaredIsPlayer, 'player'), false);
+  assert.equal(resolveCharacterFlipX(codenameBf.flipX, codenameBf.declaredIsPlayer, 'opponent'), true);
+});
+
+test('resolveGameplayViewportMetrics and touch layout preserve 16:9 proportions on 20:9 and 21:9 wide screens', () => {
+  // 16:9 estándar (1920x1080)
+  const vp169 = resolveGameplayViewportMetrics({ screenWidth: 1920, screenHeight: 1080 });
+  assert.equal(vp169.scale, 1.5);
+  assert.equal(vp169.offsetX, 0);
+  assert.equal(vp169.offsetY, 0);
+
+  // 20:9 ultra-ancho (2400x1080): escala uniforme por altura 1.5 y centrado horizontal de +240px
+  const vp209 = resolveGameplayViewportMetrics({ screenWidth: 2400, screenHeight: 1080 });
+  assert.equal(vp209.scale, 1.5);
+  assert.equal(vp209.offsetX, 240);
+  assert.equal(vp209.offsetY, 0);
+
+  // 21:9 ultra-ancho (2520x1080): escala uniforme 1.5 y centrado horizontal de +300px
+  const vp219 = resolveGameplayViewportMetrics({ screenWidth: 2520, screenHeight: 1080 });
+  assert.equal(vp219.scale, 1.5);
+  assert.equal(vp219.offsetX, 300);
+  assert.equal(vp219.offsetY, 0);
+
+  // En 20:9 los receptores del jugador y el toque coinciden en las coordenadas centradas sin estiramiento
+  const layout209 = computeReceptorLayout({
+    controlMode: 'tap_arrows',
+    downscroll: true,
+    screenWidth: 2400,
+    screenHeight: 1080,
+  });
+  assert.deepEqual(layout209.playerXs, [
+    240 + 340 * 1.5,
+    240 + 495 * 1.5,
+    240 + 785 * 1.5,
+    240 + 940 * 1.5,
+  ]);
+  assert.equal(layout209.playerY, 595 * 1.5);
+
+  const mask209 = resolveMobileTouchLanes({
+    controlMode: 'tap_arrows',
+    touches: [
+      { x: layout209.playerXs[0], y: layout209.playerY },
+      { x: layout209.playerXs[2], y: layout209.playerY },
+    ],
+    screenWidth: 2400,
+    screenHeight: 1080,
+    downscroll: true,
+  });
+  assert.equal(mask209, (1 << 0) | (1 << 2));
+});
+

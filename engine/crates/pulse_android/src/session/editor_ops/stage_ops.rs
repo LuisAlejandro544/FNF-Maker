@@ -4,7 +4,7 @@
 //! referenciados, actualización de transformaciones/Z-order e importación `stages/*.json|.xml`.
 
 use crate::session::{EngineSession, parse_role_key};
-use pulse_core::mod_descriptors::{normalize_stage_world_pos, parse_stage_descriptor_str};
+use pulse_core::mod_descriptors::{parse_stage_descriptor_str, resolve_character_flip_x};
 use pulse_core::project::{CAMERA_SCRIPT_ID, CAMERA_SCRIPT_NAME, render_camera_lua_script};
 use pulse_core::{EntityRole, StageEntity};
 use std::path::PathBuf;
@@ -107,8 +107,12 @@ impl EngineSession {
             if use_abs_pos {
                 ent.x = abs_x.clamp(-1000.0, 2600.0);
                 ent.y = abs_y.clamp(-1000.0, 1800.0);
+                ent.stage_raw_pos = None;
+                ent.applied_char_offset = [0.0, 0.0];
             } else if dx != 0.0 || dy != 0.0 {
                 ent.nudge(dx, dy);
+                ent.stage_raw_pos = None;
+                ent.applied_char_offset = [0.0, 0.0];
             }
             ent.set_scale(scale);
             ent.set_opacity(opacity);
@@ -183,31 +187,23 @@ impl EngineSession {
         }
 
         let mut updated_slots = 0usize;
-        let player_world = desc
-            .player_pos
-            .map(|p| normalize_stage_world_pos(p, EntityRole::Player, desc.is_bottom_center_coords));
-        let opp_world = desc.opponent_pos.map(|p| {
-            normalize_stage_world_pos(p, EntityRole::Opponent, desc.is_bottom_center_coords)
-        });
-        let gf_world = desc.gf_pos.map(|p| {
-            normalize_stage_world_pos(p, EntityRole::Decoration, desc.is_bottom_center_coords)
-        });
-
         let mut applied_gf = false;
         for ent in &mut self.project.stage.entities {
             match ent.role {
                 EntityRole::Player => {
-                    if let Some([wx, wy]) = player_world {
-                        ent.x = wx;
-                        ent.y = wy;
-                        if let Some(pending) = &ent.pending_character_desc {
-                            if let Some(cpos) = pending.position {
-                                if pending.is_relative_position {
-                                    ent.x = (ent.x + cpos[0] * 0.55).clamp(-1000.0, 2600.0);
-                                    ent.y = (ent.y + cpos[1] * 0.25).clamp(-1000.0, 1800.0);
-                                }
+                    if let Some(raw_p) = desc.player_pos {
+                        ent.stage_raw_pos = Some(raw_p);
+                        ent.stage_is_bottom_center = desc.is_bottom_center_coords;
+                        if let Some(pending) = ent.pending_character_desc.as_ref() {
+                            if let Some(resolved_flip) = resolve_character_flip_x(
+                                pending.flip_x,
+                                pending.declared_is_player,
+                                ent.role,
+                            ) {
+                                ent.flip_x = resolved_flip;
                             }
                         }
+                        ent.recompute_stage_or_char_position();
                         updated_slots += 1;
                     }
                     if let Some(z) = desc.player_z {
@@ -218,17 +214,19 @@ impl EngineSession {
                     }
                 }
                 EntityRole::Opponent => {
-                    if let Some([wx, wy]) = opp_world {
-                        ent.x = wx;
-                        ent.y = wy;
-                        if let Some(pending) = &ent.pending_character_desc {
-                            if let Some(cpos) = pending.position {
-                                if pending.is_relative_position {
-                                    ent.x = (ent.x + cpos[0] * 0.55).clamp(-1000.0, 2600.0);
-                                    ent.y = (ent.y + cpos[1] * 0.25).clamp(-1000.0, 1800.0);
-                                }
+                    if let Some(raw_o) = desc.opponent_pos {
+                        ent.stage_raw_pos = Some(raw_o);
+                        ent.stage_is_bottom_center = desc.is_bottom_center_coords;
+                        if let Some(pending) = ent.pending_character_desc.as_ref() {
+                            if let Some(resolved_flip) = resolve_character_flip_x(
+                                pending.flip_x,
+                                pending.declared_is_player,
+                                ent.role,
+                            ) {
+                                ent.flip_x = resolved_flip;
                             }
                         }
+                        ent.recompute_stage_or_char_position();
                         updated_slots += 1;
                     }
                     if let Some(z) = desc.opponent_z {
@@ -247,9 +245,10 @@ impl EngineSession {
                         applied_gf = true;
                         if desc.hide_gf {
                             ent.visible = false;
-                        } else if let Some([wx, wy]) = gf_world {
-                            ent.x = wx;
-                            ent.y = wy;
+                        } else if let Some(raw_gf) = desc.gf_pos {
+                            ent.stage_raw_pos = Some(raw_gf);
+                            ent.stage_is_bottom_center = desc.is_bottom_center_coords;
+                            ent.recompute_stage_or_char_position();
                             ent.visible = true;
                             updated_slots += 1;
                         }
@@ -272,11 +271,6 @@ impl EngineSession {
             } else {
                 EntityRole::Decoration
             };
-            let [wx, wy] = normalize_stage_world_pos(
-                prop.position,
-                role,
-                desc.is_bottom_center_coords,
-            );
             let slug: String = prop
                 .name
                 .chars()
@@ -301,18 +295,20 @@ impl EngineSession {
                 .iter_mut()
                 .find(|e| e.id == prop_id || e.display_name.eq_ignore_ascii_case(&prop.name))
             {
-                existing.x = wx;
-                existing.y = wy;
                 existing.set_scale(prop.scale);
+                existing.stage_raw_pos = Some(prop.position);
+                existing.stage_is_bottom_center = desc.is_bottom_center_coords;
+                existing.recompute_stage_or_char_position();
                 existing.scroll_factor = prop.scroll_factor;
                 existing.z_index = prop.z_index;
                 existing.flip_x = prop.flip_x;
                 existing.set_opacity(prop.alpha);
             } else {
                 let mut ent = StageEntity::new(prop_id, prop.name.clone(), role);
-                ent.x = wx;
-                ent.y = wy;
                 ent.set_scale(prop.scale);
+                ent.stage_raw_pos = Some(prop.position);
+                ent.stage_is_bottom_center = desc.is_bottom_center_coords;
+                ent.recompute_stage_or_char_position();
                 ent.scroll_factor = prop.scroll_factor;
                 ent.z_index = prop.z_index;
                 ent.flip_x = prop.flip_x;

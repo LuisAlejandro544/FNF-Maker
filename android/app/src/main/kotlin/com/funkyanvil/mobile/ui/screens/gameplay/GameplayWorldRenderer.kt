@@ -36,19 +36,18 @@ import kotlin.math.sin
 internal fun DrawScope.drawGameplaySceneLayer(
     frameState: GameplayFrameState,
     nowNs: Long,
-    sx: Float,
-    sy: Float,
+    u: Float,
     compiledBitmapsByIndex: List<LoadedEntityBitmap?>,
     ratingBitmaps: Map<Int, ImageBitmap>,
     ratingPool: RatingPopupPoolHolder,
     dynamicTextPaint: Paint
 ) {
     val shakePhase = (frameState.songPosMs * 0.08).toFloat()
-    val shakeX = sin(shakePhase) * frameState.cameraShake * sx
-    val shakeY = cos(shakePhase * 1.3f) * frameState.cameraShake * sy
+    val shakeX = sin(shakePhase) * frameState.cameraShake * u
+    val shakeY = cos(shakePhase * 1.3f) * frameState.cameraShake * u
     val pivot = Offset(size.width * 0.5f, size.height * 0.5f)
-    val camTransX = pivot.x - frameState.cameraX * sx
-    val camTransY = pivot.y - frameState.cameraY * sy
+    val camTransX = pivot.x - frameState.cameraX * u
+    val camTransY = pivot.y - frameState.cameraY * u
 
     withTransform({
         translate(shakeX, shakeY)
@@ -79,10 +78,10 @@ internal fun DrawScope.drawGameplaySceneLayer(
                     if (pass == 1 && !isPlayerEnt) continue
                 }
 
-                val cx = ent.x * sx
-                val cy = ent.y * sy
-                val w = ent.width * ent.scale * sx
-                val h = ent.height * ent.scale * sy
+                val cx = ent.x * u
+                val cy = ent.y * u
+                val w = ent.width * ent.scale * u
+                val h = ent.height * ent.scale * u
                 val left = cx - w / 2f
                 val top = cy - h / 2f
                 val rawLoaded = compiledBitmapsByIndex.getOrNull(i)?.pageAt(ent.pageIndex)
@@ -215,7 +214,7 @@ internal fun DrawScope.drawGameplaySceneLayer(
             for (i in 0 until frameState.dynamicCount) {
                 val item = frameState.dynamicPool[i]
                 if (!item.isHud && item.visible && item.opacity > 0.01f) {
-                    drawDynamicItem(item, sx, sy, dynamicTextPaint)
+                    drawDynamicItem(item, scale = u, textPaint = dynamicTextPaint)
                 }
             }
         }
@@ -254,13 +253,13 @@ internal fun DrawScope.drawGameplaySceneLayer(
                 }
                 val worldX = anchor.x + baseOffsetX + slot.jitterX + anchor.sideSign * 18f * ageSec
                 val worldY = anchor.y + baseOffsetY + slot.jitterY - 115f * ageSec + 260f * ageSec * ageSec
-                val curX = worldX * sx
-                val curY = worldY * sy
+                val curX = worldX * u
+                val curY = worldY * u
 
                 val ratingBmp = ratingBitmaps[slot.ratingCode]
                 if (ratingBmp != null) {
-                    val drawW = 190f * minOf(sx, sy) * popScale
-                    val drawH = 72f * minOf(sx, sy) * popScale
+                    val drawW = 190f * u * popScale
+                    val drawH = 72f * u * popScale
                     drawImage(
                         image = ratingBmp,
                         dstOffset = IntOffset(
@@ -288,7 +287,7 @@ internal fun DrawScope.drawGameplaySceneLayer(
                     val prevAlign = dynamicTextPaint.textAlign
                     dynamicTextPaint.textAlign = Paint.Align.CENTER
                     dynamicTextPaint.color = (alphaInt shl 24) or colorRgb
-                    dynamicTextPaint.textSize = (36f * minOf(sx, sy) * popScale).coerceAtLeast(14f)
+                    dynamicTextPaint.textSize = (36f * u * popScale).coerceAtLeast(14f)
                     drawContext.canvas.nativeCanvas.drawText(label, curX, curY, dynamicTextPaint)
                     dynamicTextPaint.textAlign = prevAlign
                 }
@@ -397,8 +396,9 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
     frameState: GameplayFrameState,
     pressedMask: Int,
     nowNs: Long,
-    sx: Float,
-    sy: Float,
+    u: Float,
+    offsetX: Float,
+    offsetY: Float,
     arrowBitmaps: Map<Int, ImageBitmap>,
     receptorBitmaps: Map<Int, ImageBitmap>,
     hurtArrowXBitmap: ImageBitmap?,
@@ -411,13 +411,13 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
     val classicMode = frameState.controlMode == MobileControlMode.ClassicHitbox.key
     val useDownscrollTactileLayout = !classicMode
 
-    val baseOppY = if (useDownscrollTactileLayout) 100f * sy else (if (frameState.downscroll) 575f else 118f) * sy
-    val basePlrY = if (useDownscrollTactileLayout) 595f * sy else (if (frameState.downscroll) 575f else 118f) * sy
+    val baseOppY = offsetY + (if (useDownscrollTactileLayout) 100f else if (frameState.downscroll) 575f else 118f) * u
+    val basePlrY = offsetY + (if (useDownscrollTactileLayout) 595f else if (frameState.downscroll) 575f else 118f) * u
     val oppDownscroll = if (useDownscrollTactileLayout) false else frameState.downscroll
     val plrDownscroll = if (useDownscrollTactileLayout) true else frameState.downscroll
 
-    val oppNoteSize = if (useDownscrollTactileLayout) 58f * minOf(sx, sy) else 84f * minOf(sx, sy)
-    val plrNoteSize = if (useDownscrollTactileLayout) 98f * minOf(sx, sy) else 84f * minOf(sx, sy)
+    val oppNoteSize = (if (useDownscrollTactileLayout) 58f else 84f) * u
+    val plrNoteSize = (if (useDownscrollTactileLayout) 98f else 84f) * u
     val globalArrowsAlpha = if (frameState.arrowsVisible) frameState.arrowsOpacity.coerceIn(0f, 1f) else 0f
 
     // 2. Carriles y receptores (aplica strumOverrides modchart 0..7 y visibilidad/opacidad global de flechas)
@@ -426,10 +426,10 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
             val oppOverride = frameState.strumOverrides[dir]
             val plrOverride = frameState.strumOverrides[4 + dir]
 
-            val oppX = resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx) + oppOverride.offsetX * sx
-            val oppY = baseOppY + oppOverride.offsetY * sy
-            val plrX = resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx) + plrOverride.offsetX * sx
-            val plrY = basePlrY + plrOverride.offsetY * sy
+            val oppX = offsetX + resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, u) + oppOverride.offsetX * u
+            val oppY = baseOppY + oppOverride.offsetY * u
+            val plrX = offsetX + resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, u) + plrOverride.offsetX * u
+            val plrY = basePlrY + plrOverride.offsetY * u
 
             val coloredBmp = arrowBitmaps[dir]
             val neutralBmp = receptorBitmaps[dir] ?: coloredBmp
@@ -475,7 +475,7 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
         }
 
         // 3. Notas visibles y colas sustain desplazándose hasta consumirse en el receptor
-        val pxPerMs = 0.44f * frameState.scrollSpeed.toFloat() * sy
+        val pxPerMs = 0.44f * frameState.scrollSpeed.toFloat() * u
         val noteCount = frameState.visibleNoteCount
         val curSongPosMs = frameState.songPosMs
         for (i in 0 until noteCount) {
@@ -486,12 +486,12 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
             if (noteAlpha <= 0.01f) continue
 
             val baseNoteX = if (note.isPlayer) {
-                resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                resolvePlayerLaneBaseX(dir, useDownscrollTactileLayout, u)
             } else {
-                resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, sx)
+                resolveOpponentLaneBaseX(dir, useDownscrollTactileLayout, u)
             }
-            val noteX = baseNoteX + strumOv.offsetX * sx
-            val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * sy
+            val noteX = offsetX + baseNoteX + strumOv.offsetX * u
+            val receptorY = (if (note.isPlayer) basePlrY else baseOppY) + strumOv.offsetY * u
             val laneDownscroll = if (note.isPlayer) plrDownscroll else oppDownscroll
             val notePxSize = (if (note.isPlayer) plrNoteSize else oppNoteSize) * strumOv.scale
 
@@ -620,8 +620,8 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
             }
             val lane = slot.lane.coerceIn(0, 3)
             val plrOv = frameState.strumOverrides[4 + lane]
-            val splashX = resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, sx) + plrOv.offsetX * sx
-            val splashY = basePlrY + plrOv.offsetY * sy
+            val splashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
+            val splashY = basePlrY + plrOv.offsetY * u
             val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
             val splashAlpha = ((1f - progress * progress) * globalArrowsAlpha).coerceIn(0f, 1f)
             val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * plrOv.scale
@@ -658,7 +658,14 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
         for (i in 0 until frameState.dynamicCount) {
             val item = frameState.dynamicPool[i]
             if (item.isHud && item.visible && item.opacity > 0.01f) {
-                drawDynamicItem(item, sx, sy, dynamicTextPaint, opacityScale = globalHudOpacity)
+                drawDynamicItem(
+                    item = item,
+                    scale = u,
+                    textPaint = dynamicTextPaint,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
+                    opacityScale = globalHudOpacity
+                )
             }
         }
     }

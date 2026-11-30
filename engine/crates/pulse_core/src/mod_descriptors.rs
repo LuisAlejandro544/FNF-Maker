@@ -22,14 +22,28 @@ pub struct CharacterAnimDescriptor {
     pub flip_x: Option<bool>,
 }
 
+/// Motor de origen del descriptor de personaje (`.json` / `.xml`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CharacterDescriptorFormat {
+    #[default]
+    Psych,
+    VSlice,
+    Codename,
+}
+
 /// Descriptor completo de personaje (`.json` Psych/V-Slice o `.xml` Codename `<character>`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CharacterDescriptor {
     pub format_label: String,
+    #[serde(default)]
+    pub format: CharacterDescriptorFormat,
     /// Posición indicada en el archivo (`[x, y]`).
     pub position: Option<[f32; 2]>,
-    /// Indica si `position` es un desplazamiento relativo al slot del escenario (true en Psych/Codename).
+    /// Indica si `position` es un desplazamiento relativo al slot del escenario (`true` en Psych/V-Slice/Codename).
     pub is_relative_position: bool,
+    /// Valor explícito de `isPlayer` en el archivo cuando existe (Codename `<character isPlayer="...">`).
+    #[serde(default)]
+    pub declared_is_player: Option<bool>,
     pub camera_position: Option<[f32; 2]>,
     pub scale: Option<f32>,
     pub flip_x: Option<bool>,
@@ -153,58 +167,106 @@ pub fn default_role_anchor(role: EntityRole) -> [f32; 2] {
     }
 }
 
+/// Resuelve el volteo horizontal efectivo (`flip_x`) aplicando la convención real de
+/// Psych / V-Slice / Codename según el rol asignado en el escenario (`Player` vs `Opponent`).
+/// En Psych y V-Slice, `flip_x`/`flipX` asume lado izquierdo; al colocarse como `Player` se invierte.
+/// En Codename `<character isPlayer="...">`, solo se invierte si el bando destino difiere del declarado.
+pub fn resolve_character_flip_x(
+    desc_flip_x: Option<bool>,
+    declared_is_player: Option<bool>,
+    target_role: EntityRole,
+) -> Option<bool> {
+    let raw_flip = desc_flip_x?;
+    let target_is_player = target_role == EntityRole::Player;
+    let authored_for_player = declared_is_player.unwrap_or(false);
+    Some(raw_flip ^ (target_is_player != authored_for_player))
+}
+
+/// Convierte coordenadas de un `stage.json` / `stage.xml` hacia el lienzo virtual `1280x720`
+/// usando dimensiones reales `[width, height]` de la entidad destino y alineando pies en V-Slice.
+pub fn normalize_stage_world_pos_for_size(
+    raw_pos: [f32; 2],
+    role: EntityRole,
+    is_bottom_center_coords: bool,
+    entity_size: [f32; 2],
+) -> [f32; 2] {
+    let [rx, ry] = raw_pos;
+    let ew = entity_size[0].abs().max(1.0);
+    let eh = entity_size[1].abs().max(1.0);
+    if role == EntityRole::Background {
+        if is_bottom_center_coords && rx.abs() < 1.0 && ry.abs() < 1.0 {
+            return [640.0, 360.0];
+        }
+        return [
+            (rx + ew * 0.5).clamp(-1000.0, 2600.0),
+            (ry + eh * 0.5).clamp(-1000.0, 1800.0),
+        ];
+    }
+    if is_bottom_center_coords {
+        // V-Slice: `position` marca los pies (centro inferior) en mundo; convertimos al centro de StageEntity.
+        let feet_x = rx.clamp(-600.0, 2000.0);
+        let feet_y = (ry * 0.68).clamp(240.0, 690.0);
+        return [feet_x, (feet_y - eh * 0.5).clamp(-400.0, 1200.0)];
+    }
+    // Psych / Codename: origen en esquina superior izquierda del sprite en mundo.
+    let cx = (rx + ew * 0.5).clamp(-600.0, 2000.0);
+    let cy = (ry + eh * 0.5).clamp(-400.0, 1200.0);
+    [cx, cy]
+}
+
 /// Convierte coordenadas de un `stage.json` / `stage.xml` hacia el lienzo virtual `1280x720`.
 pub fn normalize_stage_world_pos(
     raw_pos: [f32; 2],
     role: EntityRole,
     is_bottom_center_coords: bool,
 ) -> [f32; 2] {
-    let [rx, ry] = raw_pos;
-    let (cx, cy) = if is_bottom_center_coords {
-        // V-Slice: origen en pies del personaje dentro de mundo con cámara alta (~1400x1000)
-        let x = rx.clamp(-400.0, 1700.0);
-        let y = (ry * 0.56).clamp(120.0, 680.0);
-        (x, y)
-    } else {
-        // Psych / Codename: origen suele ser esquina superior izquierda de sprite (~280x360)
-        let half_w = match role {
-            EntityRole::Background => 640.0,
-            EntityRole::Decoration => 120.0,
-            EntityRole::Player | EntityRole::Opponent => 140.0,
-        };
-        let half_h = match role {
-            EntityRole::Background => 360.0,
-            EntityRole::Decoration => 110.0,
-            EntityRole::Player | EntityRole::Opponent => 180.0,
-        };
-        let x = (rx + half_w).clamp(-600.0, 2000.0);
-        let y = (ry + half_h).clamp(-400.0, 1200.0);
-        (x, y)
+    let default_size = match role {
+        EntityRole::Background => [1280.0, 720.0],
+        EntityRole::Decoration => [240.0, 220.0],
+        EntityRole::Player | EntityRole::Opponent => [280.0, 380.0],
     };
-    [cx, cy]
+    normalize_stage_world_pos_for_size(raw_pos, role, is_bottom_center_coords, default_size)
 }
 
-/// Calcula la posición final de una entidad al aplicar `position` de un descriptor de personaje.
+/// Calcula el desplazamiento relativo `[dx, dy]` en espacio `1280x720` a partir del `position`/`offsets`
+/// del descriptor de personaje, evitando empujar el sprite fuera de pantalla si no hay `stage.json`.
+pub fn compute_character_relative_offset(
+    char_pos: [f32; 2],
+    has_stage_base: bool,
+) -> [f32; 2] {
+    let [px, py] = char_pos;
+    if !px.is_finite() || !py.is_finite() {
+        return [0.0, 0.0];
+    }
+    let dx = (px * 0.55).clamp(-420.0, 420.0);
+    let dy = if has_stage_base {
+        (py * 0.55).clamp(-420.0, 420.0)
+    } else {
+        (py * 0.25).clamp(-140.0, 140.0)
+    };
+    [dx, dy]
+}
+
+/// Calcula la posición final de una entidad preservando su posición base actual (`current_pos`)
+/// y sumando el desplazamiento relativo del descriptor de personaje.
 pub fn apply_character_position(
     current_pos: [f32; 2],
     char_pos: [f32; 2],
     is_relative: bool,
-    role: EntityRole,
+    _role: EntityRole,
 ) -> [f32; 2] {
     let [px, py] = char_pos;
     if !px.is_finite() || !py.is_finite() {
         return current_pos;
     }
 
-    // Si las coordenadas son grandes y positivas en X (ej. `[950, 440]` puestas explícitamente para 1280x720),
-    // respetarlas directamente como posición absoluta en el lienzo.
-    if !is_relative || (px.abs() > 460.0 && py > 40.0) {
+    if !is_relative {
         return [px.clamp(-1000.0, 2600.0), py.clamp(-1000.0, 1800.0)];
     }
 
-    let anchor = default_role_anchor(role);
-    let nx = (anchor[0] + px * 0.55).clamp(-1000.0, 2600.0);
-    let ny = (anchor[1] + py * 0.25).clamp(-1000.0, 1800.0);
+    let [dx, dy] = compute_character_relative_offset(char_pos, false);
+    let nx = (current_pos[0] + dx).clamp(-1000.0, 2600.0);
+    let ny = (current_pos[1] + dy).clamp(-1000.0, 1800.0);
     [nx, ny]
 }
 
@@ -306,6 +368,10 @@ fn parse_character_json_obj(obj: &serde_json::Map<String, Value>) -> Result<Char
         .get("flip_x")
         .or_else(|| obj.get("flipX"))
         .and_then(|v| v.as_bool());
+    let declared_is_player = obj
+        .get("isPlayer")
+        .or_else(|| obj.get("is_player"))
+        .and_then(|v| v.as_bool());
 
     let mut animations = Vec::new();
     if let Some(arr) = obj.get("animations").and_then(|v| v.as_array()) {
@@ -375,8 +441,15 @@ fn parse_character_json_obj(obj: &serde_json::Map<String, Value>) -> Result<Char
         } else {
             "Personaje JSON (Psych)".to_string()
         },
+        format: if is_vslice {
+            CharacterDescriptorFormat::VSlice
+        } else {
+            CharacterDescriptorFormat::Psych
+        },
         position,
-        is_relative_position: !is_vslice,
+        // Tanto Psych `position` como V-Slice `offsets` (globalOffsets) son ajustes relativos al slot.
+        is_relative_position: true,
+        declared_is_player,
         camera_position,
         scale,
         flip_x,
@@ -405,6 +478,7 @@ fn parse_character_xml_root(root: roxmltree::Node) -> Result<CharacterDescriptor
 
     let scale = parse_f32_opt(root.attribute("scale")).map(|s| s.clamp(0.05, 6.0));
     let flip_x = parse_bool_opt(root.attribute("flipX").or_else(|| root.attribute("flip_x")));
+    let declared_is_player = parse_bool_opt(root.attribute("isPlayer"));
 
     let mut animations = Vec::new();
     for node in root
@@ -447,8 +521,10 @@ fn parse_character_xml_root(root: roxmltree::Node) -> Result<CharacterDescriptor
 
     Ok(CharacterDescriptor {
         format_label: "Personaje XML (Codename)".to_string(),
+        format: CharacterDescriptorFormat::Codename,
         position,
         is_relative_position: true,
+        declared_is_player,
         camera_position,
         scale,
         flip_x,
@@ -733,10 +809,19 @@ mod tests {
 
         let desc = parse_character_descriptor_str(json).expect("valid psych char");
         assert!(desc.is_relative_position);
+        assert_eq!(desc.format, CharacterDescriptorFormat::Psych);
         assert_eq!(desc.position, Some([40.0, 200.0]));
         assert_eq!(desc.camera_position, Some([15.0, -40.0]));
         assert_eq!(desc.scale, Some(1.15));
         assert_eq!(desc.flip_x, Some(true));
+        assert_eq!(
+            resolve_character_flip_x(desc.flip_x, desc.declared_is_player, EntityRole::Player),
+            Some(false)
+        );
+        assert_eq!(
+            resolve_character_flip_x(desc.flip_x, desc.declared_is_player, EntityRole::Opponent),
+            Some(true)
+        );
         assert_eq!(desc.animations.len(), 3);
         assert_eq!(desc.animations[1].anim_key, Some(CharacterAnimKind::Left));
         assert_eq!(desc.animations[1].prefix, "Hero Left");
@@ -746,19 +831,56 @@ mod tests {
     }
 
     #[test]
-    fn parses_codename_character_xml_with_xy_and_anims() {
+    fn parses_vslice_character_json_as_relative_global_offset_and_resolves_flip() {
+        let json = r#"{
+            "assetPath": "characters/bf",
+            "startingAnimation": "idle",
+            "flipX": true,
+            "offsets": [0, 0],
+            "animations": [
+                { "name": "idle", "prefix": "BF idle dance", "fps": 24, "looped": false, "offsets": [0, 0] },
+                { "name": "singLEFT", "prefix": "BF NOTE LEFT", "fps": 24, "looped": false, "offsets": [12, -6] }
+            ]
+        }"#;
+
+        let desc = parse_character_descriptor_str(json).expect("valid vslice char");
+        assert_eq!(desc.format, CharacterDescriptorFormat::VSlice);
+        assert!(desc.is_relative_position);
+        assert_eq!(desc.position, Some([0.0, 0.0]));
+        assert_eq!(
+            apply_character_position([980.0, 420.0], desc.position.unwrap(), desc.is_relative_position, EntityRole::Player),
+            [980.0, 420.0]
+        );
+        assert_eq!(
+            resolve_character_flip_x(desc.flip_x, desc.declared_is_player, EntityRole::Player),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn parses_codename_character_xml_with_xy_isplayer_and_anims() {
         let xml = r#"
-        <character x="20" y="100" camx="10" camy="-25" flipX="false" scale="0.95">
+        <character isPlayer="true" x="20" y="100" camx="10" camy="-25" flipX="false" scale="0.95">
             <anim name="idle" anim="Rival idle" fps="24" loop="true" x="0" y="0"/>
             <anim name="singRIGHT" anim="Rival right" fps="24" loop="false" x="-14" y="22"/>
         </character>
         "#;
 
         let desc = parse_character_descriptor_str(xml).expect("valid codename xml");
+        assert_eq!(desc.format, CharacterDescriptorFormat::Codename);
+        assert_eq!(desc.declared_is_player, Some(true));
         assert_eq!(desc.position, Some([20.0, 100.0]));
         assert_eq!(desc.camera_position, Some([10.0, -25.0]));
         assert_eq!(desc.scale, Some(0.95));
         assert_eq!(desc.flip_x, Some(false));
+        assert_eq!(
+            resolve_character_flip_x(desc.flip_x, desc.declared_is_player, EntityRole::Player),
+            Some(false)
+        );
+        assert_eq!(
+            resolve_character_flip_x(desc.flip_x, desc.declared_is_player, EntityRole::Opponent),
+            Some(true)
+        );
         assert_eq!(desc.animations[0].anim_key, Some(CharacterAnimKind::Idle));
         assert!(desc.animations[0].looped);
         assert_eq!(desc.animations[1].anim_key, Some(CharacterAnimKind::Right));
