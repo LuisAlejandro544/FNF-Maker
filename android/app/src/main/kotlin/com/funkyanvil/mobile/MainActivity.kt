@@ -69,6 +69,7 @@ import com.funkyanvil.mobile.ui.popups.ChangelogWelcomeDialog
 import com.funkyanvil.mobile.ui.popups.CharacterIconsDialog
 import com.funkyanvil.mobile.ui.popups.CountdownAssetsDialog
 import com.funkyanvil.mobile.ui.popups.DevApiDialog
+import com.funkyanvil.mobile.ui.popups.DialogueEditorDialog
 import com.funkyanvil.mobile.ui.popups.ModFilesGuideDialog
 import com.funkyanvil.mobile.ui.screens.AudioAdaptScreen
 import com.funkyanvil.mobile.ui.screens.AudioScreen
@@ -102,6 +103,13 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
             if (uri != null) {
                 studioViewModel.exportChartToUri(uri)
+            }
+        }
+
+    private val createDialogueDocumentLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+            if (uri != null) {
+                studioViewModel.exportDialogueToUri(uri)
             }
         }
 
@@ -146,6 +154,9 @@ class MainActivity : ComponentActivity() {
         }
         studioViewModel.registerExportChartLauncher { suggestedName ->
             createChartDocumentLauncher.launch(suggestedName)
+        }
+        studioViewModel.registerExportDialogueLauncher { suggestedName ->
+            createDialogueDocumentLauncher.launch(suggestedName)
         }
         studioViewModel.registerExportModLauncher { suggestedName ->
             createModDocumentLauncher.launch(suggestedName)
@@ -470,6 +481,7 @@ private fun FunkyAnvilRootContent(
                         onRemoveChartEvent = { idx -> viewModel.removeChartEvent(idx) },
                         onOpenStageEventsScript = { viewModel.openStageEventsScriptInStudio() },
                         onOpenUiBlackoutScript = { viewModel.openUiBlackoutScriptInStudio() },
+                        onOpenDialogueDialog = { viewModel.setDialogueDialogOpen(true) },
                         onAddSection = { viewModel.addChartSection(it) },
                         onToggleSectionMustHit = { viewModel.toggleSectionMustHit(it) },
                         onSetSectionCameraSlot = { secIdx, camSlot ->
@@ -638,6 +650,8 @@ private fun FunkyAnvilRootContent(
                             onRestart = { viewModel.restartGameplay() },
                             onTriggerGameOver = { viewModel.triggerGameOver() },
                             onConfirmGameOverRetry = { viewModel.confirmGameOverRetry() },
+                            onAdvanceDialogue = { viewModel.advanceDialogue() },
+                            onSkipDialogue = { viewModel.skipDialogue() },
                             onUpdateDebug = { ram, tel, bot, prac, hide ->
                                 viewModel.setGameplayDebugOptions(ram, tel, bot, prac, hide)
                             },
@@ -741,6 +755,25 @@ private fun FunkyAnvilRootContent(
             onPreviewAudio = { slot -> viewModel.previewCountdownAudio(slot) },
             onRestoreDefaults = { viewModel.restoreDefaultCountdownAssets() },
             onDismiss = { viewModel.setCountdownAssetsDialogOpen(false) }
+        )
+    }
+
+    if (state.dialogueDialogOpen) {
+        DialogueEditorDialog(
+            dialogue = state.snapshot.dialogue,
+            entities = state.snapshot.stageEntities,
+            onSetDialogueSettings = { enabled, skipAllowed, boxStyle ->
+                viewModel.setDialogueSettings(enabled, skipAllowed, boxStyle)
+            },
+            onUpsertLine = { idx, spk, disp, side, text, expr, boxState, speed, sound, portraitId ->
+                viewModel.upsertDialogueLine(idx, spk, disp, side, text, expr, boxState, speed, sound, portraitId)
+            },
+            onRemoveLine = { idx -> viewModel.removeDialogueLine(idx) },
+            onMoveLine = { fromIdx, toIdx -> viewModel.moveDialogueLine(fromIdx, toIdx) },
+            onClearDialogue = { viewModel.clearDialogue() },
+            onRequestImportDialogue = { kind -> viewModel.requestImport(kind) },
+            onRequestExportDialogue = { viewModel.requestExportDialogueJson() },
+            onDismiss = { viewModel.setDialogueDialogOpen(false) }
         )
     }
 

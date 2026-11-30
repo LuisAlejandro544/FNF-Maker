@@ -172,6 +172,24 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeResta
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAdvanceDialogue<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().advance_dialogue();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSkipDialogue<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().skip_dialogue();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetGameplayDebug<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,

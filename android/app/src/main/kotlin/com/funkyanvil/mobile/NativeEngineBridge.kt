@@ -137,6 +137,42 @@ object NativeEngineBridge {
     ): String
 
     @JvmStatic
+    external fun nativeImportDialogue(path: String): String
+
+    @JvmStatic
+    external fun nativeExportDialogueJson(): String
+
+    @JvmStatic
+    external fun nativeSetDialogueSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        boxStyle: String
+    ): String
+
+    @JvmStatic
+    external fun nativeUpsertDialogueLine(
+        index: Int,
+        speaker: String,
+        displayName: String,
+        side: String,
+        text: String,
+        expression: String,
+        boxState: String,
+        speed: Float,
+        sound: String,
+        portraitEntityId: String
+    ): String
+
+    @JvmStatic
+    external fun nativeRemoveDialogueLine(index: Int): String
+
+    @JvmStatic
+    external fun nativeMoveDialogueLine(fromIndex: Int, toIndex: Int): String
+
+    @JvmStatic
+    external fun nativeClearDialogue(): String
+
+    @JvmStatic
     external fun nativeImportAudioTrack(slot: Int, path: String): String
 
     @JvmStatic
@@ -401,6 +437,12 @@ object NativeEngineBridge {
 
     @JvmStatic
     external fun nativeRestartGameplay(): String
+
+    @JvmStatic
+    external fun nativeAdvanceDialogue(): String
+
+    @JvmStatic
+    external fun nativeSkipDialogue(): String
 
     @JvmStatic
     external fun nativeSetGameplayDebug(botplay: Boolean, practiceMode: Boolean): String

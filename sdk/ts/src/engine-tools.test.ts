@@ -14,6 +14,7 @@ import {
   BINARY_GAMEPLAY_MAGIC,
   BINARY_GAMEPLAY_NOTE_BYTES,
   BINARY_GAMEPLAY_STRUM_BYTES,
+  BFGP_FLAG_DIALOGUE_ACTIVE,
   CURRENT_DEV_API_VERSION,
   LEGACY_DEV_API_VERSION,
   LruResourceCache,
@@ -70,7 +71,9 @@ import {
   parseAstcHeader,
   parseCameraConfigFromLua,
   parseChartJson,
+  parseDialogueFile,
   parseUiBlackoutEvent,
+  exportPsychDialogueJson,
   planMultiProjectLruEviction,
   quantizeF32ToI16Tpdf,
   renderCameraLuaConfigBlock,
@@ -3806,4 +3809,80 @@ test('resolveGameplayViewportMetrics and touch layout preserve 16:9 proportions 
   });
   assert.equal(mask209, (1 << 0) | (1 << 2));
 });
+
+test('decodeBinaryGameplayFrame decodes BFGP bit 15 dialogueActive flag', () => {
+  const buf = new ArrayBuffer(BINARY_GAMEPLAY_HEADER_BYTES);
+  const view = new DataView(buf);
+  view.setUint32(0, BINARY_GAMEPLAY_MAGIC, true);
+  view.setUint32(4, 1 | BFGP_FLAG_DIALOGUE_ACTIVE, true);
+  view.setInt32(16, -1, true);
+  view.setFloat32(72, 1280, true);
+  view.setFloat32(76, 720, true);
+
+  const activeDlg = decodeBinaryGameplayFrame(buf);
+  assert.equal(activeDlg.active, true);
+  assert.equal(activeDlg.dialogueActive, true);
+  assert.equal(activeDlg.countdownStage, -1);
+
+  view.setUint32(4, 1, true);
+  const inactiveDlg = decodeBinaryGameplayFrame(buf);
+  assert.equal(inactiveDlg.dialogueActive, false);
+});
+
+test('parseDialogueFile parses Psych JSON, V-Slice JSON, and Codename XML accurately and supports export', () => {
+  const psychRaw = JSON.stringify({
+    dialogue: [
+      { portrait: 'dad', expression: 'talk', text: 'Listo para cantar?', boxState: 'normal', speed: 0.04 },
+      { portrait: 'bf', expression: 'excited', text: 'Beep boop!', boxState: 'shouting', speed: 0.03 },
+    ],
+  });
+  const psych = parseDialogueFile(psychRaw);
+  assert.equal(psych.sourceFormat, 'psych');
+  assert.equal(psych.lines.length, 2);
+  assert.equal(psych.lines[0].side, 'left');
+  assert.equal(psych.lines[0].displayName, 'Rival');
+  assert.equal(psych.lines[1].side, 'right');
+  assert.equal(psych.lines[1].boxState, 'shouting');
+
+  const vsliceRaw = JSON.stringify({
+    version: '1.0.0',
+    dialogue: [
+      {
+        speaker: 'gf',
+        speakerAnimation: 'cheer',
+        boxAnimation: 'thought',
+        lines: ['Primera linea', 'Segunda linea'],
+      },
+    ],
+  });
+  const vslice = parseDialogueFile(vsliceRaw);
+  assert.equal(vslice.sourceFormat, 'vslice');
+  assert.equal(vslice.lines.length, 2);
+  assert.equal(vslice.lines[0].side, 'center');
+  assert.equal(vslice.lines[0].boxState, 'thought');
+  assert.equal(vslice.lines[1].text, 'Segunda linea');
+
+  const codenameXml = `
+    <dialogue box="normal" skipAllowed="false">
+      <char name="pico_npc" position="left" displayName="Agente"/>
+      <char name="bf" position="right"/>
+      <line char="pico_npc" bubble="angry" speed="0.025">Alto ahi!</line>
+      <line char="bf">Bap!</line>
+    </dialogue>
+  `;
+  const codename = parseDialogueFile(codenameXml);
+  assert.equal(codename.sourceFormat, 'codename');
+  assert.equal(codename.skipAllowed, false);
+  assert.equal(codename.lines.length, 2);
+  assert.equal(codename.lines[0].displayName, 'Agente');
+  assert.equal(codename.lines[0].boxState, 'angry');
+  assert.equal(codename.lines[1].side, 'right');
+
+  const roundTrip = parseDialogueFile(exportPsychDialogueJson(codename));
+  assert.equal(roundTrip.lines.length, 2);
+  assert.equal(roundTrip.lines[0].text, 'Alto ahi!');
+  assert.throws(() => parseDialogueFile('   '));
+  assert.throws(() => parseDialogueFile('<dialogue></dialogue>'));
+});
+
 

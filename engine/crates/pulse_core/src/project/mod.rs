@@ -7,6 +7,7 @@
 mod camera_lua;
 pub mod countdown;
 pub mod dev_api;
+pub mod dialogue;
 mod lua_helpers;
 mod models;
 mod stage_events_lua;
@@ -20,6 +21,10 @@ pub use countdown::{
 pub use dev_api::{
     CURRENT_DEV_API_VERSION, DevApiSpec, LEGACY_DEV_API_VERSION, dev_api_label, dev_api_spec,
     migrate_project_to_dev_api,
+};
+pub use dialogue::{
+    DialogueConfig, DialogueLine, DialogueSide, export_psych_dialogue_json,
+    humanize_speaker_name, normalize_dialogue_box_state, parse_dialogue_str,
 };
 pub use models::{
     AudioTrackSlot, CAMERA_SCRIPT_ID, CAMERA_SCRIPT_NAME, MAX_AUDIO_TRACKS, MobileControlMode,

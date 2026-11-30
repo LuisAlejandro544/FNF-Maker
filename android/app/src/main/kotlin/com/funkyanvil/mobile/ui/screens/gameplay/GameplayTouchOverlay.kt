@@ -32,7 +32,7 @@ internal fun GameplayTouchOverlay(
     touchMaskState: GameplayTouchMaskState
 ) {
     val hud = frameState.hudState
-    if (hud.paused || hud.finished || hud.gameOver) {
+    if (hud.paused || hud.finished || hud.gameOver || hud.dialogueActive) {
         touchMaskState.pressedMask = 0
         touchMaskState.pendingJustPressedMask = 0
         return

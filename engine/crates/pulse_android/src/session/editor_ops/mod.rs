@@ -1,6 +1,7 @@
 //! Archivo: engine/crates/pulse_android/src/session/editor_ops/mod.rs
 //! Propósito: Coordinador modular de las operaciones de edición del proyecto en `EngineSession`:
 //! - `chart_ops`: Importación, exportación y edición de `chart.json` (BPM, secciones, eventos, notas).
+//! - `dialogue_ops`: Importación/edición de diálogos pre-canción (Psych, V-Slice y Codename XML).
 //! - `audio_ops`: Decodificación, volumen, mute y adaptador acústico de hasta 3 pistas en `pulse_audio`.
 //! - `stage_ops`: Gestión de entidades del escenario (`StageEntity`), Z-order e importación `stages/*`.
 //! - `camera_ops`: Multicámara (`Cam 0..3+`), viñeta lateral y sincronización hacia `camera_system.lua`.
@@ -9,6 +10,7 @@
 mod audio_ops;
 mod camera_ops;
 mod chart_ops;
+mod dialogue_ops;
 mod script_skin_ops;
 mod stage_ops;
 

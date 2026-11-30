@@ -71,6 +71,7 @@ fun ChartScreen(
     onRemoveChartEvent: (index: Int) -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onOpenUiBlackoutScript: () -> Unit,
+    onOpenDialogueDialog: () -> Unit,
     onAddSection: (mustHit: Boolean) -> Unit,
     onToggleSectionMustHit: (secIndex: Int) -> Unit,
     onSetSectionCameraSlot: (secIndex: Int, cameraSlot: Int?) -> Unit,
@@ -240,6 +241,7 @@ fun ChartScreen(
     ) {
         ChartToolsPanel(
             chart = chart,
+            dialogue = snapshot.dialogue,
             activeSection = activeSection,
             selectedSustainSteps = selectedSustainSteps,
             selectedNoteType = selectedNoteType,
@@ -250,6 +252,7 @@ fun ChartScreen(
             onRequestImport = onRequestImport,
             onRequestExportJson = onRequestExportJson,
             onOpenDetailsDialog = { showDetailsDialog = true },
+            onOpenDialogueDialog = onOpenDialogueDialog,
             onOpenStageEventsScript = onOpenStageEventsScript,
             onRestoreDemoChart = onRestoreDemoChart,
             onSetChartBpm = onSetChartBpm,

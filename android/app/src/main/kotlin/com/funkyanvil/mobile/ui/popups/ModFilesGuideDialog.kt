@@ -116,6 +116,13 @@ private val MOD_GUIDE_ENTRIES = listOf(
         whereInStudio = "Sprites -> Botón 2-1-¡YA!  o  Audio -> Botón Voces 2-1",
         whereInModFolders = "Sprites: images/ready.png, images/set.png, images/go.png (o mods/images/) con su .xml opcional · Voces: sounds/intro2.ogg, intro1.ogg, introGo.ogg",
         note = "Cada paso del conteo es independiente: puedes subir solo imágenes, PNG + Sparrow .xml animado y/o audios separados (.ogg/.wav/.mp3)."
+    ),
+    ModFileGuideEntry(
+        title = "11. Diálogos Previos a la Canción (Opcional)",
+        accent = StudioColors.AccentCyan,
+        whereInStudio = "Pestaña Chart -> Botón Diálogos",
+        whereInModFolders = "data/<cancion>/dialogue.json (Psych / V-Slice), dialogue.xml (Codename) o crea las líneas manualmente dentro de la app",
+        note = "Totalmente opcional (desactivado por defecto). Compatible con cajas normal/angry/thought/shouting, enfoque de cámara por lado y botón Saltar."
     )
 )
 

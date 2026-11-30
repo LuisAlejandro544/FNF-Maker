@@ -553,6 +553,26 @@ internal class StudioGameplayCoordinator(
         }
     }
 
+    fun advanceDialogue() {
+        scope.launch(engineIoDispatcher) {
+            val raw = NativeEngineBridge.nativeAdvanceDialogue()
+            val step = StudioJsonParser.parseGameplayStep(raw)
+            withContext(Dispatchers.Main) {
+                gameplayFrameState.seedFromJsonStep(step)
+            }
+        }
+    }
+
+    fun skipDialogue() {
+        scope.launch(engineIoDispatcher) {
+            val raw = NativeEngineBridge.nativeSkipDialogue()
+            val step = StudioJsonParser.parseGameplayStep(raw)
+            withContext(Dispatchers.Main) {
+                gameplayFrameState.seedFromJsonStep(step)
+            }
+        }
+    }
+
     fun setGameplayDebugOptions(
         showRam: Boolean,
         showTelemetry: Boolean,

@@ -47,6 +47,8 @@ data class GameplayHudState(
     val arrowsOpacity: Float = 1f,
     val activePlayerIdx: Int = -1,
     val activeOpponentIdx: Int = -1,
+    val dialogueActive: Boolean = false,
+    val dialogue: GameplayDialogueState = GameplayDialogueState(),
     val scriptError: String = "",
     val scriptLog: String = ""
 )
@@ -201,6 +203,7 @@ class GameplayFrameState {
     private var cachedCountdownLabel: String = ""
     private var cachedScriptError: String = ""
     private var cachedScriptLog: String = ""
+    private var cachedDialogue: GameplayDialogueState = GameplayDialogueState()
 
     fun ensureDirectCapacity(requiredBytes: Int) {
         if (requiredBytes <= directBuffer.capacity()) return
@@ -250,6 +253,7 @@ class GameplayFrameState {
             cachedCountdownLabel = ""
             cachedScriptError = ""
             cachedScriptLog = ""
+            cachedDialogue = GameplayDialogueState()
             hudState = GameplayHudState()
             drawTick += 1L
         }
@@ -394,6 +398,7 @@ class GameplayFrameState {
         cachedCountdownLabel = step.countdownLabel
         cachedScriptError = step.scriptErrors.firstOrNull().orEmpty()
         cachedScriptLog = step.scriptLogs.lastOrNull().orEmpty()
+        cachedDialogue = step.dialogue
 
         hudState = GameplayHudState(
             active = step.active,
@@ -424,6 +429,8 @@ class GameplayFrameState {
             arrowsOpacity = step.arrowsOpacity,
             activePlayerIdx = step.activePlayerIdx,
             activeOpponentIdx = step.activeOpponentIdx,
+            dialogueActive = step.dialogue.active,
+            dialogue = cachedDialogue,
             scriptError = cachedScriptError,
             scriptLog = cachedScriptLog
         )
@@ -501,6 +508,7 @@ class GameplayFrameState {
         botplay = (flags and (1 shl 12)) != 0
         practiceMode = (flags and (1 shl 13)) != 0
         vignetteOverHud = (flags and (1 shl 14)) != 0
+        val dialogueActive = (flags and (1 shl 15)) != 0
         screenBlackoutAlpha = ((flags ushr 16) and 0xFF) / 255f
         arrowsOpacity = 1f - (((flags ushr 24) and 0xFF) / 255f)
         hudOpacity = hudOpVal
@@ -636,6 +644,7 @@ class GameplayFrameState {
             prev.arrowsVisible != arrowsVisible ||
             prev.activePlayerIdx != activePlayerIdx ||
             prev.activeOpponentIdx != activeOpponentIdx ||
+            prev.dialogueActive != dialogueActive ||
             prevHealth != quantizedHealth ||
             prevAcc != quantizedAcc ||
             prevHudOp != quantizedHudOp ||
@@ -644,6 +653,7 @@ class GameplayFrameState {
             countdownAnimating
 
         if (hudNeedsUpdate) {
+            cachedDialogue = cachedDialogue.copy(active = dialogueActive)
             hudState = GameplayHudState(
                 active = active,
                 downscroll = downscroll,
@@ -673,6 +683,8 @@ class GameplayFrameState {
                 arrowsOpacity = arrowsOpacity,
                 activePlayerIdx = activePlayerIdx,
                 activeOpponentIdx = activeOpponentIdx,
+                dialogueActive = dialogueActive,
+                dialogue = cachedDialogue,
                 scriptError = cachedScriptError,
                 scriptLog = cachedScriptLog
             )

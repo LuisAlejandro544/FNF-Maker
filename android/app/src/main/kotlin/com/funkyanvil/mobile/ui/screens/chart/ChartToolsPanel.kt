@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GpsFixed
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.funkyanvil.mobile.ChartSectionSnapshot
 import com.funkyanvil.mobile.ChartSnapshot
+import com.funkyanvil.mobile.DialogueConfigSnapshot
 import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.NoteSpecialType
 import com.funkyanvil.mobile.ui.theme.StudioColors
@@ -63,6 +65,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ChartToolsPanel(
     chart: ChartSnapshot,
+    dialogue: DialogueConfigSnapshot,
     activeSection: ChartSectionSnapshot?,
     selectedSustainSteps: Int,
     selectedNoteType: NoteSpecialType,
@@ -73,6 +76,7 @@ fun ChartToolsPanel(
     onRequestImport: (ImportKind) -> Unit,
     onRequestExportJson: () -> Unit,
     onOpenDetailsDialog: () -> Unit,
+    onOpenDialogueDialog: () -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onRestoreDemoChart: () -> Unit,
     onSetChartBpm: (Double) -> Unit,
@@ -180,6 +184,40 @@ fun ChartToolsPanel(
                     Spacer(Modifier.width(2.dp))
                     Text("Demo", fontSize = 10.sp, maxLines = 1, softWrap = false)
                 }
+            }
+
+            OutlinedButton(
+                onClick = onOpenDialogueDialog,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (dialogue.activeAtStart) StudioColors.AccentEmerald.copy(alpha = 0.7f) else StudioColors.BorderSubtle
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(31.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.ChatBubbleOutline,
+                    null,
+                    tint = if (dialogue.activeAtStart) StudioColors.AccentEmerald else StudioColors.AccentCyan,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = if (dialogue.activeAtStart) {
+                        "Diálogos (${dialogue.lines.size}) · Activo"
+                    } else if (dialogue.lines.isNotEmpty()) {
+                        "Diálogos (${dialogue.lines.size}) · Inactivo"
+                    } else {
+                        "Diálogos previos (Opcional)"
+                    },
+                    color = if (dialogue.activeAtStart) StudioColors.AccentEmerald else StudioColors.TextPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             // Acceso rápido a stage_events.lua y guía de la columna '#'

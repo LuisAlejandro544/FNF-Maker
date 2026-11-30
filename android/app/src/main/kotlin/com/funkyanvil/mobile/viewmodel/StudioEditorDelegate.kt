@@ -48,6 +48,8 @@ internal class StudioEditorDelegate(
 
     fun exportChartToUri(uri: Uri) = safImportExport.exportChartToUri(uri)
 
+    fun exportDialogueToUri(uri: Uri) = safImportExport.exportDialogueToUri(uri)
+
     fun exportModPackageToUri(projectId: String, uri: Uri) =
         safImportExport.exportModPackageToUri(projectId, uri)
 
@@ -144,6 +146,30 @@ internal class StudioEditorDelegate(
         sustainSteps: Int,
         noteType: String = "default"
     ) = chartAudio.toggleChartNote(secIndex, stepInSec, col0To7, sustainSteps, noteType)
+
+    fun setDialogueSettings(enabled: Boolean, skipAllowed: Boolean, boxStyle: String) =
+        chartAudio.setDialogueSettings(enabled, skipAllowed, boxStyle)
+
+    fun upsertDialogueLine(
+        index: Int,
+        speaker: String,
+        displayName: String,
+        side: String,
+        text: String,
+        expression: String,
+        boxState: String,
+        speed: Float,
+        sound: String,
+        portraitEntityId: String
+    ) = chartAudio.upsertDialogueLine(
+        index, speaker, displayName, side, text, expression, boxState, speed, sound, portraitEntityId
+    )
+
+    fun removeDialogueLine(index: Int) = chartAudio.removeDialogueLine(index)
+
+    fun moveDialogueLine(fromIndex: Int, toIndex: Int) = chartAudio.moveDialogueLine(fromIndex, toIndex)
+
+    fun clearDialogue() = chartAudio.clearDialogue()
 
     fun removeAudioTrack(slot: Int) = chartAudio.removeAudioTrack(slot)
 

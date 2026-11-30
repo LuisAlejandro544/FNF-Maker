@@ -137,6 +137,66 @@ internal class ChartAudioEditorDelegate(
         }
     }
 
+    fun setDialogueSettings(enabled: Boolean, skipAllowed: Boolean, boxStyle: String) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeSetDialogueSettings(enabled, skipAllowed, boxStyle),
+                silentOk = true
+            )
+        }
+    }
+
+    fun upsertDialogueLine(
+        index: Int,
+        speaker: String,
+        displayName: String,
+        side: String,
+        text: String,
+        expression: String,
+        boxState: String,
+        speed: Float,
+        sound: String,
+        portraitEntityId: String
+    ) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeUpsertDialogueLine(
+                    index = index,
+                    speaker = speaker,
+                    displayName = displayName,
+                    side = side,
+                    text = text,
+                    expression = expression,
+                    boxState = boxState,
+                    speed = speed,
+                    sound = sound,
+                    portraitEntityId = portraitEntityId
+                )
+            )
+        }
+    }
+
+    fun removeDialogueLine(index: Int) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(NativeEngineBridge.nativeRemoveDialogueLine(index))
+        }
+    }
+
+    fun moveDialogueLine(fromIndex: Int, toIndex: Int) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeMoveDialogueLine(fromIndex, toIndex),
+                silentOk = true
+            )
+        }
+    }
+
+    fun clearDialogue() {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(NativeEngineBridge.nativeClearDialogue())
+        }
+    }
+
     fun removeAudioTrack(slot: Int) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.applyActionJson(NativeEngineBridge.nativeRemoveAudioTrack(slot))

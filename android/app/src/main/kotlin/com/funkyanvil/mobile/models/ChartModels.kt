@@ -66,3 +66,26 @@ data class ChartSnapshot(
     val notes: List<VisibleNote> = emptyList(),
     val events: List<ChartEventSnapshot> = emptyList()
 )
+
+data class DialogueLineSnapshot(
+    val index: Int = 0,
+    val speaker: String = "",
+    val displayName: String = "",
+    val side: String = "left",
+    val text: String = "",
+    val expression: String = "normal",
+    val boxState: String = "normal",
+    val speed: Float = 0.045f,
+    val sound: String = "",
+    val portraitEntityId: String? = null
+)
+
+data class DialogueConfigSnapshot(
+    val enabled: Boolean = false,
+    val skipAllowed: Boolean = true,
+    val boxStyle: String = "normal",
+    val sourceFormat: String? = null,
+    val sourceName: String? = null,
+    val activeAtStart: Boolean = false,
+    val lines: List<DialogueLineSnapshot> = emptyList()
+)

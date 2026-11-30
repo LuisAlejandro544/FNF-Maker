@@ -103,8 +103,36 @@ pub struct ProjectSnapshotJson {
     pub preferred_render_backend: String,
     pub audio_adapt_enabled: bool,
     pub countdown_slots: Vec<CountdownStepSnapshotJson>,
+    pub dialogue: DialogueConfigSnapshotJson,
     pub last_compile_report: Option<CompileReportJson>,
     pub last_audio_adapt_report: Option<AudioAdaptationReport>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueLineSnapshotJson {
+    pub index: usize,
+    pub speaker: String,
+    pub display_name: String,
+    pub side: String,
+    pub text: String,
+    pub expression: String,
+    pub box_state: String,
+    pub speed: f32,
+    pub sound: String,
+    pub portrait_entity_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueConfigSnapshotJson {
+    pub enabled: bool,
+    pub skip_allowed: bool,
+    pub box_style: String,
+    pub source_format: Option<String>,
+    pub source_name: Option<String>,
+    pub active_at_start: bool,
+    pub lines: Vec<DialogueLineSnapshotJson>,
 }
 
 #[derive(Serialize)]
@@ -354,6 +382,24 @@ pub struct VisibleNoteJson {
     pub note_kind_code: u8,
 }
 
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameplayDialogueJson {
+    pub active: bool,
+    pub line_index: usize,
+    pub total_lines: usize,
+    pub skip_allowed: bool,
+    pub speaker: String,
+    pub display_name: String,
+    pub side: String,
+    pub expression: String,
+    pub box_state: String,
+    pub speed: f32,
+    pub sound: String,
+    pub text: String,
+    pub portrait_entity_id: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameplayStepJson {
@@ -410,6 +456,7 @@ pub struct GameplayStepJson {
     pub game_over_phase: u8,
     pub botplay: bool,
     pub practice_mode: bool,
+    pub dialogue: GameplayDialogueJson,
     pub script_errors: Vec<String>,
     pub script_logs: Vec<String>,
     pub entities: Vec<GameplayEntityFrameJson>,
@@ -555,6 +602,8 @@ pub struct GameplayRuntimeState {
     pub game_over_timer_sec: f32,
     pub botplay: bool,
     pub practice_mode: bool,
+    pub dialogue_active: bool,
+    pub dialogue_index: usize,
     pub last_logs: Vec<String>,
     pub last_countdown_stage: i32,
     pub hud_revision: u32,
@@ -823,6 +872,33 @@ impl EngineSession {
             })
             .collect();
 
+        let dlg = &self.project.dialogue;
+        let dialogue = DialogueConfigSnapshotJson {
+            enabled: dlg.enabled,
+            skip_allowed: dlg.skip_allowed,
+            box_style: dlg.box_style.clone(),
+            source_format: dlg.source_format.clone(),
+            source_name: dlg.source_name.clone(),
+            active_at_start: dlg.is_active_at_start(),
+            lines: dlg
+                .lines
+                .iter()
+                .enumerate()
+                .map(|(index, l)| DialogueLineSnapshotJson {
+                    index,
+                    speaker: l.speaker.clone(),
+                    display_name: l.display_name.clone(),
+                    side: l.side.as_key().to_string(),
+                    text: l.text.clone(),
+                    expression: l.expression.clone(),
+                    box_state: l.box_state.clone(),
+                    speed: l.speed,
+                    sound: l.sound.clone(),
+                    portrait_entity_id: l.portrait_entity_id.clone(),
+                })
+                .collect(),
+        };
+
         ProjectSnapshotJson {
             id: self.project.id.clone(),
             name: self.project.name.clone(),
@@ -925,6 +1001,7 @@ impl EngineSession {
             preferred_render_backend: self.project.preferred_render_backend.as_key().to_string(),
             audio_adapt_enabled: self.project.audio_adapt_enabled,
             countdown_slots,
+            dialogue,
             last_compile_report,
             last_audio_adapt_report: self.last_audio_adapt_report.clone(),
         }

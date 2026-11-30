@@ -23,8 +23,9 @@ use pulse_core::hot_compile::{
     DeviceResourceTier, analyze_reused_entity_ids, hot_compile_project_to_dir,
 };
 use pulse_core::project::MAX_AUDIO_TRACKS;
+use pulse_core::project::dialogue::{DialogueConfig, DialogueSide};
 use pulse_core::sparrow::CharacterAnimKind;
-use pulse_core::{EntityRole, MobileControlMode, StageEntity};
+use pulse_core::{EntityRole, MobileControlMode, StageEntity, StageScene};
 use pulse_scripting::ModScriptRuntime;
 use script_sync::sync_script_host_state;
 use std::collections::{HashMap, HashSet};
@@ -250,10 +251,13 @@ impl EngineSession {
                 .duck_on_miss
                 .store(cfg.duck_on_player_miss, Ordering::Relaxed);
         }
-        self.audio_engine
-            .mixer
-            .start_countdown(self.project.chart.bpm);
-        self.audio_engine.mixer.play();
+        let dialogue_active = self.project.dialogue.is_active_at_start();
+        if !dialogue_active {
+            self.audio_engine
+                .mixer
+                .start_countdown(self.project.chart.bpm);
+            self.audio_engine.mixer.play();
+        }
 
         sync_script_host_state(
             &runtime.state,
@@ -311,7 +315,11 @@ impl EngineSession {
             judged_count: 0,
             accuracy_pct: 100.0,
             health: 0.5,
-            last_judgement: "¡Prepárate!".to_string(),
+            last_judgement: if dialogue_active {
+                "Diálogo".to_string()
+            } else {
+                "¡Prepárate!".to_string()
+            },
             last_rating_code: 0,
             rating_event_id: 0,
             splash_event_id: 0,
@@ -357,11 +365,17 @@ impl EngineSession {
             game_over_timer_sec: 0.0,
             botplay: false,
             practice_mode: false,
+            dialogue_active,
+            dialogue_index: 0,
             last_logs: Vec::new(),
             last_countdown_stage: -2,
             hud_revision: 1,
             last_binary_hud_revision: 0,
         };
+
+        if gp.dialogue_active {
+            apply_dialogue_camera_focus(&mut gp, &self.project.stage, &self.project.dialogue);
+        }
 
         // Drenar comandos emitidos por `onCreate()` (pantalla en negro, ocultar HUD/flechas, tweens)
         // antes de emitir el primer paquete binario/JSON del Frame 0.
@@ -385,8 +399,71 @@ impl EngineSession {
             session.hud_revision = session.hud_revision.wrapping_add(1);
             if paused {
                 self.audio_engine.mixer.pause();
-            } else {
+            } else if !session.dialogue_active {
                 self.audio_engine.ensure_started();
+                self.audio_engine.mixer.play();
+            }
+        }
+        self.step_gameplay(0.0, 0, 0)
+    }
+
+    /// Avanza a la siguiente línea del diálogo previo a la canción; al finalizar arranca la cuenta regresiva BPM.
+    pub fn advance_dialogue(&mut self) -> String {
+        let mut finish_dialogue = false;
+        if let Some(session) = self.gameplay.as_mut() {
+            if session.dialogue_active && !session.paused && !session.finished && !session.game_over
+            {
+                let next_idx = session.dialogue_index + 1;
+                if next_idx < self.project.dialogue.lines.len() {
+                    session.dialogue_index = next_idx;
+                    apply_dialogue_camera_focus(session, &self.project.stage, &self.project.dialogue);
+                    session.hud_revision = session.hud_revision.wrapping_add(1);
+                } else {
+                    session.dialogue_active = false;
+                    session.dialogue_index = 0;
+                    session.camera_gf_override = false;
+                    session.last_judgement = "¡Prepárate!".to_string();
+                    session.hud_revision = session.hud_revision.wrapping_add(1);
+                    finish_dialogue = true;
+                }
+            }
+        }
+        if finish_dialogue {
+            self.audio_engine.ensure_started();
+            self.audio_engine
+                .mixer
+                .start_countdown(self.project.chart.bpm);
+            if self.gameplay.as_ref().is_some_and(|g| !g.paused) {
+                self.audio_engine.mixer.play();
+            }
+        }
+        self.step_gameplay(0.0, 0, 0)
+    }
+
+    /// Salta el diálogo completo (si `skip_allowed` está activo) e inicia inmediatamente "2, 1, ¡YA!".
+    pub fn skip_dialogue(&mut self) -> String {
+        let mut finish_dialogue = false;
+        if let Some(session) = self.gameplay.as_mut() {
+            if session.dialogue_active
+                && self.project.dialogue.skip_allowed
+                && !session.paused
+                && !session.finished
+                && !session.game_over
+            {
+                session.dialogue_active = false;
+                session.dialogue_index = 0;
+                session.camera_gf_override = false;
+                session.last_judgement = "¡Prepárate!".to_string();
+                session.hud_revision = session.hud_revision.wrapping_add(1);
+                finish_dialogue = true;
+            }
+        }
+        if finish_dialogue {
+            self.audio_engine.ensure_started();
+            self.audio_engine
+                .mixer
+                .start_countdown(self.project.chart.bpm);
+            if self.gameplay.as_ref().is_some_and(|g| !g.paused) {
                 self.audio_engine.mixer.play();
             }
         }
@@ -490,6 +567,33 @@ pub(super) fn enter_game_over(
     session.runtime.call_on_game_over();
 }
 
+/// Enfoca la cámara hacia el personaje que habla en la línea actual del diálogo previo.
+pub(super) fn apply_dialogue_camera_focus(
+    session: &mut GameplayRuntimeState,
+    stage: &StageScene,
+    dialogue: &DialogueConfig,
+) {
+    let Some(line) = dialogue.lines.get(session.dialogue_index) else {
+        return;
+    };
+    let max_slot = stage.camera.cameras.len().saturating_sub(1);
+    session.camera_follow_lock = None;
+    session.camera_offset_override = [0.0, 0.0];
+    match line.side {
+        DialogueSide::Right => {
+            session.camera_gf_override = false;
+            session.active_camera_slot = 1.min(max_slot);
+        }
+        DialogueSide::Center => {
+            session.camera_gf_override = true;
+        }
+        DialogueSide::Left => {
+            session.camera_gf_override = false;
+            session.active_camera_slot = 2.min(max_slot);
+        }
+    }
+}
+
 /// Determina si una entidad debe reiniciar/sincronizar su animación `Idle` al ritmo del BPM.
 /// Incluye jugador, oponente y decoraciones de personaje tipo GF (`stage_speakers`,
 /// descriptores con `loop: false` o nombres `gf`/`cabina`).
@@ -585,6 +689,70 @@ mod tests {
         let _ = session.start_gameplay();
         let gp = session.gameplay.as_ref().unwrap();
         assert!(gp.active_downscroll);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn optional_dialogue_holds_countdown_until_completed_or_skipped() {
+        let tmp = std::env::temp_dir().join("beatforge_dialogue_flow_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+
+        let _ = session.upsert_dialogue_line(
+            -1,
+            "dad",
+            "Rival",
+            "left",
+            "Primera frase",
+            "normal",
+            "normal",
+            0.04,
+            "",
+            "",
+        );
+        let _ = session.upsert_dialogue_line(
+            -1,
+            "bf",
+            "Protagonista",
+            "right",
+            "Segunda frase",
+            "excited",
+            "shouting",
+            0.03,
+            "",
+            "",
+        );
+
+        let step0 = session.start_gameplay();
+        assert!(step0.contains("\"active\":true"));
+        assert!(step0.contains("\"countdownStage\":-1"));
+        assert!(step0.contains("Primera frase"));
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, true);
+
+        // Despausar tras primer frame GLES no debe arrancar la música si el diálogo sigue abierto
+        let _ = session.set_gameplay_paused(true);
+        let _ = session.set_gameplay_paused(false);
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, true);
+
+        let mut buf = vec![0u8; 32 * 1024];
+        let written = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written >= BINARY_HEADER_SIZE as i32);
+        let flags = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+        assert_ne!(flags & (1 << 15), 0);
+
+        let step1 = session.advance_dialogue();
+        assert!(step1.contains("Segunda frase"));
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_index, 1);
+
+        let step2 = session.advance_dialogue();
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, false);
+        assert!(step2.contains("\"countdownStage\":0"));
+
+        let written_after = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_after >= BINARY_HEADER_SIZE as i32);
+        let flags_after = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+        assert_eq!(flags_after & (1 << 15), 0);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

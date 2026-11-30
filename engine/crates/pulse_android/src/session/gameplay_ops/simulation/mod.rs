@@ -50,9 +50,12 @@ impl EngineSession {
 
         let dt = dt_sec.clamp(0.0, 0.05);
         let raw_mixer_ms = self.audio_engine.mixer.position_ms();
-        let in_countdown = raw_mixer_ms < 0.0;
+        let dialogue_active = session.dialogue_active;
+        let in_countdown = !dialogue_active && raw_mixer_ms < 0.0;
         let effective_offset_ms = self.project.audio_offset_ms + self.auto_audio_offset_ms;
-        let song_pos_ms = if in_countdown {
+        let song_pos_ms = if dialogue_active {
+            0.0
+        } else if in_countdown {
             raw_mixer_ms
         } else {
             raw_mixer_ms - effective_offset_ms
@@ -61,7 +64,11 @@ impl EngineSession {
         let beat_ms = 60_000.0 / active_bpm;
         let beat_sec = (beat_ms / 1000.0) as f32;
         let step_ms = beat_ms * 0.25;
-        let beat_phase = (song_pos_ms.rem_euclid(beat_ms) / beat_ms) as f32;
+        let beat_phase = if dialogue_active {
+            0.0
+        } else {
+            (song_pos_ms.rem_euclid(beat_ms) / beat_ms) as f32
+        };
         let current_beat = (song_pos_ms / beat_ms).floor() as i32;
         let current_step = (song_pos_ms / step_ms).floor() as i32;
         let (sec_idx, must_hit_now, gf_section_now, section_cam_slot) =
@@ -87,7 +94,7 @@ impl EngineSession {
         if countdown_stage != session.last_countdown_stage {
             session.last_countdown_stage = countdown_stage;
             hud_changed = true;
-            if countdown_stage >= 0 && !session.paused && !session.finished {
+            if countdown_stage >= 0 && !session.paused && !session.finished && !dialogue_active {
                 session.runtime.call_on_countdown_tick(countdown_stage);
             }
         }
@@ -102,6 +109,8 @@ impl EngineSession {
         let prev_arrows_visible = session.arrows_visible;
         let prev_arrows_opacity = session.arrows_opacity;
         let prev_blackout_alpha = session.screen_blackout_alpha;
+        let prev_dialogue_active = session.dialogue_active;
+        let prev_dialogue_idx = session.dialogue_index;
 
         let mut just_pressed = [
             (lane_just_pressed_mask & 1) != 0,
@@ -141,6 +150,15 @@ impl EngineSession {
             }
             if session.game_over_phase == 3 && session.game_over_timer_sec >= 0.72 {
                 should_restart_after_confirm = true;
+            }
+        } else if session.dialogue_active {
+            if !session.paused && !session.finished {
+                update_active_timers(session, dt);
+                update_active_tweens(session, &mut self.project.stage, dt);
+                update_native_camera_follow(session, &mut self.project.stage, dt);
+                for ent in &mut session.bundle.active_entities {
+                    ent.anim_timer_sec += dt;
+                }
             }
         } else if !session.paused && !session.finished {
             if session.flash_alpha > 0.0 {
@@ -308,6 +326,8 @@ impl EngineSession {
             || prev_arrows_visible != session.arrows_visible
             || (prev_arrows_opacity - session.arrows_opacity).abs() > 0.002
             || (prev_blackout_alpha - session.screen_blackout_alpha).abs() > 0.002
+            || prev_dialogue_active != session.dialogue_active
+            || prev_dialogue_idx != session.dialogue_index
         {
             hud_changed = true;
         }
@@ -315,14 +335,18 @@ impl EngineSession {
             session.hud_revision = session.hud_revision.wrapping_add(1);
         }
 
-        let visible_span = session.note_window.collect_visible_into_arena(
-            &self.project.chart.notes,
-            song_pos_ms,
-            240.0,
-            1800.0,
-            &mut session.frame_arena,
-            &mut session.visible_note_scratch,
-        );
+        let visible_span = if session.dialogue_active {
+            ArenaSpan::empty()
+        } else {
+            session.note_window.collect_visible_into_arena(
+                &self.project.chart.notes,
+                song_pos_ms,
+                240.0,
+                1800.0,
+                &mut session.frame_arena,
+                &mut session.visible_note_scratch,
+            )
+        };
 
         Some(StepSimOutput {
             song_pos_ms,

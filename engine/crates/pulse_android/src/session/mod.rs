@@ -20,10 +20,12 @@ pub mod sprite_ops;
 pub use dto::{
     ActionResultJson, ActiveTimerState, ActiveTweenState, AudioTrackSnapshotJson,
     ChartEventJson, ChartIntroUiSnapshotJson, ChartSectionSnapshotJson, ChartSnapshotJson,
-    CompileReportJson, CountdownStepSnapshotJson, DynamicDrawableState, DynamicScriptItemJson,
-    GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson, ProjectSnapshotJson,
-    ProjectSummaryJson, ScriptSnapshotJson, SparrowFrameJson, StageCameraSlotSnapshotJson,
-    StageEntitySnapshotJson, StrumOverrideJson, StrumOverrideState, TweenTarget, VisibleNoteJson,
+    CompileReportJson, CountdownStepSnapshotJson, DialogueConfigSnapshotJson,
+    DialogueLineSnapshotJson, DynamicDrawableState, DynamicScriptItemJson,
+    GameplayDialogueJson, GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson,
+    ProjectSnapshotJson, ProjectSummaryJson, ScriptSnapshotJson, SparrowFrameJson,
+    StageCameraSlotSnapshotJson, StageEntitySnapshotJson, StrumOverrideJson, StrumOverrideState,
+    TweenTarget, VisibleNoteJson,
 };
 
 use pulse_audio::{AudioAdaptationReport, AudioEngineHandle, AudioMixerState, DecodedTrack};

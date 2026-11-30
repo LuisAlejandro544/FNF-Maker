@@ -92,6 +92,7 @@ data class ProjectSnapshot(
     val hasCustomPngArrowSkin: Boolean = false,
     val healthBarSvgPath: String? = null,
     val countdownSlots: List<CountdownStepSnapshot> = emptyList(),
+    val dialogue: DialogueConfigSnapshot = DialogueConfigSnapshot(),
     val preferredRenderBackend: String = "gles3",
     val audioAdaptEnabled: Boolean = true,
     val lastCompileReport: CompileReportSnapshot? = null,
@@ -138,6 +139,22 @@ data class DynamicScriptItemSnapshot(
     val angle: Float = 0f,
     val colorArgb: Long = 0xFFFFFFFFL,
     val text: String = ""
+)
+
+data class GameplayDialogueState(
+    val active: Boolean = false,
+    val lineIndex: Int = 0,
+    val totalLines: Int = 0,
+    val skipAllowed: Boolean = true,
+    val speaker: String = "",
+    val displayName: String = "",
+    val side: String = "left",
+    val expression: String = "normal",
+    val boxState: String = "normal",
+    val speed: Float = 0.045f,
+    val sound: String = "",
+    val text: String = "",
+    val portraitEntityId: String? = null
 )
 
 data class GameplayStep(
@@ -194,6 +211,7 @@ data class GameplayStep(
     val gameOverPhase: Int = 0,
     val botplay: Boolean = false,
     val practiceMode: Boolean = false,
+    val dialogue: GameplayDialogueState = GameplayDialogueState(),
     val scriptErrors: List<String> = emptyList(),
     val scriptLogs: List<String> = emptyList(),
     val entities: List<GameplayEntityFrame> = emptyList(),

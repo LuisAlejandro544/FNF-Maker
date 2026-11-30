@@ -88,6 +88,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingExportModProjectId: String? = null
     private var launchPickerCallback: ((Array<String>) -> Unit)? = null
     private var launchExportChartCallback: ((String) -> Unit)? = null
+    private var launchExportDialogueCallback: ((String) -> Unit)? = null
     private var launchExportModCallback: ((String) -> Unit)? = null
 
     init {
@@ -115,6 +116,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         launchExportChartCallback = launcher
     }
 
+    fun registerExportDialogueLauncher(launcher: (String) -> Unit) {
+        launchExportDialogueCallback = launcher
+    }
+
     fun registerExportModLauncher(launcher: (String) -> Unit) {
         launchExportModCallback = launcher
     }
@@ -133,6 +138,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         launchExportChartCallback?.invoke("$safeTitle.json")
     }
 
+    fun requestExportDialogueJson() {
+        val safeTitle = _uiState.value.snapshot.chart.title
+            .lowercase()
+            .replace(Regex("[^a-z0-9_-]+"), "_")
+            .trim('_')
+            .ifBlank { "dialogue" }
+        launchExportDialogueCallback?.invoke("${safeTitle}_dialogue.json")
+    }
+
     fun requestExportModPackage(projectId: String, projectName: String) {
         pendingExportModProjectId = projectId
         val safeName = projectName
@@ -144,6 +158,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun exportChartToUri(uri: Uri) = editorDelegate.exportChartToUri(uri)
+
+    fun exportDialogueToUri(uri: Uri) = editorDelegate.exportDialogueToUri(uri)
 
     fun onExportModUriPicked(uri: Uri) {
         val projectId = pendingExportModProjectId ?: return
@@ -211,6 +227,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setCountdownAssetsDialogOpen(open: Boolean) {
         _uiState.update { it.copy(countdownAssetsDialogOpen = open) }
+    }
+
+    fun setDialogueDialogOpen(open: Boolean) {
+        _uiState.update { it.copy(dialogueDialogOpen = open) }
     }
 
     fun setDevApiDialogOpen(open: Boolean) {
@@ -324,6 +344,30 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         sustainSteps: Int,
         noteType: String = "default"
     ) = editorDelegate.toggleChartNote(secIndex, stepInSec, col0To7, sustainSteps, noteType)
+
+    fun setDialogueSettings(enabled: Boolean, skipAllowed: Boolean, boxStyle: String) =
+        editorDelegate.setDialogueSettings(enabled, skipAllowed, boxStyle)
+
+    fun upsertDialogueLine(
+        index: Int,
+        speaker: String,
+        displayName: String,
+        side: String,
+        text: String,
+        expression: String,
+        boxState: String,
+        speed: Float,
+        sound: String,
+        portraitEntityId: String
+    ) = editorDelegate.upsertDialogueLine(
+        index, speaker, displayName, side, text, expression, boxState, speed, sound, portraitEntityId
+    )
+
+    fun removeDialogueLine(index: Int) = editorDelegate.removeDialogueLine(index)
+
+    fun moveDialogueLine(fromIndex: Int, toIndex: Int) = editorDelegate.moveDialogueLine(fromIndex, toIndex)
+
+    fun clearDialogue() = editorDelegate.clearDialogue()
 
     fun removeAudioTrack(slot: Int) = editorDelegate.removeAudioTrack(slot)
 
@@ -541,6 +585,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun triggerGameOver() = gameplayCoordinator.triggerGameOver()
 
     fun confirmGameOverRetry() = gameplayCoordinator.confirmGameOverRetry()
+
+    fun advanceDialogue() = gameplayCoordinator.advanceDialogue()
+
+    fun skipDialogue() = gameplayCoordinator.skipDialogue()
 
     fun setGameplayDebugOptions(
         showRam: Boolean = _uiState.value.debugShowRam,

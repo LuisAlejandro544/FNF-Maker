@@ -39,6 +39,28 @@ internal class SafImportExportDelegate(
         }
     }
 
+    fun exportDialogueToUri(uri: Uri) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.setBusy(true)
+            try {
+                val jsonText = NativeEngineBridge.nativeExportDialogueJson()
+                val os = helper.app.contentResolver.openOutputStream(uri)
+                if (os == null) {
+                    helper.postBanner("No se pudo abrir destino para exportar dialogue.json", isError = true)
+                } else {
+                    os.use { stream ->
+                        stream.write(jsonText.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                    helper.postBanner("dialogue.json exportado correctamente", isError = false)
+                }
+            } catch (e: Exception) {
+                helper.postBanner("Error exportando dialogue.json: ${e.message}", isError = true)
+            }
+            helper.setBusy(false)
+        }
+    }
+
     fun exportModPackageToUri(projectId: String, uri: Uri) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.setBusy(true)
@@ -138,6 +160,7 @@ internal class SafImportExportDelegate(
                             is ImportKind.CountdownImage -> NativeEngineBridge.nativeImportCountdownSpriteImage(kind.slot, localPath)
                             is ImportKind.CountdownXml -> NativeEngineBridge.nativeImportCountdownSpriteXml(kind.slot, localPath)
                             is ImportKind.CountdownAudio -> NativeEngineBridge.nativeImportCountdownAudio(kind.slot, localPath)
+                            is ImportKind.Dialogue -> NativeEngineBridge.nativeImportDialogue(localPath)
                             is ImportKind.ModPackage,
                             is ImportKind.ArrowAtlasPng,
                             is ImportKind.ArrowAtlasXml -> error("handled above")

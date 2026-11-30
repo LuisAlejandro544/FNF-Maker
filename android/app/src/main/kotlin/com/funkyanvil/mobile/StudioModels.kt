@@ -85,6 +85,7 @@ sealed class ImportKind(val tag: String, val mimeTypes: Array<String>) {
     data class CountdownImage(val slot: Int) : ImportKind("cd_img_$slot", arrayOf("image/png", "image/webp", "image/*", "application/octet-stream", "*/*"))
     data class CountdownXml(val slot: Int) : ImportKind("cd_xml_$slot", arrayOf("text/xml", "application/xml", "text/plain", "*/*"))
     data class CountdownAudio(val slot: Int) : ImportKind("cd_aud_$slot", arrayOf("audio/*", "application/ogg", "*/*"))
+    data object Dialogue : ImportKind("dialogue", arrayOf("application/json", "text/xml", "application/xml", "text/plain", "*/*"))
     data object ModPackage : ImportKind("mod_pkg", arrayOf("*/*"))
 }
 

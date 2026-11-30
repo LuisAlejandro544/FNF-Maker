@@ -226,3 +226,99 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeToggl
     );
     to_jstr(&mut env, &json)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialogue<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue(p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeExportDialogueJson<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().export_dialogue_json();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetDialogueSettings<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    enabled: jboolean,
+    skip_allowed: jboolean,
+    box_style: JString<'local>,
+) -> JString<'local> {
+    let bs = read_str(&mut env, &box_style);
+    let json = session()
+        .lock()
+        .set_dialogue_settings(enabled != 0, skip_allowed != 0, &bs);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpsertDialogueLine<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    index: jint,
+    speaker: JString<'local>,
+    display_name: JString<'local>,
+    side: JString<'local>,
+    text: JString<'local>,
+    expression: JString<'local>,
+    box_state: JString<'local>,
+    speed: jfloat,
+    sound: JString<'local>,
+    portrait_entity_id: JString<'local>,
+) -> JString<'local> {
+    let sp = read_str(&mut env, &speaker);
+    let dn = read_str(&mut env, &display_name);
+    let sd = read_str(&mut env, &side);
+    let tx = read_str(&mut env, &text);
+    let ex = read_str(&mut env, &expression);
+    let bx = read_str(&mut env, &box_state);
+    let sn = read_str(&mut env, &sound);
+    let pid = read_str(&mut env, &portrait_entity_id);
+    let json = session()
+        .lock()
+        .upsert_dialogue_line(index, &sp, &dn, &sd, &tx, &ex, &bx, speed, &sn, &pid);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveDialogueLine<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    index: jint,
+) -> JString<'local> {
+    let json = session().lock().remove_dialogue_line(index.max(0) as usize);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeMoveDialogueLine<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    from_index: jint,
+    to_index: jint,
+) -> JString<'local> {
+    let json = session()
+        .lock()
+        .move_dialogue_line(from_index.max(0) as usize, to_index.max(0) as usize);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearDialogue<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().clear_dialogue();
+    to_jstr(&mut env, &json)
+}

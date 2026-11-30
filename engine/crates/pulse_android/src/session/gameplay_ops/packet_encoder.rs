@@ -9,12 +9,42 @@ use super::{
     BINARY_STRUM_SIZE,
 };
 use crate::session::{
-    DynamicScriptItemJson, EngineSession, GameplayEntityFrameJson, GameplayStepJson,
-    SparrowFrameJson, StrumOverrideJson, VisibleNoteJson, control_mode_to_key, role_to_key,
+    DynamicScriptItemJson, EngineSession, GameplayDialogueJson, GameplayEntityFrameJson,
+    GameplayStepJson, SparrowFrameJson, StrumOverrideJson, VisibleNoteJson, control_mode_to_key,
+    role_to_key,
 };
+use pulse_core::project::dialogue::DialogueConfig;
 use pulse_core::project::MobileControlMode;
 use pulse_core::sparrow::{CharacterAnimKind, SparrowFrame};
 use pulse_core::{EntityRole, NoteSpecialKind, StageEntity};
+
+fn build_gameplay_dialogue_json(
+    cfg: &DialogueConfig,
+    dialogue_active: bool,
+    dialogue_index: usize,
+) -> GameplayDialogueJson {
+    if !dialogue_active {
+        return GameplayDialogueJson::default();
+    }
+    let Some(line) = cfg.lines.get(dialogue_index) else {
+        return GameplayDialogueJson::default();
+    };
+    GameplayDialogueJson {
+        active: true,
+        line_index: dialogue_index,
+        total_lines: cfg.lines.len(),
+        skip_allowed: cfg.skip_allowed,
+        speaker: line.speaker.clone(),
+        display_name: line.display_name.clone(),
+        side: line.side.as_key().to_string(),
+        expression: line.expression.clone(),
+        box_state: line.box_state.clone(),
+        speed: line.speed,
+        sound: line.sound.clone(),
+        text: line.text.clone(),
+        portrait_entity_id: line.portrait_entity_id.clone(),
+    }
+}
 
 fn role_to_code(role: EntityRole) -> u32 {
     match role {
@@ -224,6 +254,7 @@ impl EngineSession {
                 game_over_phase: 0,
                 botplay: false,
                 practice_mode: false,
+                dialogue: GameplayDialogueJson::default(),
                 script_errors: Vec::new(),
                 script_logs: Vec::new(),
                 entities: Vec::new(),
@@ -358,6 +389,12 @@ impl EngineSession {
             })
             .collect();
 
+        let dialogue_dto = build_gameplay_dialogue_json(
+            &self.project.dialogue,
+            session.dialogue_active,
+            session.dialogue_index,
+        );
+
         let step_dto = GameplayStepJson {
             active: true,
             song_pos_ms: sim.song_pos_ms,
@@ -412,6 +449,7 @@ impl EngineSession {
             game_over_phase: session.game_over_phase,
             botplay: session.botplay,
             practice_mode: session.practice_mode,
+            dialogue: dialogue_dto,
             script_errors: session.script_errors.clone(),
             script_logs: session.last_logs.clone(),
             entities,
@@ -623,6 +661,9 @@ impl EngineSession {
         }
         if self.project.stage.vignette_over_hud {
             flags |= 1 << 14;
+        }
+        if session.dialogue_active {
+            flags |= 1 << 15;
         }
         let blackout_u8 = (session.screen_blackout_alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
         let arrows_inv_u8 =

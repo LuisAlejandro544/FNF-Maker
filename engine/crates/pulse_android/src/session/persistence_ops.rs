@@ -32,6 +32,7 @@ fn normalize_loaded_project(proj: &mut ModProject) {
     }
     proj.stage.camera.ensure_default_cameras();
     proj.countdown.sanitize();
+    proj.dialogue.sanitize();
     proj.ensure_camera_script();
     proj.ensure_stage_events_script();
     proj.sync_ui_blackout_script();

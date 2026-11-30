@@ -43,6 +43,7 @@ import com.funkyanvil.mobile.MobileControlMode
 import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCountdownOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayDebugOverlay
+import com.funkyanvil.mobile.ui.screens.gameplay.GameplayDialogueOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayGameOverOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayGlesSurface
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayHealthBarAndStats
@@ -97,6 +98,8 @@ fun GameplayScreen(
     onRestart: () -> Unit,
     onTriggerGameOver: () -> Unit,
     onConfirmGameOverRetry: () -> Unit,
+    onAdvanceDialogue: () -> Unit,
+    onSkipDialogue: () -> Unit,
     onUpdateDebug: (showRam: Boolean, showTelemetry: Boolean, botplay: Boolean, practiceMode: Boolean, hideHud: Boolean) -> Unit,
     onExitToStudio: () -> Unit
 ) {
@@ -308,13 +311,6 @@ fun GameplayScreen(
             )
         }
 
-        if (!hud.gameOver) {
-            GameplayPauseButton(
-                discreet = debugHideHud,
-                onPause = { onSetPaused(true) }
-            )
-        }
-
         // Cortina de pantalla en negro (`screenBlackoutAlpha`) y destello sobre HUD:
         // cubre escenario, flechas y barra de vida, pero conserva visible el conteo "2, 1, ¡YA!" y Pausa.
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -352,6 +348,24 @@ fun GameplayScreen(
 
         if (!debugHideHud) {
             GameplayScriptBanner(hud = hud)
+        }
+
+        GameplayDialogueOverlay(
+            hud = hud,
+            fallbackPlayerId = fallbackPlayerId,
+            fallbackOpponentId = fallbackOpponentId,
+            entityNormalIcons = entityNormalIcons,
+            defaultPlayerNormalIcon = defaultPlayerNormalIcon,
+            defaultOpponentNormalIcon = defaultOpponentNormalIcon,
+            onAdvanceDialogue = onAdvanceDialogue,
+            onSkipDialogue = onSkipDialogue
+        )
+
+        if (!hud.gameOver) {
+            GameplayPauseButton(
+                discreet = debugHideHud,
+                onPause = { onSetPaused(true) }
+            )
         }
 
         GameplayCountdownOverlay(

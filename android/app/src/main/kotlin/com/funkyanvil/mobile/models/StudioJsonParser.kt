@@ -232,6 +232,7 @@ object StudioJsonParser {
 
         val stageCamera = parseStageCameraObject(obj.optJSONObject("stageCamera"))
         val countdownSlots = parseCountdownSlotsArray(obj.optJSONArray("countdownSlots"))
+        val dialogue = parseDialogueConfigObject(obj.optJSONObject("dialogue"))
         val audioAdaptReport = obj.optJSONObject("lastAudioAdaptReport")?.let {
             parseAudioAdaptationReportObject(it)
         }
@@ -263,10 +264,44 @@ object StudioJsonParser {
             hasCustomPngArrowSkin = obj.optBoolean("hasCustomPngArrowSkin", false),
             healthBarSvgPath = optNullableString(obj, "healthBarSvgPath"),
             countdownSlots = countdownSlots,
+            dialogue = dialogue,
             preferredRenderBackend = obj.optString("preferredRenderBackend", "gles3"),
             audioAdaptEnabled = obj.optBoolean("audioAdaptEnabled", true),
             lastCompileReport = compileReport,
             lastAudioAdaptReport = audioAdaptReport
+        )
+    }
+
+    private fun parseDialogueConfigObject(dlgObj: JSONObject?): DialogueConfigSnapshot {
+        if (dlgObj == null) return DialogueConfigSnapshot()
+        val linesArr = dlgObj.optJSONArray("lines") ?: JSONArray()
+        val lines = buildList {
+            for (i in 0 until linesArr.length()) {
+                val l = linesArr.optJSONObject(i) ?: continue
+                add(
+                    DialogueLineSnapshot(
+                        index = l.optInt("index", i),
+                        speaker = l.optString("speaker", ""),
+                        displayName = l.optString("displayName", ""),
+                        side = l.optString("side", "left"),
+                        text = l.optString("text", ""),
+                        expression = l.optString("expression", "normal"),
+                        boxState = l.optString("boxState", "normal"),
+                        speed = l.optDouble("speed", 0.045).toFloat().coerceIn(0.008f, 0.25f),
+                        sound = l.optString("sound", ""),
+                        portraitEntityId = optNullableString(l, "portraitEntityId")
+                    )
+                )
+            }
+        }
+        return DialogueConfigSnapshot(
+            enabled = dlgObj.optBoolean("enabled", false),
+            skipAllowed = dlgObj.optBoolean("skipAllowed", true),
+            boxStyle = dlgObj.optString("boxStyle", "normal"),
+            sourceFormat = optNullableString(dlgObj, "sourceFormat"),
+            sourceName = optNullableString(dlgObj, "sourceName"),
+            activeAtStart = dlgObj.optBoolean("activeAtStart", false),
+            lines = lines
         )
     }
 
@@ -457,6 +492,27 @@ object StudioJsonParser {
                 }
             }
 
+            val gpDialogueObj = obj.optJSONObject("dialogue")
+            val gpDialogue = if (gpDialogueObj != null) {
+                GameplayDialogueState(
+                    active = gpDialogueObj.optBoolean("active", false),
+                    lineIndex = gpDialogueObj.optInt("lineIndex", 0),
+                    totalLines = gpDialogueObj.optInt("totalLines", 0),
+                    skipAllowed = gpDialogueObj.optBoolean("skipAllowed", true),
+                    speaker = gpDialogueObj.optString("speaker", ""),
+                    displayName = gpDialogueObj.optString("displayName", ""),
+                    side = gpDialogueObj.optString("side", "left"),
+                    expression = gpDialogueObj.optString("expression", "normal"),
+                    boxState = gpDialogueObj.optString("boxState", "normal"),
+                    speed = gpDialogueObj.optDouble("speed", 0.045).toFloat().coerceIn(0.008f, 0.25f),
+                    sound = gpDialogueObj.optString("sound", ""),
+                    text = gpDialogueObj.optString("text", ""),
+                    portraitEntityId = optNullableString(gpDialogueObj, "portraitEntityId")
+                )
+            } else {
+                GameplayDialogueState()
+            }
+
             GameplayStep(
                 active = obj.optBoolean("active", false),
                 songPosMs = obj.optDouble("songPosMs", 0.0),
@@ -511,6 +567,7 @@ object StudioJsonParser {
                 gameOverPhase = obj.optInt("gameOverPhase", 0),
                 botplay = obj.optBoolean("botplay", false),
                 practiceMode = obj.optBoolean("practiceMode", false),
+                dialogue = gpDialogue,
                 scriptErrors = stringList(obj.optJSONArray("scriptErrors")),
                 scriptLogs = stringList(obj.optJSONArray("scriptLogs")),
                 entities = entities,

@@ -1684,6 +1684,7 @@ export interface DecodedBinaryGameplayFrame {
   hudVisible: boolean;
   flashOverHud: boolean;
   vignetteOverHud: boolean;
+  dialogueActive: boolean;
   arrowsVisible: boolean;
   arrowsOpacity: number;
   screenBlackoutAlpha: number;
@@ -1933,6 +1934,7 @@ export function decodeBinaryGameplayFrame(
     hudVisible: (flags & (1 << 6)) !== 0,
     flashOverHud: (flags & (1 << 7)) !== 0,
     vignetteOverHud: (flags & (1 << 14)) !== 0,
+    dialogueActive: (flags & (1 << 15)) !== 0,
     arrowsVisible: (flags & (1 << 8)) === 0,
     arrowsOpacity: 1 - (((flags >>> 24) & 0xff) / 255),
     screenBlackoutAlpha: ((flags >>> 16) & 0xff) / 255,
@@ -8453,3 +8455,386 @@ export function selectBestApkAsset(
     null
   );
 }
+
+export const BFGP_FLAG_DIALOGUE_ACTIVE = 1 << 15;
+
+export type DialogueSide = 'left' | 'center' | 'right';
+export type DialogueBoxState = 'normal' | 'angry' | 'thought' | 'shouting';
+
+export interface DialogueLineSpec {
+  speaker: string;
+  displayName: string;
+  side: DialogueSide;
+  text: string;
+  expression: string;
+  boxState: DialogueBoxState;
+  speed: number;
+  sound: string;
+  portraitEntityId: string | null;
+}
+
+export interface ParsedDialogueConfig {
+  enabled: boolean;
+  skipAllowed: boolean;
+  boxStyle: DialogueBoxState;
+  sourceFormat: 'psych' | 'vslice' | 'codename' | 'funkyanvil';
+  lines: DialogueLineSpec[];
+}
+
+export function normalizeDialogueBoxState(raw: string): DialogueBoxState {
+  const low = raw.trim().toLowerCase();
+  if (low.includes('ang') || low.includes('eno') || low.includes('furi') || low.includes('mad')) {
+    return 'angry';
+  }
+  if (low.includes('thought') || low.includes('pens') || low.includes('whisp') || low.includes('susurr')) {
+    return 'thought';
+  }
+  if (low.includes('shout') || low.includes('scream') || low.includes('grit') || low.includes('spike')) {
+    return 'shouting';
+  }
+  return 'normal';
+}
+
+export function parseDialogueSideLoose(raw: string): DialogueSide {
+  const low = raw.trim().toLowerCase();
+  if (
+    low === 'right' ||
+    low === 'derecha' ||
+    low === 'player' ||
+    low === 'jugador' ||
+    low === 'bf' ||
+    low === 'boyfriend' ||
+    low === 'protagonista'
+  ) {
+    return 'right';
+  }
+  if (
+    low === 'center' ||
+    low === 'centre' ||
+    low === 'middle' ||
+    low === 'centro' ||
+    low === 'medio' ||
+    low === 'gf' ||
+    low === 'girlfriend' ||
+    low === 'cabina' ||
+    low === 'acompanante'
+  ) {
+    return 'center';
+  }
+  return 'left';
+}
+
+export function inferDialogueSideFromSpeaker(speaker: string): DialogueSide {
+  const low = speaker.trim().toLowerCase();
+  if (!low) return 'left';
+  if (
+    low === 'bf' ||
+    low.startsWith('bf-') ||
+    low.startsWith('bf_') ||
+    low.includes('boyfriend') ||
+    low.includes('player') ||
+    low.includes('jugador') ||
+    low.includes('protagonista') ||
+    low.includes('pico-player')
+  ) {
+    return 'right';
+  }
+  if (
+    low === 'gf' ||
+    low.startsWith('gf-') ||
+    low.startsWith('gf_') ||
+    low.includes('girlfriend') ||
+    low.includes('speaker') ||
+    low.includes('cabina') ||
+    low.includes('nene')
+  ) {
+    return 'center';
+  }
+  return 'left';
+}
+
+export function humanizeDialogueSpeaker(rawSpeaker: string): string {
+  const cleaned = rawSpeaker.trim();
+  if (!cleaned) return 'Personaje';
+  const low = cleaned.toLowerCase();
+  if (low === 'bf' || low === 'boyfriend') return 'Protagonista';
+  if (low === 'dad' || low === 'opponent') return 'Rival';
+  if (low === 'gf' || low === 'girlfriend') return 'Cabina';
+  return cleaned
+    .split(/[_\-\s]+/)
+    .filter((p) => p.length > 0)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(' ');
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function parseXmlAttrMap(attrText: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  const attrRe = /([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let match: RegExpExecArray | null;
+  while ((match = attrRe.exec(attrText)) !== null) {
+    const key = match[1].toLowerCase();
+    const val = decodeXmlEntities(match[2] ?? match[3] ?? '');
+    map[key] = val;
+  }
+  return map;
+}
+
+function clampDialogueSpeed(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : NaN;
+  if (!Number.isFinite(num)) return 0.045;
+  return Math.min(0.25, Math.max(0.008, num));
+}
+
+/**
+ * Espejo puro de `pulse_core::project::dialogue::parse_dialogue_str`:
+ * soporta Psych Engine `.json`, V-Slice `.json`, Codename Engine `.xml` y FunkyAnvil nativo.
+ */
+export function parseDialogueFile(raw: string): ParsedDialogueConfig {
+  const cleaned = raw.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
+    throw new Error('Archivo de diálogo vacío');
+  }
+
+  if (cleaned.startsWith('<')) {
+    const rootMatch = cleaned.match(/<\s*(dialogue|conversation)\b([^>]*)>/i);
+    if (!rootMatch) {
+      throw new Error('Elemento raíz XML no reconocido para diálogo (esperado <dialogue>)');
+    }
+    const rootAttrs = parseXmlAttrMap(rootMatch[2] ?? '');
+    const boxStyle = normalizeDialogueBoxState(
+      rootAttrs.box ?? rootAttrs.style ?? rootAttrs.skin ?? 'normal',
+    );
+    const skipRaw = (rootAttrs.skipallowed ?? rootAttrs.canskip ?? 'true').trim().toLowerCase();
+    const skipAllowed = skipRaw !== 'false' && skipRaw !== '0' && skipRaw !== 'no';
+
+    const charMap = new Map<string, { side: DialogueSide; displayName: string }>();
+    const charRe = /<\s*char\b([^>]*)\/?\s*>/gi;
+    let charMatch: RegExpExecArray | null;
+    while ((charMatch = charRe.exec(cleaned)) !== null) {
+      const attrs = parseXmlAttrMap(charMatch[1] ?? '');
+      const name = (attrs.name ?? attrs.id ?? '').trim();
+      if (!name) continue;
+      const sideRaw = attrs.position ?? attrs.side;
+      const side = sideRaw ? parseDialogueSideLoose(sideRaw) : inferDialogueSideFromSpeaker(name);
+      const displayName = (attrs.displayname ?? attrs.title ?? '').trim() || humanizeDialogueSpeaker(name);
+      charMap.set(name.toLowerCase(), { side, displayName });
+    }
+
+    const lines: DialogueLineSpec[] = [];
+    const lineRe = /<\s*(?:line|dialogueLine)\b([^>]*)(?:\/>|>([\s\S]*?)<\s*\/\s*(?:line|dialogueLine)\s*>)/gi;
+    let lineMatch: RegExpExecArray | null;
+    while ((lineMatch = lineRe.exec(cleaned)) !== null) {
+      const attrs = parseXmlAttrMap(lineMatch[1] ?? '');
+      const speaker = (attrs.char ?? attrs.speaker ?? attrs.portrait ?? 'dad').trim();
+      const bodyRaw = lineMatch[2] ?? '';
+      const bodyNormalized = decodeXmlEntities(
+        bodyRaw
+          .replace(/<[^>]+>/g, ' ')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0)
+          .join(' '),
+      ).trim();
+      const text = (attrs.text ?? '').trim() || bodyNormalized;
+      if (!text) continue;
+
+      const charInfo = charMap.get(speaker.toLowerCase());
+      const sideRaw = attrs.position ?? attrs.side;
+      const side = sideRaw
+        ? parseDialogueSideLoose(sideRaw)
+        : charInfo?.side ?? inferDialogueSideFromSpeaker(speaker);
+      const displayName =
+        (attrs.displayname ?? '').trim() || charInfo?.displayName || humanizeDialogueSpeaker(speaker);
+      const boxState = normalizeDialogueBoxState(
+        attrs.bubble ?? attrs.boxstate ?? attrs.box ?? boxStyle,
+      );
+      const expression = (attrs.expression ?? attrs.anim ?? '').trim() || 'normal';
+      const speed = clampDialogueSpeed(attrs.speed);
+      const sound = (attrs.sound ?? attrs.sfx ?? '').trim();
+
+      lines.push({
+        speaker,
+        displayName,
+        side,
+        text,
+        expression,
+        boxState,
+        speed,
+        sound,
+        portraitEntityId: null,
+      });
+    }
+
+    if (lines.length === 0) {
+      throw new Error('El diálogo XML de Codename no contiene etiquetas <line> con texto');
+    }
+
+    return {
+      enabled: true,
+      skipAllowed,
+      boxStyle,
+      sourceFormat: 'codename',
+      lines,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    throw new Error(`JSON de diálogo inválido: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  let rootObj: Record<string, unknown> | null = null;
+  let arr: unknown[] | null = null;
+  if (Array.isArray(parsed)) {
+    arr = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    rootObj = parsed as Record<string, unknown>;
+    const candidate = rootObj.dialogue ?? rootObj.lines ?? rootObj.conversation;
+    if (Array.isArray(candidate)) {
+      arr = candidate;
+    }
+  }
+  if (!arr) {
+    throw new Error("JSON de diálogo inválido: falta el arreglo 'dialogue' o 'lines'");
+  }
+
+  const hasVsliceRoot = Boolean(rootObj && 'version' in rootObj);
+  const hasVsliceEntry = arr.some(
+    (item) =>
+      item &&
+      typeof item === 'object' &&
+      ('speaker' in item ||
+        'speakerAnimation' in item ||
+        'lines' in item ||
+        'boxAnimation' in item),
+  );
+  const hasNativeEntry =
+    Boolean(rootObj && 'skipAllowed' in rootObj) ||
+    arr.some((item) => item && typeof item === 'object' && 'side' in item);
+
+  const sourceFormat: ParsedDialogueConfig['sourceFormat'] =
+    hasVsliceRoot || hasVsliceEntry ? 'vslice' : hasNativeEntry ? 'funkyanvil' : 'psych';
+
+  const skipAllowed =
+    typeof rootObj?.skipAllowed === 'boolean'
+      ? rootObj.skipAllowed
+      : typeof rootObj?.canSkip === 'boolean'
+        ? rootObj.canSkip
+        : true;
+  const boxStyleRaw =
+    typeof rootObj?.boxStyle === 'string'
+      ? rootObj.boxStyle
+      : typeof rootObj?.dialogueBox === 'string'
+        ? rootObj.dialogueBox
+        : 'normal';
+  const boxStyle = normalizeDialogueBoxState(boxStyleRaw);
+
+  const lines: DialogueLineSpec[] = [];
+  for (const rawItem of arr) {
+    if (!rawItem || typeof rawItem !== 'object') continue;
+    const obj = rawItem as Record<string, unknown>;
+    const pickStr = (...keys: string[]) => {
+      for (const k of keys) {
+        const v = obj[k];
+        if (typeof v === 'string' && v.trim().length > 0) return v.trim();
+      }
+      return undefined;
+    };
+
+    const speaker = pickStr('speaker', 'portrait', 'character') ?? 'dad';
+    const displayName = pickStr('displayName', 'name') ?? humanizeDialogueSpeaker(speaker);
+    const sideRaw = pickStr('side', 'position');
+    const side = sideRaw ? parseDialogueSideLoose(sideRaw) : inferDialogueSideFromSpeaker(speaker);
+    const expression = pickStr('expression', 'speakerAnimation', 'anim') ?? 'normal';
+    const boxState = normalizeDialogueBoxState(
+      pickStr('boxState', 'boxAnimation', 'box', 'bubble') ?? boxStyle,
+    );
+    const speed = clampDialogueSpeed(obj.speed);
+    const sound = pickStr('sound', 'sfx') ?? '';
+    const portraitEntityId = pickStr('portraitEntityId', 'entityId') ?? null;
+
+    if (Array.isArray(obj.lines)) {
+      let pushed = false;
+      for (const sub of obj.lines) {
+        if (typeof sub === 'string' && sub.trim().length > 0) {
+          lines.push({
+            speaker,
+            displayName,
+            side,
+            text: sub.trim(),
+            expression,
+            boxState,
+            speed,
+            sound,
+            portraitEntityId,
+          });
+          pushed = true;
+        }
+      }
+      if (pushed) continue;
+    }
+
+    const text = pickStr('text');
+    if (!text) continue;
+    lines.push({
+      speaker,
+      displayName,
+      side,
+      text,
+      expression,
+      boxState,
+      speed,
+      sound,
+      portraitEntityId,
+    });
+  }
+
+  if (lines.length === 0) {
+    throw new Error('El archivo de diálogo no contiene líneas válidas con texto');
+  }
+
+  return {
+    enabled: true,
+    skipAllowed,
+    boxStyle,
+    sourceFormat,
+    lines,
+  };
+}
+
+export function exportPsychDialogueJson(cfg: {
+  boxStyle: string;
+  skipAllowed: boolean;
+  lines: ReadonlyArray<DialogueLineSpec>;
+}): string {
+  return JSON.stringify(
+    {
+      dialogue: cfg.lines.map((line) => ({
+        expression: line.expression || 'normal',
+        text: line.text,
+        boxState: line.boxState || 'normal',
+        speed: line.speed,
+        portrait: line.speaker || 'dad',
+        sound: line.sound || '',
+        side: line.side,
+        displayName: line.displayName,
+      })),
+      boxStyle: cfg.boxStyle || 'normal',
+      skipAllowed: cfg.skipAllowed,
+    },
+    null,
+    2,
+  );
+}
+

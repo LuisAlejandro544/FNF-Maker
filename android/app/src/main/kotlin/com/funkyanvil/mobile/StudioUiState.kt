@@ -42,6 +42,7 @@ data class StudioUiState(
     val characterIconsDialogOpen: Boolean = false,
     val modFilesGuideDialogOpen: Boolean = false,
     val countdownAssetsDialogOpen: Boolean = false,
+    val dialogueDialogOpen: Boolean = false,
     val devApiDialogOpen: Boolean = false,
     val changelogDialogOpen: Boolean = false,
     val changelogMarkdown: String = "",
