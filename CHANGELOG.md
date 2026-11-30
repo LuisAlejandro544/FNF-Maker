@@ -4,9 +4,14 @@ Historial oficial de lanzamientos y novedades de **FunkyAnvil Mobile**.
 
 ---
 
-## v1.1.0 — Corrección de Descriptores (.json / .xml) y Pantallas Anchas 20:9 / 21:9
+## v1.1.0 — Descriptores Fieles, Pantallas Anchas 20:9 / 21:9 y Diálogos Opcionales
 
-Nueva versión **v1.1.0** enfocada en fidelidad visual al importar mods externos y proporciones exactas en teléfonos de relación ultra-ancha.
+Nueva versión **v1.1.0** enfocada en fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y soporte opcional de diálogos previos a la canción.
+
+### Diálogos Previos a la Canción (Opcional — Psych, V-Slice y Codename)
+- **Totalmente opcional por canción**: Desactivado por defecto (`enabled = false`); si no se habilita o no hay líneas válidas, la partida inicia directamente con la cuenta regresiva **2 · 1 · ¡YA!**.
+- **Importación y exportación multi-motor**: Compatible automáticamente con **`dialogue.json`** (Psych Engine y V-Slice), **`dialogue.xml`** (Codename Engine) y edición/creación manual completa desde **Chart -> Diálogos** (con exportación compatible a `.json`).
+- **Presentación en Gameplay sincronizada con Rust**: Retiene la música y el conteo hasta terminar o saltar el diálogo, enfoca suavemente la cámara según el lado del hablante (*Izquierda / Centro / Derecha*), muestra ícono del personaje y estilos de caja (`normal`, `angry`, `thought`, `shouting`) con efecto máquina de escribir, toque para completar/avanzar y botón opcional **Saltar diálogo**.
 
 ### Descriptores de Personajes y Escenarios (Psych, V-Slice y Codename)
 - **Orientación `flip_x` / `flipX` / `isPlayer` fiel por rol**: Se corrigió el volteo invertido de personajes del jugador (`bf.json` / `bf.xml`) al asignarlos al slot `Jugador` o `Enemigo`, respetando el atributo `isPlayer` de Codename Engine y la convención de Psych / V-Slice sin doble inversión en animaciones ni offsets horizontales.
