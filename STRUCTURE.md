@@ -1,4 +1,4 @@
-# Estructura del Proyecto — FunkyAnvil Mobile (`v1.0.0`)
+# Estructura del Proyecto — FunkyAnvil Mobile (`v1.1.0`)
 
 Este documento describe el árbol modular del repositorio y la responsabilidad de cada carpeta y archivo.
 
@@ -57,9 +57,10 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── mod_descriptors.rs   # Parsers `.json`/`.xml` de personaje (`characters/*`) y escenario (`stages/*`: Psych/V-Slice/Codename)
 │       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, barra, íconos, ratings y Note Splash SVG vía resvg
 │       │       ├── gfx_backend.rs       # Tipos base `RenderBackendKind` (`Gles3` por defecto con fallback `Gles2`, `Canvas2d` seguro, `Vulkan`) y `GfxCapabilities`
-│       │       ├── project/             # Modelo `ModProject`, API de desarrollo y generadores de scripts Lua predeterminados
+│       │       ├── project/             # Modelo `ModProject`, API de desarrollo, diálogos opcionales y generadores Lua predeterminados
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
 │       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 2` y migración explícita de mods antiguos)
+│       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`) y parsers Psych/V-Slice `.json` + Codename `.xml`
 │       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `dev_api_version`, `preferred_render_backend` = `Gles3` y `render_backend_user_selected`), metadatos, pistas de audio y `countdown`
 │       │       │   ├── countdown.rs     # 3 pasos oficiales (`2 · 1 · ¡YA!`): PNG/WebP/ASTC + XML Sparrow opcional (simple/combinado) y voces/SFX separadas
 │       │       │   ├── lua_helpers.rs   # Utilidades compartidas de formato e interpolación para plantillas Lua
@@ -80,14 +81,14 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       │   └── tests.rs         # Pruebas unitarias de deduplicación, recorte alfa, poda y paginación multi-página
 │       │       ├── hot_compile/         # Compilación incremental modularizada (`HotCompileManifest` v7)
 │       │       │   ├── mod.rs           # Orquestación pública y reexportaciones de compilación en caliente
-│       │       ├── fingerprints.rs  # Huellas FNV-1a de texturas, pantalla física, zoom máx., audio (desde 1 pista activa) y scripts
-│       │       ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v7 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`)
-│       │       ├── analysis.rs      # Planificación incremental, `compute_timeline_asset_lifecycle` (4s/1.5s), zoom máx. y escala `Lanczos3` por pantalla
-│       │       ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva (2-1-¡YA!) e íconos de personaje (`normal`/`losing`)
-│       │       ├── script_cache.rs  # Optimización incremental de scripts con caché por `source_hash` en `manifest.scripts`
-│       │       ├── entity_compile.rs# Compilación paralela por entidad (`CacheHit`, `PassThrough`, `atlas_repack`, `Lanczos3`, WebP/`RGB_565`) y limpieza de huérfanos
-│       │       ├── pipeline.rs      # Orquestador `hot_compile_project*`: coordina scripts, pool `rayon`, auxiliares, limpieza y reporte
-│       │       └── tests.rs         # Pruebas unitarias de huellas, invalidación, `PassThrough` cache, countdown/íconos, timeline lifecycle y pre-escalado por viewport
+│       │       │   ├── fingerprints.rs  # Huellas FNV-1a de texturas, pantalla física, zoom máx., audio (desde 1 pista activa) y scripts
+│       │       │   ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v7 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`)
+│       │       │   ├── analysis.rs      # Planificación incremental, `compute_timeline_asset_lifecycle` (4s/1.5s), zoom máx. y escala `Lanczos3` por pantalla
+│       │       │   ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva (2-1-¡YA!) e íconos de personaje (`normal`/`losing`)
+│       │       │   ├── script_cache.rs  # Optimización incremental de scripts con caché por `source_hash` en `manifest.scripts`
+│       │       │   ├── entity_compile.rs# Compilación paralela por entidad (`CacheHit`, `PassThrough`, `atlas_repack`, `Lanczos3`, WebP/`RGB_565`) y limpieza de huérfanos
+│       │       │   ├── pipeline.rs      # Orquestador `hot_compile_project*`: coordina scripts, pool `rayon`, auxiliares, limpieza y reporte
+│       │       │   └── tests.rs         # Pruebas unitarias de huellas, invalidación, `PassThrough` cache, countdown/íconos, timeline lifecycle y pre-escalado por viewport
 │       │       ├── disk_cache.rs        # Presupuestos 65%/35% por cuota del sistema, limpieza plana heredada y desalojo LRU en disco
 │       │       └── vanilla/             # Contenedor portátil Vanilla (`.mod`) modularizado con Zstandard, PNG->WebP lossless, `assets/countdown/`, dedup y FNV-1a
 │       │           ├── mod.rs           # Reexportaciones públicas del empaquetador/importador Vanilla `.mod`
@@ -153,6 +154,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   ├── editor_ops/        # Operaciones de edición de `EngineSession` divididas por dominio
 │                   │   ├── mod.rs         # Coordinador `editor_ops`, metadatos del proyecto y migración `upgrade_dev_api_version`
 │                   │   ├── chart_ops.rs   # Importación/exportación de `chart.json`, BPM, metadatos, `intro_ui`, secciones, eventos y notas
+│                   │   ├── dialogue_ops.rs# Importación, exportación JSON, edición y limpieza de diálogos opcionales pre-canción
 │                   │   ├── audio_ops.rs   # Importación/eliminación de hasta 3 pistas, ganancia/mute y adaptador acústico
 │                   │   ├── stage_ops.rs   # Alta, eliminación individual, vaciado de escena, transformaciones e importación `stages/*`
 │                   │   ├── camera_ops.rs  # Multicámara (`Cam 0..3+`), viñeta lateral y sincronización hacia `camera_system.lua`
@@ -255,6 +257,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   ├── CharacterIconsDialog.kt  # Modal para íconos normal/perdiendo (auto-split 2-frame) y barra de vida .svg
 │                   │   ├── CountdownAssetsDialog.kt # Modal 2 · 1 · ¡YA! (imagen/XML por paso + voz/SFX separada + botón Probar)
 │                   │   ├── DevApiDialog.kt          # Modal de "API de desarrollo": muestra versión del mod, historial y migración segura a v2
+│                   │   ├── DialogueEditorDialog.kt  # Modal opcional de diálogos pre-canción: importa Psych/V-Slice/Codename, edita líneas y exporta `.json`
 │                   │   ├── ChartJsonDetailsDialog.kt # Modal para editar metadatos `chart.json`, `changeBPM`, eventos e intro UI Blackout (hasta 600 s)
 │                   │   ├── ChartStepCueDialog.kt    # Modal coordinador en columna `#` que aloja las 5 pestañas de `ui/popups/chart_cue/` y lista de eventos activos
 │                   │   ├── chart_cue/               # Submódulos UI de pestañas del modal de cues del chart
@@ -265,16 +268,16 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   │   ├── CueCharactersTab.kt    # Pestaña 2: `Change Character` y `Preload Sprite` manual
 │                   │   │   ├── CueBlackoutTab.kt      # Pestaña 3: `UI Blackout` Inicio→Fin / ocultar flechas y acceso a `ui_blackout.lua`
 │                   │   │   └── CueCameraTab.kt        # Pestaña 4: `Switch Camera`, `Camera Follow Pos`, `ZoomCamera`, pulso y `Camera Vignette`
-│                   │   └── ModFilesGuideDialog.kt   # Modal guía (10 entradas): qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets` y cuenta regresiva)
+│                   │   └── ModFilesGuideDialog.kt   # Modal guía: qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets`, diálogos y cuenta regresiva)
 │                   └── screens/
 │                       ├── HubScreen.kt           # Metadatos del mod, selector `Motor Gráfico (Terreno GPU)`, métricas y accesos directos
 │                       ├── ProjectsScreen.kt      # Lobby principal al arranque + gestión, creación, copia, borrado, `.mod` e insignia GPU
 │                       ├── ProjectLoadingScreen.kt# Pantalla dedicada de carga al abrir/crear/importar un mod desde el lobby
-│                       ├── ChartScreen.kt         # Coordinador del editor manual de 8 carriles + notas especiales + cámara por sección (`Cam N`) + eventos `#`
+│                       ├── ChartScreen.kt         # Coordinador del editor manual de 8 carriles + notas especiales + cámara por sección (`Cam N`) + eventos `#` + diálogos opcionales
 │                       ├── chart/                 # Subcomponentes modulares del editor de chart
 │                       │   ├── ChartTimelineModels.kt # Colas sustain continuas, mapa `#` (incl. cues `Camera`), lookup O(log N) del hilo y duración total
 │                       │   ├── ChartPlayheadState.kt  # Estado `@Stable` a 60 Hz del hilo reproductor + toggle Seguir/Libre sin recomponer filas
-│                       │   ├── ChartToolsPanel.kt     # Panel izquierdo: selector tipo de nota, transporte, salto de sección con insignia `Cam N` y `stage_events.lua`
+│                       │   ├── ChartToolsPanel.kt     # Panel izquierdo: selector tipo de nota, transporte, salto de sección (`Cam N`), botón `Diálogos` y `stage_events.lua`
 │                       │   ├── ChartTimelineGrid.kt   # Coordinador de la rejilla DAW continua de 8 carriles, LazyColumn y enlace con `chart/grid/*`
 │                       │   └── grid/                  # Subcomponentes UI modulares de `ChartTimelineGrid`
 │                       │       ├── ChartTransportBar.kt   # Barra superior de transporte (play/pausa, reiniciar, Seguir/Libre, scrubber y contador)
@@ -303,12 +306,14 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                       ├── ScriptAiAssistantScreen.kt # Pantalla dedicada del Asistente IA (chat SSE OpenRouter, selector modelos, System Prompt y Skills .md)
 │                       ├── HotCompileScreen.kt    # Pantalla de carga con barra y círculo determinados (`0%–100%`) + fase en vivo
 │                       ├── AudioAdaptScreen.kt    # Pantalla independiente pre-gameplay: hardware/AAudio, EBU R128 + FFT 5 bandas y plan DSP (Ruta 32f, Amplitud, Crossfeed, Lookahead)
-│                       ├── GameplayScreen.kt      # Coordinador jugable 60 FPS (`withFrameNanos`) sobre `GameplayGlesSurface` (GLES 3.0->2.0) o modo seguro Canvas 2D
+│                       ├── GameplayScreen.kt      # Coordinador jugable 60 FPS (`withFrameNanos`) sobre `GameplayGlesSurface` (GLES 3.0->2.0) o modo seguro Canvas 2D con ajuste uniforme 20:9/21:9
 │                       └── gameplay/              # Submódulos especializados de `GameplayScreen`
+│                           ├── ArrowPaletteExtractor.kt    # Extractor de paleta dominante por carril de flechas para teñir *Note Splash* y acentos HUD
+│                           ├── GameplayDialogueOverlay.kt  # Overlay opcional pre-canción estilo FNF (máquina de escribir, íconos, cajas, cámara al hablante y botón Saltar)
 │                           ├── GameplayRenderPrimitives.kt # Pools sin GC, `GameplayTouchMaskState` y geometría de carriles
-│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + `GlRenderSnapshot` (`renderLock`) + `GameplayGlesSurface`
-│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena, foco Game Over, notas y Splash)
-│                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles (desactivada durante pausa/fin/Game Over)
+│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + `GlRenderSnapshot` (`renderLock`) + `GameplayGlesSurface` (fit 16:9 centrado)
+│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, foco Game Over, notas y Splash)
+│                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles alineada 1:1 en pantallas anchas (desactivada durante diálogo/pausa/fin/Game Over)
 │                           └── GameplayHudOverlay.kt       # HUD SVG, overlay Game Over (toque para reintentar), overlay Debug RAM/FPS y Pausa Debug
 │
 ├── skills/beatforge_ai/                 # Skills modulares `.md` incluidos en assets Android para el Asistente IA
@@ -331,7 +336,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   └── png/                             # PNGs listos para Uptodown/tiendas (512, 1024, banner 1024x500) y miniaturas (1280x720, 640x360)
 │
 └── Documentación raíz
-    ├── CHANGELOG.md                     # Historial oficial de lanzamientos (`v1.0.0`, incluido en APK y GitHub Releases)
+    ├── CHANGELOG.md                     # Historial oficial de lanzamientos (`v1.1.0`, incluido en APK y GitHub Releases)
     ├── README.md
     ├── ROADMAP.md
     ├── STRUCTURE.md
