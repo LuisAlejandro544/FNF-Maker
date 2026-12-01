@@ -21,7 +21,7 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
     session: &mut GameplayRuntimeState,
     stage: &mut StageScene,
     videos: &ProjectVideosConfig,
-    audio_engine: &AudioEngineHandle,
+    audio_engine: &mut AudioEngineHandle,
 ) {
     let mut needs_z_sort = false;
     for raw_cmd in session.runtime.drain_commands() {

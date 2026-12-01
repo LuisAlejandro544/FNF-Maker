@@ -237,7 +237,7 @@ impl EngineSession {
                 if !try_apply_chart_video_event(
                     session,
                     &self.project.videos,
-                    &self.audio_engine,
+                    &mut self.audio_engine,
                     &ev.name,
                     &ev.value1,
                     &ev.value2,
@@ -288,7 +288,7 @@ impl EngineSession {
                 session,
                 &mut self.project.stage,
                 &self.project.videos,
-                &self.audio_engine,
+                &mut self.audio_engine,
             );
 
             update_native_camera_follow(session, &mut self.project.stage, dt);

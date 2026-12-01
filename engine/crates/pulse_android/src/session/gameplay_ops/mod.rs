@@ -436,7 +436,7 @@ impl EngineSession {
             &mut gp,
             &mut self.project.stage,
             &self.project.videos,
-            &self.audio_engine,
+            &mut self.audio_engine,
         );
 
         self.gameplay = Some(gp);
@@ -781,7 +781,7 @@ pub(super) fn activate_in_song_video(
 /// Detiene el clip `.mp4` activo dentro de la canción y reanuda audio si el video la había pausado.
 pub(super) fn stop_in_song_video(
     session: &mut GameplayRuntimeState,
-    audio_engine: &pulse_audio::AudioEngineHandle,
+    audio_engine: &mut pulse_audio::AudioEngineHandle,
 ) {
     if !session.video_active || session.video_phase != 2 {
         return;
@@ -806,7 +806,7 @@ pub(super) fn stop_in_song_video(
 pub(super) fn try_apply_chart_video_event(
     session: &mut GameplayRuntimeState,
     videos: &ProjectVideosConfig,
-    audio_engine: &pulse_audio::AudioEngineHandle,
+    audio_engine: &mut pulse_audio::AudioEngineHandle,
     name: &str,
     value1: &str,
     value2: &str,
@@ -1151,7 +1151,7 @@ mod tests {
         let handled = try_apply_chart_video_event(
             gp,
             &session.project.videos,
-            &session.audio_engine,
+            &mut session.audio_engine,
             "Play Video",
             "drop_anim",
             "layer=background;pause=0",
