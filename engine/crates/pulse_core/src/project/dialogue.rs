@@ -683,7 +683,7 @@ mod tests {
 
     #[test]
     fn parses_codename_engine_dialogue_xml_stripping_format_tags() {
-        let xml = r#"
+        let xml = r##"
         <dialogue box="default" skipAllowed="true">
             <char name="pico" position="left" displayName="Pico"/>
             <char name="bf" position="right"/>
@@ -692,7 +692,7 @@ mod tests {
             </line>
             <line char="bf" speed="0.05" bubble="normal">¡Beep!</line>
         </dialogue>
-        "#;
+        "##;
         let (cfg, fmt) = parse_dialogue_str(xml).unwrap();
         assert_eq!(fmt, "codename");
         assert_eq!(cfg.lines.len(), 2);
