@@ -1163,6 +1163,10 @@ const NECESSARY_ENGINE_APIS = [
   'swapEntity',
   'setActiveCharacter',
   'onSongStart',
+  'playVideo',
+  'stopVideo',
+  'preloadVideo',
+  'isVideoPlaying',
 ] as const;
 
 function stripCommentsForApiScan(body: string): string {
@@ -1725,6 +1729,22 @@ export interface DecodedBinaryGameplayFrame {
   hudZoom: number;
   ratingEventId: number;
   splashEventId: number;
+  hasVideoPacket: boolean;
+  videoActive: boolean;
+  videoPhase: number;
+  videoLayer: number;
+  videoPauseSong: boolean;
+  videoSkipAllowed: boolean;
+  videoMuteAudio?: boolean;
+  videoLoop?: boolean;
+  videoFit16_9?: boolean;
+  videoVolume?: number;
+  videoNonce?: number;
+  videoFilePath?: string;
+  videoClipId?: string;
+  preloadVideoNonce?: number;
+  preloadVideoPath?: string;
+  preloadVideoId?: string;
   entities: DecodedBinaryEntity[];
   visibleNotes: DecodedBinaryNote[];
   strumOverrides: DecodedStrumOverride[];
@@ -1924,6 +1944,36 @@ export function decodeBinaryGameplayFrame(
     scriptLog = readStr();
   }
 
+  const videoMask = decodeBfgpVideoMask(masks);
+  let videoMuteAudio: boolean | undefined;
+  let videoLoop: boolean | undefined;
+  let videoFit16_9: boolean | undefined;
+  let videoVolume: number | undefined;
+  let videoNonce: number | undefined;
+  let videoFilePath: string | undefined;
+  let videoClipId: string | undefined;
+  let preloadVideoNonce: number | undefined;
+  let preloadVideoPath: string | undefined;
+  let preloadVideoId: string | undefined;
+
+  if (videoMask.hasVideoPacket) {
+    if (cursor + 18 > bytes.byteLength) {
+      throw new Error('Paquete de video BFGP truncado');
+    }
+    videoNonce = view.getUint32(cursor, true);
+    const vExt = bytes[cursor + 4];
+    videoMuteAudio = (vExt & 1) !== 0;
+    videoLoop = (vExt & (1 << 1)) !== 0;
+    videoFit16_9 = (vExt & (1 << 2)) !== 0;
+    videoVolume = bytes[cursor + 5] / 255;
+    preloadVideoNonce = view.getUint32(cursor + 6, true);
+    cursor += 10;
+    videoFilePath = readStr();
+    videoClipId = readStr();
+    preloadVideoPath = readStr();
+    preloadVideoId = readStr();
+  }
+
   return {
     active: (flags & 1) !== 0,
     downscroll: (flags & (1 << 1)) !== 0,
@@ -1940,9 +1990,9 @@ export function decodeBinaryGameplayFrame(
     screenBlackoutAlpha: ((flags >>> 16) & 0xff) / 255,
     hudRevision,
     holdingLanesMask: masks & 0xff,
-    opponentHoldingLanesMask: (masks >> 8) & 0xff,
-    lastRatingCode: (masks >> 16) & 0xf,
-    splashLane: (masks >> 20) & 0xf,
+    opponentHoldingLanesMask: (masks >>> 8) & 0xff,
+    lastRatingCode: (masks >>> 16) & 0xf,
+    splashLane: (masks >>> 20) & 0xf,
     countdownStage,
     countdownProgress,
     songPosMs,
@@ -1975,6 +2025,22 @@ export function decodeBinaryGameplayFrame(
     hudZoom,
     ratingEventId,
     splashEventId,
+    hasVideoPacket: videoMask.hasVideoPacket,
+    videoActive: videoMask.videoActive,
+    videoPhase: videoMask.videoPhase,
+    videoLayer: videoMask.videoLayer,
+    videoPauseSong: videoMask.videoPauseSong,
+    videoSkipAllowed: videoMask.videoSkipAllowed,
+    videoMuteAudio,
+    videoLoop,
+    videoFit16_9,
+    videoVolume,
+    videoNonce,
+    videoFilePath,
+    videoClipId,
+    preloadVideoNonce,
+    preloadVideoPath,
+    preloadVideoId,
     entities,
     visibleNotes,
     strumOverrides,
@@ -3711,6 +3777,10 @@ export function classifyVanillaEntryCodec(relPath: string): {
     case 'jpg':
     case 'jpeg':
     case 'png':
+    case 'mp4':
+    case 'm4v':
+    case 'mov':
+    case 'webm':
       return { codec: 'raw', level: 0 };
     default:
       return { codec: 'zstd', level: 6 };
@@ -5085,16 +5155,49 @@ export function matchArrowSparrowSubTexture(subTexName: string): ArrowSparrowMat
   return null;
 }
 
+export const BFGP_MASK_HAS_VIDEO_PACKET = 1 << 24;
+export const BFGP_MASK_VIDEO_ACTIVE = 1 << 25;
+export const BFGP_MASK_VIDEO_PAUSE_SONG = 1 << 30;
+export const BFGP_MASK_VIDEO_SKIP_ALLOWED = (1 << 31) >>> 0;
+
+export interface BfgpVideoMaskState {
+  hasVideoPacket: boolean;
+  videoActive: boolean;
+  videoPhase: number;
+  videoLayer: number;
+  videoPauseSong: boolean;
+  videoSkipAllowed: boolean;
+}
+
+/**
+ * Decodifica los bits superiores `24..31` del campo `masks` en la cabecera `BFGP` v2 (`168B`):
+ * bit 24 = `hasVideoPacket`, bit 25 = `videoActive`, bits 26..27 = `videoPhase` (`0..3`),
+ * bits 28..29 = `videoLayer` (`0..2`), bit 30 = `videoPauseSong`, bit 31 = `videoSkipAllowed`.
+ */
+export function decodeBfgpVideoMask(masks: number): BfgpVideoMaskState {
+  const u = masks >>> 0;
+  return {
+    hasVideoPacket: (u & BFGP_MASK_HAS_VIDEO_PACKET) !== 0,
+    videoActive: (u & BFGP_MASK_VIDEO_ACTIVE) !== 0,
+    videoPhase: (u >>> 26) & 0x3,
+    videoLayer: (u >>> 28) & 0x3,
+    videoPauseSong: (u & BFGP_MASK_VIDEO_PAUSE_SONG) !== 0,
+    videoSkipAllowed: (u & BFGP_MASK_VIDEO_SKIP_ALLOWED) !== 0,
+  };
+}
+
 export interface BfgpExtensionFlags {
   gameOver: boolean;
   gameOverPhase: number;
   botplay: boolean;
   practiceMode: boolean;
+  vignetteOverHud: boolean;
 }
 
 /**
- * Decodifica los bits extendidos `9..13` del campo `flags` en la cabecera `BFGP` v2 (`152B`):
- * bit 9 = `gameOver`, bits 10..11 = `gameOverPhase` (`0..3`), bit 12 = `botplay`, bit 13 = `practiceMode`.
+ * Decodifica los bits extendidos `9..14` del campo `flags` en la cabecera `BFGP` v2 (`168B`):
+ * bit 9 = `gameOver`, bits 10..11 = `gameOverPhase` (`0..3`), bit 12 = `botplay`,
+ * bit 13 = `practiceMode`, bit 14 = `vignetteOverHud`.
  */
 export function decodeBfgpExtensionFlags(flags: number): BfgpExtensionFlags {
   return {
@@ -5102,6 +5205,7 @@ export function decodeBfgpExtensionFlags(flags: number): BfgpExtensionFlags {
     gameOverPhase: (flags >>> 10) & 0x3,
     botplay: (flags & (1 << 12)) !== 0,
     practiceMode: (flags & (1 << 13)) !== 0,
+    vignetteOverHud: (flags & (1 << 14)) !== 0,
   };
 }
 

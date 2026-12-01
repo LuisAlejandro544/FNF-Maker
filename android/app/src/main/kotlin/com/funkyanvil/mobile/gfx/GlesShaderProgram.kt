@@ -290,6 +290,11 @@ internal class Gles2dBatch {
         resetMatrix()
     }
 
+    fun invalidateShaderState() {
+        frameShaderBound = false
+        currentTextureId = 0
+    }
+
     fun resetMatrix() {
         stackTop = 0
         matStack[0] = 1f

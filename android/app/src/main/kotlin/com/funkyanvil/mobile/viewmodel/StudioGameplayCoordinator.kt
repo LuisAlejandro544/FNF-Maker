@@ -573,6 +573,26 @@ internal class StudioGameplayCoordinator(
         }
     }
 
+    fun finishActiveVideo() {
+        scope.launch(engineIoDispatcher) {
+            val raw = NativeEngineBridge.nativeFinishActiveVideo()
+            val step = StudioJsonParser.parseGameplayStep(raw)
+            withContext(Dispatchers.Main) {
+                gameplayFrameState.seedFromJsonStep(step)
+            }
+        }
+    }
+
+    fun skipActiveVideo() {
+        scope.launch(engineIoDispatcher) {
+            val raw = NativeEngineBridge.nativeSkipActiveVideo()
+            val step = StudioJsonParser.parseGameplayStep(raw)
+            withContext(Dispatchers.Main) {
+                gameplayFrameState.seedFromJsonStep(step)
+            }
+        }
+    }
+
     fun setGameplayDebugOptions(
         showRam: Boolean,
         showTelemetry: Boolean,

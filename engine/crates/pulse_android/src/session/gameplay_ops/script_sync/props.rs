@@ -152,6 +152,7 @@ pub(in crate::session::gameplay_ops) fn sync_script_host_state(
     arrows_visible: bool,
     arrows_opacity: f32,
     screen_blackout_alpha: f32,
+    video_playing: bool,
     game_over: bool,
 ) {
     *state.song_pos_ms.lock() = song_pos_ms;
@@ -178,6 +179,7 @@ pub(in crate::session::gameplay_ops) fn sync_script_host_state(
     *state.arrows_visible.lock() = arrows_visible;
     *state.arrows_opacity.lock() = arrows_opacity;
     *state.screen_blackout_alpha.lock() = screen_blackout_alpha;
+    *state.video_playing.lock() = video_playing;
     *state.game_over.lock() = game_over;
 
     {

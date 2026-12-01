@@ -9,6 +9,7 @@ pub mod gameplay_gfx_ops;
 pub mod project_ops;
 pub mod script_skin_ops;
 pub mod stage_sprite_ops;
+pub mod video_ops;
 
 use jni::JNIEnv;
 use jni::objects::JString;

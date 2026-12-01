@@ -482,4 +482,71 @@ object NativeEngineBridge {
 
     @JvmStatic
     external fun nativeUpgradeProjectDevApi(): String
+
+    @JvmStatic
+    external fun nativeImportIntroVideo(srcPath: String, displayName: String): String
+
+    @JvmStatic
+    external fun nativeClearIntroVideo(): String
+
+    @JvmStatic
+    external fun nativeUpdateIntroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ): String
+
+    @JvmStatic
+    external fun nativeImportOutroVideo(srcPath: String, displayName: String): String
+
+    @JvmStatic
+    external fun nativeClearOutroVideo(): String
+
+    @JvmStatic
+    external fun nativeUpdateOutroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ): String
+
+    @JvmStatic
+    external fun nativeImportVideoClip(
+        clipId: String,
+        name: String,
+        srcPath: String,
+        displayName: String,
+        defaultLayer: String,
+        defaultPauseSong: Boolean,
+        defaultMuteAudio: Boolean,
+        defaultLoop: Boolean,
+        skipAllowed: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ): String
+
+    @JvmStatic
+    external fun nativeUpdateVideoClipSettings(
+        clipId: String,
+        name: String,
+        defaultLayer: String,
+        defaultPauseSong: Boolean,
+        defaultMuteAudio: Boolean,
+        defaultLoop: Boolean,
+        skipAllowed: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ): String
+
+    @JvmStatic
+    external fun nativeRemoveVideoClip(clipId: String): String
+
+    @JvmStatic
+    external fun nativeFinishActiveVideo(): String
+
+    @JvmStatic
+    external fun nativeSkipActiveVideo(): String
 }

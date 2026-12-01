@@ -72,6 +72,7 @@ fun ChartScreen(
     onOpenStageEventsScript: () -> Unit,
     onOpenUiBlackoutScript: () -> Unit,
     onOpenDialogueDialog: () -> Unit,
+    onOpenVideosDialog: () -> Unit,
     onAddSection: (mustHit: Boolean) -> Unit,
     onToggleSectionMustHit: (secIndex: Int) -> Unit,
     onSetSectionCameraSlot: (secIndex: Int, cameraSlot: Int?) -> Unit,
@@ -242,6 +243,7 @@ fun ChartScreen(
         ChartToolsPanel(
             chart = chart,
             dialogue = snapshot.dialogue,
+            videos = snapshot.videos,
             activeSection = activeSection,
             selectedSustainSteps = selectedSustainSteps,
             selectedNoteType = selectedNoteType,
@@ -253,6 +255,7 @@ fun ChartScreen(
             onRequestExportJson = onRequestExportJson,
             onOpenDetailsDialog = { showDetailsDialog = true },
             onOpenDialogueDialog = onOpenDialogueDialog,
+            onOpenVideosDialog = onOpenVideosDialog,
             onOpenStageEventsScript = onOpenStageEventsScript,
             onRestoreDemoChart = onRestoreDemoChart,
             onSetChartBpm = onSetChartBpm,
@@ -320,12 +323,14 @@ fun ChartScreen(
             entities = snapshot.stageEntities,
             chartEvents = chart.events,
             stageCamera = snapshot.stageCamera,
+            videos = snapshot.videos,
             allStepRows = allStepRows,
             onAddChartEvent = onAddChartEvent,
             onRemoveChartEvent = onRemoveChartEvent,
             onMovePlayheadHere = seekPlayheadToStepMs,
             onOpenStageEventsScript = onOpenStageEventsScript,
             onOpenUiBlackoutScript = onOpenUiBlackoutScript,
+            onOpenVideosDialog = onOpenVideosDialog,
             onDismiss = { activeCueGlobalStep = null }
         )
     }

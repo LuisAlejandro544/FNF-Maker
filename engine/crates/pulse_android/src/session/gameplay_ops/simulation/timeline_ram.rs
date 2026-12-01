@@ -5,10 +5,19 @@
 //!   `timeline_retire_queue`) para cargar texturas a tiempo y retirar sprites no reutilizados.
 
 use crate::session::GameplayRuntimeState;
+use crate::session::gameplay_ops::request_video_preload_clip;
 use pulse_core::StageEntity;
 use pulse_core::chart::ChartEvent;
+use pulse_core::project::ProjectVideosConfig;
 
 const PRELOAD_LOOKAHEAD_MS: f64 = 4000.0;
+
+fn is_play_video_event_name(name: &str) -> bool {
+    matches!(
+        name.trim().to_ascii_lowercase().as_str(),
+        "play video" | "playvideo" | "play mp4" | "video"
+    )
+}
 
 fn collect_preload_targets_from_event(
     ev: &ChartEvent,
@@ -38,6 +47,9 @@ fn collect_preload_targets_from_event(
         }
         return;
     }
+    if is_play_video_event_name(&ev.name) || lower_name == "stop video" || lower_name == "stopvideo" {
+        return;
+    }
     // Eventos genéricos: precarga entidades ocultas mencionadas en los parámetros
     for ent in entities {
         if (!ent.visible || ent.opacity <= 0.005)
@@ -48,18 +60,25 @@ fn collect_preload_targets_from_event(
     }
 }
 
-/// Avanza la precarga anticipada por eventos y la cola temporal compilada de precarga/retiro en RAM.
+/// Avanza la precarga anticipada por eventos (sprites y videos `.mp4`) y la cola temporal compilada.
 pub(super) fn advance_timeline_preload_and_retire(
     session: &mut GameplayRuntimeState,
     events: &[ChartEvent],
+    videos: &ProjectVideosConfig,
     song_pos_ms: f64,
+    duration_ms: f64,
 ) {
-    // Precarga anticipada (4 segundos antes) de sprites ocultos referenciados por eventos futuros
+    // Precarga anticipada (4 segundos antes) de sprites ocultos y videos `.mp4` futuros
     let mut preload_ids_buf: Vec<String> = Vec::new();
     while session.next_preload_event_idx < events.len() {
         let ev = &events[session.next_preload_event_idx];
         if ev.time_ms > song_pos_ms + PRELOAD_LOOKAHEAD_MS {
             break;
+        }
+        if is_play_video_event_name(&ev.name) {
+            if let Some(clip) = videos.find_clip(&ev.value1) {
+                request_video_preload_clip(session, clip);
+            }
         }
         preload_ids_buf.clear();
         collect_preload_targets_from_event(
@@ -72,6 +91,23 @@ pub(super) fn advance_timeline_preload_and_retire(
             session.preload_requested_entities.insert(id);
         }
         session.next_preload_event_idx += 1;
+    }
+
+    if !session.outro_video_played
+        && !session.video_active
+        && duration_ms > 0.0
+        && song_pos_ms + PRELOAD_LOOKAHEAD_MS >= duration_ms
+        && videos.outro.has_playable_file()
+    {
+        if let Some(outro_path) = videos.outro.file_path.as_ref() {
+            let path_str = outro_path.to_string_lossy().into_owned();
+            if session.preload_video_id != "__outro__" || session.preload_video_path != path_str {
+                session.preload_video_id = "__outro__".to_string();
+                session.preload_video_path = path_str;
+                session.preload_video_nonce = session.preload_video_nonce.wrapping_add(1).max(1);
+                session.video_revision = session.video_revision.wrapping_add(1);
+            }
+        }
     }
 
     // Plan temporal precomputado por el compilador en caliente: precarga temprana y retiro seguro

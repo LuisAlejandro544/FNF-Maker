@@ -6,6 +6,7 @@
 //! - `stage_ops`: Gestión de entidades del escenario (`StageEntity`), Z-order e importación `stages/*`.
 //! - `camera_ops`: Multicámara (`Cam 0..3+`), viñeta lateral y sincronización hacia `camera_system.lua`.
 //! - `script_skin_ops`: Scripts Lua/TS/JS y skins SVG/Sparrow (`NOTE_assets`, barra de vida, íconos, splash).
+//! - `video_ops`: Videos intro/outro `.mp4` y biblioteca de clips disparables por Step `#` o scripts.
 
 mod audio_ops;
 mod camera_ops;
@@ -13,6 +14,7 @@ mod chart_ops;
 mod dialogue_ops;
 mod script_skin_ops;
 mod stage_ops;
+mod video_ops;
 
 use crate::session::{EngineSession, parse_control_mode_key};
 use pulse_core::project::{CURRENT_DEV_API_VERSION, dev_api_label, migrate_project_to_dev_api};

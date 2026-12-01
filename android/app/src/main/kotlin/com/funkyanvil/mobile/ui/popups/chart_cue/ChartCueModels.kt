@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.funkyanvil.mobile.ProjectVideosSnapshot
 import com.funkyanvil.mobile.StageCameraSnapshot
 import com.funkyanvil.mobile.ui.screens.chart.ChartTimelineRow
 import kotlin.math.roundToInt
@@ -45,6 +46,7 @@ internal val VIGNETTE_PRESET_COLORS = listOf(
 internal class ChartCueDialogState(
     stepRow: ChartTimelineRow.StepRow,
     stageCamera: StageCameraSnapshot,
+    videos: ProjectVideosSnapshot,
     defaultEndStepGlobalIdx: Int
 ) {
     var activeTab by mutableIntStateOf(0)
@@ -100,18 +102,33 @@ internal class ChartCueDialogState(
     var vigFadeSec by mutableFloatStateOf(0.35f)
     var vigEndStepGlobalIdx by mutableIntStateOf(defaultEndStepGlobalIdx)
     var vigEndMenuExpanded by mutableStateOf(false)
+
+    // Tab 5: Video (.mp4) en canción
+    private val initialClip = videos.clips.firstOrNull()
+    var videoAction by mutableStateOf("play")
+    var videoClipId by mutableStateOf(initialClip?.id.orEmpty())
+    var videoLayer by mutableStateOf(initialClip?.defaultLayer ?: "above_stage")
+    var videoPauseSong by mutableStateOf(initialClip?.defaultPauseSong ?: false)
+    var videoMuteAudio by mutableStateOf(initialClip?.defaultMuteAudio ?: false)
+    var videoLoop by mutableStateOf(initialClip?.defaultLoop ?: false)
+    var videoSkipAllowed by mutableStateOf(initialClip?.skipAllowed ?: false)
+    var videoFit16_9 by mutableStateOf(initialClip?.fit16_9 ?: true)
+    var videoVolume by mutableFloatStateOf(initialClip?.volume?.coerceIn(0f, 1f) ?: 1.0f)
+    var videoAtZero by mutableStateOf(stepRow.stepTimeMs <= 120.0)
 }
 
 @Composable
 internal fun rememberChartCueDialogState(
     stepRow: ChartTimelineRow.StepRow,
     stageCamera: StageCameraSnapshot,
+    videos: ProjectVideosSnapshot,
     defaultEndStepGlobalIdx: Int
 ): ChartCueDialogState {
     return remember(stepRow.globalStepIndex) {
         ChartCueDialogState(
             stepRow = stepRow,
             stageCamera = stageCamera,
+            videos = videos,
             defaultEndStepGlobalIdx = defaultEndStepGlobalIdx
         )
     }

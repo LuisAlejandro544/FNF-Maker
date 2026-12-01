@@ -170,6 +170,20 @@ declare function setTrackMute(slotIndex: number, muted: boolean): void;
 declare function triggerGameOver(): void;
 declare function isGameOver(): boolean;
 
+// Animaciones de Video (.mp4) en Gameplay (Paso 2)
+type VideoLayer = 'background' | 'above_stage' | 'over_hud';
+declare function playVideo(
+  clipId: string,
+  layer?: VideoLayer,
+  pauseSong?: boolean,
+  muteAudio?: boolean,
+  loopClip?: boolean,
+  skipAllowed?: boolean
+): void;
+declare function stopVideo(): void;
+declare function preloadVideo(clipId: string): void;
+declare function isVideoPlaying(): boolean;
+
 // Callbacks de ciclo de vida del Mod
 declare function onCreate(): void;
 declare function onSongStart(): void;

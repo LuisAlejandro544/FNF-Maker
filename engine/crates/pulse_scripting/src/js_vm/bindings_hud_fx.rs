@@ -535,6 +535,50 @@ pub(super) fn register_hud_fx_bindings<'js>(
     }
     {
         let h = Arc::clone(host);
+        bind_js!(
+            "__nativePlayVideo",
+            move |clip_id: String,
+                  layer: String,
+                  pause_song: bool,
+                  mute_audio: bool,
+                  loop_clip: bool,
+                  skip_allowed: bool| {
+                *h.video_playing.lock() = true;
+                h.push_command(ScriptCommand::PlayVideo {
+                    clip_id,
+                    layer,
+                    pause_song,
+                    mute_audio,
+                    loop_clip,
+                    skip_allowed,
+                });
+            }
+        );
+        let _: rquickjs::Value = ctx
+            .eval(
+                "globalThis.playVideo = function(clipId, layer, pauseSong, muteAudio, loopClip, skipAllowed) { __nativePlayVideo(String(clipId||''), layer==null?'above_stage':String(layer), Boolean(pauseSong), Boolean(muteAudio), Boolean(loopClip), skipAllowed===undefined?true:Boolean(skipAllowed)); };",
+            )
+            .map_err(|e| JsVmError::Eval(e.to_string()))?;
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("stopVideo", move || {
+            *h.video_playing.lock() = false;
+            h.push_command(ScriptCommand::StopVideo);
+        });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("preloadVideo", move |clip_id: String| {
+            h.push_command(ScriptCommand::PreloadVideo(clip_id));
+        });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("isVideoPlaying", move || -> bool { *h.video_playing.lock() });
+    }
+    {
+        let h = Arc::clone(host);
         bind_js!("triggerGameOver", move || {
             *h.game_over.lock() = true;
             h.push_command(ScriptCommand::TriggerGameOver);

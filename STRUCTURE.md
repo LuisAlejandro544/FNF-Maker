@@ -57,11 +57,12 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── mod_descriptors.rs   # Parsers `.json`/`.xml` de personaje (`characters/*`) y escenario (`stages/*`: Psych/V-Slice/Codename)
 │       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, barra, íconos, ratings y Note Splash SVG vía resvg
 │       │       ├── gfx_backend.rs       # Tipos base `RenderBackendKind` (`Gles3` por defecto con fallback `Gles2`, `Canvas2d` seguro, `Vulkan`) y `GfxCapabilities`
-│       │       ├── project/             # Modelo `ModProject`, API de desarrollo, diálogos opcionales y generadores Lua predeterminados
+│       │       ├── project/             # Modelo `ModProject`, API de desarrollo, diálogos opcionales, videos `.mp4` y generadores Lua predeterminados
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
 │       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 2` y migración explícita de mods antiguos)
 │       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`) y parsers Psych/V-Slice `.json` + Codename `.xml`
-│       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `dev_api_version`, `preferred_render_backend` = `Gles3` y `render_backend_user_selected`), metadatos, pistas de audio y `countdown`
+│       │       │   ├── video.rs         # Modelo de video animaciones `.mp4` (`ProjectVideosConfig`, Intro/Outro/Clips, capas y utilidades de eventos)
+│       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `dev_api_version`, `videos`, `preferred_render_backend` = `Gles3` y `render_backend_user_selected`), metadatos, pistas de audio y `countdown`
 │       │       │   ├── countdown.rs     # 3 pasos oficiales (`2 · 1 · ¡YA!`): PNG/WebP/ASTC + XML Sparrow opcional (simple/combinado) y voces/SFX separadas
 │       │       │   ├── lua_helpers.rs   # Utilidades compartidas de formato e interpolación para plantillas Lua
 │       │       │   ├── camera_lua.rs    # Generador `camera_system.lua` V2 (`-- [CAM_RUNTIME_V2]`)
@@ -227,20 +228,24 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── AiPatchEngine.kt           # Herramientas: `list_scripts`, `read_script`, `patch_script`, `create_script`, `list_stage_sprites` (sin imágenes), `get_chart_timing_info`, `read_skill`
 │               │   ├── OpenRouterSseClient.kt     # Cliente OkHttp-SSE (Apache-2.0) con streaming en vivo y fragmentos `tool_calls`
 │               │   └── AiAssistantCoordinator.kt  # Bucle agéntico asíncrono en `Dispatchers.IO`
-│               ├── gfx/                 # Subsistema GPU OpenGL ES 3.0 -> 2.0 + sondeo Vulkan
+│               ├── gfx/                 # Subsistema GPU OpenGL ES 3.0 -> 2.0 + sondeo Vulkan + quads OES de video
 │               │   ├── RenderBackendModels.kt # Modelos Kotlin de backend (`Gles3` por defecto, `Gles2`, `Canvas2d`, `Vulkan`) y capacidades
 │               │   ├── VulkanProbeBridge.kt   # Sondeo ligero Android PackageManager (GLES / Vulkan) enlazado con el reporte Rust
 │               │   ├── GlesSurfaceHost.kt     # `StudioGlesConfigChooser` y `StudioGlesContextFactory` (ES 3.0 con fallback automático ES 2.0)
 │               │   ├── GlesShaderProgram.kt   # Batching 2D `Gles2dBatch` (ES 3.00 / ES 1.00 fallback), pila 2D sin GC y texturas procedurales
-│               │   └── GlesTextureCache.kt    # Caché GLThread de texturas `Bitmap` (`RGB_565`/RGBA) y LRU para textos dinámicos (`makeText`)
+│               │   ├── GlesTextureCache.kt    # Caché GLThread de texturas `Bitmap` (`RGB_565`/RGBA) y LRU para textos dinámicos (`makeText`)
+│               │   └── GlesVideoQuadDrawer.kt # Textura `GL_TEXTURE_EXTERNAL_OES` + `SurfaceTexture` para dibujar video `.mp4` directo en GPU
+│               ├── video/               # Controlador hardware de decodificación/audio `.mp4` en gameplay
+│               │   └── GameplayVideoController.kt # Ciclo `MediaPlayer`, precarga anticipada 4000ms, pausa/reanudación, volumen y puente de `Surface`
 │               ├── viewmodel/           # Submódulos especializados del ViewModel
 │               │   ├── StudioBitmapLoader.kt      # Detección 32/64-bit, `LruCache` 1:1 Sparrow, `Bitmap.Config.RGB_565`, decodificación multi-página y alineación `repackedEntityIds`
 │               │   ├── StudioEditorDelegate.kt    # Fachada pública que coordina los delegados de `viewmodel/editor/*` sin alterar la API de `StudioViewModel`
 │               │   ├── editor/                    # Delegados modulares del editor divididos por dominio
 │               │   │   ├── EditorStateHelper.kt       # Helpers compartidos (estados busy/banner, `applyActionJson`, actualización de proyecto y recarga de bitmaps)
 │               │   │   ├── ProjectLifecycleDelegate.kt # Ciclo de vida del motor, lobby, cuota `StorageManager`, crear/abrir/duplicar/borrar, backend GPU y `upgradeProjectDevApi`
-│               │   │   ├── SafImportExportDelegate.kt # Staging SAF, exportación `.json`/`.mod`, importación universal y flujo en 2 pasos `NOTE_assets`
+│               │   │   ├── SafImportExportDelegate.kt # Staging SAF, exportación `.json`/`.mod`, importación universal (incl. videos `.mp4`) y flujo 2 pasos `NOTE_assets`
 │               │   │   ├── ChartAudioEditorDelegate.kt # Edición de `chart.json` (BPM, eventos, notas, secciones) y pistas/preview de audio
+│               │   │   ├── VideoEditorDelegate.kt     # Limpieza, configuración de capa/pausa/audio/bucle/skip/volumen de videos `.mp4` Intro/Outro/Clips
 │               │   │   └── StageAssetsEditorDelegate.kt # Entidades del escenario, íconos, SVGs, Sparrow offsets, cuenta regresiva, multicámara y scripts
 │               │   └── StudioGameplayCoordinator.kt # Ciclo RAM (`nativeHotCompileWithViewport`), cruce `nativeGetAAudioDeviceId`, fase `AudioAdaptScreen`, colas timeline/precarga 4s y reciclaje a 3 frames
 │               └── ui/
@@ -258,26 +263,28 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   ├── CountdownAssetsDialog.kt # Modal 2 · 1 · ¡YA! (imagen/XML por paso + voz/SFX separada + botón Probar)
 │                   │   ├── DevApiDialog.kt          # Modal de "API de desarrollo": muestra versión del mod, historial y migración segura a v2
 │                   │   ├── DialogueEditorDialog.kt  # Modal opcional de diálogos pre-canción: importa Psych/V-Slice/Codename, edita líneas y exporta `.json`
+│                   │   ├── VideoCutscenesDialog.kt  # Modal 3 pestañas (`Intro`, `Clips en Canción`, `Outro`) para videos `.mp4`, trigger `0:00` y opciones de capa/audio
 │                   │   ├── ChartJsonDetailsDialog.kt # Modal para editar metadatos `chart.json`, `changeBPM`, eventos e intro UI Blackout (hasta 600 s)
-│                   │   ├── ChartStepCueDialog.kt    # Modal coordinador en columna `#` que aloja las 5 pestañas de `ui/popups/chart_cue/` y lista de eventos activos
+│                   │   ├── ChartStepCueDialog.kt    # Modal coordinador en columna `#` que aloja las 6 pestañas de `ui/popups/chart_cue/` y lista de eventos activos
 │                   │   ├── chart_cue/               # Submódulos UI de pestañas del modal de cues del chart
-│                   │   │   ├── ChartCueModels.kt      # Estado compartido `ChartCueDialogState`, enum `VisibilityAction` y paletas preset de flash/viñeta
+│                   │   │   ├── ChartCueModels.kt      # Estado compartido `ChartCueDialogState`, enum `VisibilityAction`, paletas y campos de video
 │                   │   │   ├── CueSharedComponents.kt # Chips, botones de pestaña y banner de estado de escena en el paso
 │                   │   │   ├── CueVisibilityTab.kt    # Pestaña 0: Swaps de visibilidad (`Stage Swap`) y reciclaje de RAM
 │                   │   │   ├── CueFlashTab.kt         # Pestaña 1: Efectos `Flash Effect` con duración en pasos y capa Escena/HUD
 │                   │   │   ├── CueCharactersTab.kt    # Pestaña 2: `Change Character` y `Preload Sprite` manual
 │                   │   │   ├── CueBlackoutTab.kt      # Pestaña 3: `UI Blackout` Inicio→Fin / ocultar flechas y acceso a `ui_blackout.lua`
-│                   │   │   └── CueCameraTab.kt        # Pestaña 4: `Switch Camera`, `Camera Follow Pos`, `ZoomCamera`, pulso y `Camera Vignette`
-│                   │   └── ModFilesGuideDialog.kt   # Modal guía: qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets`, diálogos y cuenta regresiva)
+│                   │   │   ├── CueCameraTab.kt        # Pestaña 4: `Switch Camera`, `Camera Follow Pos`, `ZoomCamera`, pulso y `Camera Vignette`
+│                   │   │   └── CueVideoTab.kt         # Pestaña 5: `Play Video` / `Stop Video` en paso `#` o `0:00` con capa, pausa de música, audio y skip
+│                   │   └── ModFilesGuideDialog.kt   # Modal guía: qué archivo va en cada pestaña y en qué carpeta de mod suele estar (incl. `NOTE_assets`, diálogos, videos `.mp4` y cuenta regresiva)
 │                   └── screens/
 │                       ├── HubScreen.kt           # Metadatos del mod, selector `Motor Gráfico (Terreno GPU)`, métricas y accesos directos
 │                       ├── ProjectsScreen.kt      # Lobby principal al arranque + gestión, creación, copia, borrado, `.mod` e insignia GPU
 │                       ├── ProjectLoadingScreen.kt# Pantalla dedicada de carga al abrir/crear/importar un mod desde el lobby
-│                       ├── ChartScreen.kt         # Coordinador del editor manual de 8 carriles + notas especiales + cámara por sección (`Cam N`) + eventos `#` + diálogos opcionales
+│                       ├── ChartScreen.kt         # Coordinador del editor manual de 8 carriles + notas especiales + cámara por sección (`Cam N`) + eventos `#` + diálogos + videos `.mp4`
 │                       ├── chart/                 # Subcomponentes modulares del editor de chart
-│                       │   ├── ChartTimelineModels.kt # Colas sustain continuas, mapa `#` (incl. cues `Camera`), lookup O(log N) del hilo y duración total
+│                       │   ├── ChartTimelineModels.kt # Colas sustain continuas, mapa `#` (incl. cues `Camera` y `Video`), lookup O(log N) del hilo y duración total
 │                       │   ├── ChartPlayheadState.kt  # Estado `@Stable` a 60 Hz del hilo reproductor + toggle Seguir/Libre sin recomponer filas
-│                       │   ├── ChartToolsPanel.kt     # Panel izquierdo: selector tipo de nota, transporte, salto de sección (`Cam N`), botón `Diálogos` y `stage_events.lua`
+│                       │   ├── ChartToolsPanel.kt     # Panel izquierdo: selector tipo de nota, transporte, salto de sección (`Cam N`), `Diálogos`, `Videos .mp4` y `stage_events.lua`
 │                       │   ├── ChartTimelineGrid.kt   # Coordinador de la rejilla DAW continua de 8 carriles, LazyColumn y enlace con `chart/grid/*`
 │                       │   └── grid/                  # Subcomponentes UI modulares de `ChartTimelineGrid`
 │                       │       ├── ChartTransportBar.kt   # Barra superior de transporte (play/pausa, reiniciar, Seguir/Libre, scrubber y contador)
@@ -310,10 +317,11 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                       └── gameplay/              # Submódulos especializados de `GameplayScreen`
 │                           ├── ArrowPaletteExtractor.kt    # Extractor de paleta dominante por carril de flechas para teñir *Note Splash* y acentos HUD
 │                           ├── GameplayDialogueOverlay.kt  # Overlay opcional pre-canción estilo FNF (máquina de escribir, íconos, cajas, cámara al hablante y botón Saltar)
+│                           ├── GameplayVideoOverlay.kt     # Capa Canvas 2D (`TextureView` + `Matrix`) + botón discreto **Saltar video** en las 3 capas
 │                           ├── GameplayRenderPrimitives.kt # Pools sin GC, `GameplayTouchMaskState` y geometría de carriles
-│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + `GlRenderSnapshot` (`renderLock`) + `GameplayGlesSurface` (fit 16:9 centrado)
-│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, foco Game Over, notas y Splash)
-│                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles alineada 1:1 en pantallas anchas (desactivada durante diálogo/pausa/fin/Game Over)
+│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + quad OES de video + `GlRenderSnapshot` (`renderLock`) + `GameplayGlesSurface` (fit 16:9 centrado)
+│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, omite fondos bajo video capa 0, foco Game Over, notas y Splash)
+│                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles alineada 1:1 en pantallas anchas (desactivada durante video bloqueante/diálogo/pausa/fin/Game Over)
 │                           └── GameplayHudOverlay.kt       # HUD SVG, overlay Game Over (toque para reintentar), overlay Debug RAM/FPS y Pausa Debug
 │
 ├── skills/beatforge_ai/                 # Skills modulares `.md` incluidos en assets Android para el Asistente IA
@@ -326,8 +334,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── assets/arrows/                   # Flechas SVG originales libres de derechos (`left`, `down`, `up`, `right`, `hurt_x`)
 │   ├── samples/                         # Scripts de muestra (.lua, .ts, .js)
 │   └── ts/src/
-│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`switchCamera`, `setCameraFollowPos`, `getGfSection`, `setCameraVignette`, `tweenCameraVignette`, `clearCameraVignette`, `triggerGameOver`, `noteType`)
-│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI (`isRemoteReleaseNewer`, `selectBestApkAsset`), API de desarrollo, resolución GPU, parches parciales, multicámara + viñeta, UI Blackout, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2
+│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`switchCamera`, `setCameraFollowPos`, `getGfSection`, `setCameraVignette`, `playVideo`, `stopVideo`, `preloadVideo`, `isVideoPlaying`, `triggerGameOver`, `noteType`)
+│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI (`isRemoteReleaseNewer`, `selectBestApkAsset`), API de desarrollo, resolución GPU, parches parciales, multicámara + viñeta, UI Blackout, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2 (incl. máscara/paquete de video)
 │       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test`
 │
 ├── branding/                            # Recursos gráficos vectoriales maestros e íconos PNG de tienda/miniatura

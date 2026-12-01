@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
 import com.funkyanvil.mobile.gfx.RenderBackendKind
+import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCanvas2dVideoHost
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCountdownOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayDebugOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayDialogueOverlay
@@ -53,6 +56,7 @@ import com.funkyanvil.mobile.ui.screens.gameplay.GameplayResultsDialog
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayScriptBanner
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayTouchMaskState
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayTouchOverlay
+import com.funkyanvil.mobile.ui.screens.gameplay.GameplayVideoSkipOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.RatingPopupPoolHolder
 import com.funkyanvil.mobile.ui.screens.gameplay.SplashPoolHolder
 import com.funkyanvil.mobile.ui.screens.gameplay.drawCameraSideVignette
@@ -64,6 +68,7 @@ import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportOffsetX
 import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportOffsetY
 import com.funkyanvil.mobile.ui.screens.gameplay.resolveViewportScale
 import com.funkyanvil.mobile.ui.theme.StudioColors
+import com.funkyanvil.mobile.video.GameplayVideoController
 
 @Composable
 fun GameplayScreen(
@@ -100,6 +105,8 @@ fun GameplayScreen(
     onConfirmGameOverRetry: () -> Unit,
     onAdvanceDialogue: () -> Unit,
     onSkipDialogue: () -> Unit,
+    onFinishVideo: () -> Unit,
+    onSkipVideo: () -> Unit,
     onUpdateDebug: (showRam: Boolean, showTelemetry: Boolean, botplay: Boolean, practiceMode: Boolean, hideHud: Boolean) -> Unit,
     onExitToStudio: () -> Unit
 ) {
@@ -114,6 +121,44 @@ fun GameplayScreen(
     val useGlesSurface = backendKind != RenderBackendKind.Canvas2d && !forceCanvasFallback
     var waitingForInitialGpuFrame by remember(renderBackendKey) {
         mutableStateOf(useGlesSurface && hud.paused)
+    }
+
+    var videoNaturalWidth by remember { mutableIntStateOf(16) }
+    var videoNaturalHeight by remember { mutableIntStateOf(9) }
+    val latestOnFinishVideo by rememberUpdatedState(onFinishVideo)
+    val latestHudVideo by rememberUpdatedState(hud.video)
+    val videoController = remember {
+        GameplayVideoController(
+            onVideoCompleted = { completedNonce ->
+                val cur = latestHudVideo
+                if (cur.active && cur.nonce == completedNonce) {
+                    latestOnFinishVideo()
+                }
+            },
+            onVideoSizeChanged = { w, h ->
+                videoNaturalWidth = w
+                videoNaturalHeight = h
+            }
+        )
+    }
+
+    DisposableEffect(videoController) {
+        onDispose {
+            videoController.release()
+        }
+    }
+
+    LaunchedEffect(hud.video.preloadNonce, hud.video.preloadFilePath) {
+        videoController.syncPreload(hud.video.preloadNonce, hud.video.preloadFilePath)
+    }
+
+    LaunchedEffect(hud.video, hud.paused, hud.gameOver, hud.finished) {
+        videoController.syncPlayback(
+            video = hud.video,
+            paused = hud.paused,
+            gameOver = hud.gameOver,
+            finished = hud.finished
+        )
     }
 
     LaunchedEffect(waitingForInitialGpuFrame) {
@@ -167,6 +212,9 @@ fun GameplayScreen(
     }
 
     val isClassicHitbox = hud.controlMode == MobileControlMode.ClassicHitbox.key
+    val isCutsceneVideo = hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3)
+    val canvasVideoActive = !useGlesSurface && hud.video.active && !hud.gameOver && !hud.finished
+    val videoAspect = videoNaturalWidth.coerceAtLeast(1).toFloat() / videoNaturalHeight.coerceAtLeast(1).toFloat()
 
     Box(
         modifier = if (useGlesSurface) {
@@ -178,7 +226,7 @@ fun GameplayScreen(
         }
     ) {
         if (useGlesSurface) {
-            // Renderizador GPU por defecto: OpenGL ES 3.0 con fallback automático a OpenGL ES 2.0
+            // Renderizador GPU por defecto: OpenGL ES 3.0 con fallback automático a OpenGL ES 2.0 y video OES
             GameplayGlesSurface(
                 frameState = frameState,
                 touchMaskState = touchMaskState,
@@ -194,6 +242,9 @@ fun GameplayScreen(
                 ratingPool = ratingPool,
                 splashPool = splashPool,
                 lanePalettes = lanePalettes,
+                videoNaturalWidth = videoNaturalWidth,
+                videoNaturalHeight = videoNaturalHeight,
+                onVideoSurfaceReady = { surf -> videoController.attachSurface(surf) },
                 onGlContextReady = { resolvedLabel ->
                     activeGlLabel = resolvedLabel
                 },
@@ -214,7 +265,22 @@ fun GameplayScreen(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            // Modo seguro / respaldo Canvas 2D: lee `frameState.drawTick` solo dentro de DrawScope (0 recomposiciones a 60 FPS)
+            // Modo seguro / respaldo Canvas 2D con host TextureView según capa (`0=fondo`, `1=sobre escenario`, `2=sobre HUD`)
+            val showBgCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 0
+            val showMidCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 1
+
+            if (showBgCanvasVideo) {
+                GameplayCanvas2dVideoHost(
+                    visible = true,
+                    fit16_9 = hud.video.fit16_9,
+                    opaqueBackdrop = true,
+                    videoAspectRatio = videoAspect,
+                    onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Capa escena/mundo
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (frameState.drawTick < 0L) return@Canvas
                 val nowNs = System.nanoTime()
@@ -248,8 +314,6 @@ fun GameplayScreen(
                 val vw = frameState.virtualWidth.coerceAtLeast(1f)
                 val vh = frameState.virtualHeight.coerceAtLeast(1f)
                 val u = resolveViewportScale(size.width, size.height, vw, vh)
-                val offsetX = resolveViewportOffsetX(size.width, vw, u)
-                val offsetY = resolveViewportOffsetY(size.height, vh, u)
 
                 drawGameplaySceneLayer(
                     frameState = frameState,
@@ -261,7 +325,33 @@ fun GameplayScreen(
                     dynamicTextPaint = dynamicTextPaint
                 )
 
-                if (!frameState.vignetteOverHud) {
+                if (!frameState.vignetteOverHud && !showMidCanvasVideo) {
+                    drawCameraSideVignette(frameState)
+                }
+            }
+
+            if (showMidCanvasVideo) {
+                GameplayCanvas2dVideoHost(
+                    visible = true,
+                    fit16_9 = hud.video.fit16_9,
+                    opaqueBackdrop = false,
+                    videoAspectRatio = videoAspect,
+                    onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Capa strums, notas y splashes
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (frameState.drawTick < 0L) return@Canvas
+                val nowNs = System.nanoTime()
+                val vw = frameState.virtualWidth.coerceAtLeast(1f)
+                val vh = frameState.virtualHeight.coerceAtLeast(1f)
+                val u = resolveViewportScale(size.width, size.height, vw, vh)
+                val offsetX = resolveViewportOffsetX(size.width, vw, u)
+                val offsetY = resolveViewportOffsetY(size.height, vh, u)
+
+                if (!frameState.vignetteOverHud && showMidCanvasVideo) {
                     drawCameraSideVignette(frameState)
                 }
 
@@ -295,7 +385,7 @@ fun GameplayScreen(
             touchMaskState = touchMaskState
         )
 
-        if (!debugHideHud && !hud.gameOver) {
+        if (!debugHideHud && !hud.gameOver && !isCutsceneVideo) {
             GameplayHealthBarAndStats(
                 frameState = frameState,
                 hud = hud,
@@ -335,6 +425,17 @@ fun GameplayScreen(
             }
         }
 
+        if (canvasVideoActive && (hud.video.phase == 1 || hud.video.phase == 3 || hud.video.layer == 2)) {
+            GameplayCanvas2dVideoHost(
+                visible = true,
+                fit16_9 = hud.video.fit16_9,
+                opaqueBackdrop = true,
+                videoAspectRatio = videoAspect,
+                onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         GameplayDebugOverlay(
             showRam = debugShowRam,
             showTelemetry = debugShowTelemetry,
@@ -359,6 +460,11 @@ fun GameplayScreen(
             defaultOpponentNormalIcon = defaultOpponentNormalIcon,
             onAdvanceDialogue = onAdvanceDialogue,
             onSkipDialogue = onSkipDialogue
+        )
+
+        GameplayVideoSkipOverlay(
+            hud = hud,
+            onSkipVideo = onSkipVideo
         )
 
         if (!hud.gameOver) {

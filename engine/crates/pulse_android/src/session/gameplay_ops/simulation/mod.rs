@@ -8,7 +8,7 @@ mod camera_runtime;
 mod note_judge;
 mod timeline_ram;
 
-use super::enter_game_over;
+use super::{enter_game_over, try_apply_chart_video_event};
 use super::script_sync::{
     drain_and_apply_script_commands, sync_script_host_state, update_active_timers,
     update_active_tweens,
@@ -51,9 +51,12 @@ impl EngineSession {
         let dt = dt_sec.clamp(0.0, 0.05);
         let raw_mixer_ms = self.audio_engine.mixer.position_ms();
         let dialogue_active = session.dialogue_active;
-        let in_countdown = !dialogue_active && raw_mixer_ms < 0.0;
+        let video_holds_song = session.video_active
+            && (session.video_phase == 1 || session.video_phase == 3 || session.video_pause_song);
+        let hold_song_clock = dialogue_active || session.video_phase == 1 || session.video_phase == 3;
+        let in_countdown = !hold_song_clock && !dialogue_active && raw_mixer_ms < 0.0;
         let effective_offset_ms = self.project.audio_offset_ms + self.auto_audio_offset_ms;
-        let song_pos_ms = if dialogue_active {
+        let song_pos_ms = if hold_song_clock {
             0.0
         } else if in_countdown {
             raw_mixer_ms
@@ -64,7 +67,7 @@ impl EngineSession {
         let beat_ms = 60_000.0 / active_bpm;
         let beat_sec = (beat_ms / 1000.0) as f32;
         let step_ms = beat_ms * 0.25;
-        let beat_phase = if dialogue_active {
+        let beat_phase = if dialogue_active || video_holds_song {
             0.0
         } else {
             (song_pos_ms.rem_euclid(beat_ms) / beat_ms) as f32
@@ -111,6 +114,7 @@ impl EngineSession {
         let prev_blackout_alpha = session.screen_blackout_alpha;
         let prev_dialogue_active = session.dialogue_active;
         let prev_dialogue_idx = session.dialogue_index;
+        let prev_video_rev = session.video_revision;
 
         let mut just_pressed = [
             (lane_just_pressed_mask & 1) != 0,
@@ -151,7 +155,7 @@ impl EngineSession {
             if session.game_over_phase == 3 && session.game_over_timer_sec >= 0.72 {
                 should_restart_after_confirm = true;
             }
-        } else if session.dialogue_active {
+        } else if session.dialogue_active || video_holds_song {
             if !session.paused && !session.finished {
                 update_active_timers(session, dt);
                 update_active_tweens(session, &mut self.project.stage, dt);
@@ -169,7 +173,13 @@ impl EngineSession {
             update_active_timers(session, dt);
             update_active_tweens(session, &mut self.project.stage, dt);
 
-            advance_timeline_preload_and_retire(session, &self.project.chart.events, song_pos_ms);
+            advance_timeline_preload_and_retire(
+                session,
+                &self.project.chart.events,
+                &self.project.videos,
+                song_pos_ms,
+                self.project.chart.stats.duration_ms,
+            );
 
             if !in_countdown {
                 update_section_and_beat_camera(
@@ -210,6 +220,7 @@ impl EngineSession {
                 session.arrows_visible,
                 session.arrows_opacity,
                 session.screen_blackout_alpha,
+                session.video_active,
                 session.game_over,
             );
 
@@ -223,15 +234,27 @@ impl EngineSession {
                 if song_pos_ms < ev.time_ms {
                     break;
                 }
-                if let Some(cam_action) =
-                    parse_chart_camera_event(&ev.name, &ev.value1, &ev.value2, active_bpm)
-                {
-                    apply_chart_camera_action(session, &mut self.project.stage, cam_action);
+                if !try_apply_chart_video_event(
+                    session,
+                    &self.project.videos,
+                    &self.audio_engine,
+                    &ev.name,
+                    &ev.value1,
+                    &ev.value2,
+                ) {
+                    if let Some(cam_action) =
+                        parse_chart_camera_event(&ev.name, &ev.value1, &ev.value2, active_bpm)
+                    {
+                        apply_chart_camera_action(session, &mut self.project.stage, cam_action);
+                    }
                 }
                 session
                     .runtime
                     .call_on_event(&ev.name, &ev.value1, &ev.value2);
                 session.next_event_idx += 1;
+                if session.video_active && session.video_pause_song {
+                    break;
+                }
             }
 
             if current_step > session.last_step {
@@ -264,6 +287,7 @@ impl EngineSession {
             drain_and_apply_script_commands(
                 session,
                 &mut self.project.stage,
+                &self.project.videos,
                 &self.audio_engine,
             );
 
@@ -304,8 +328,35 @@ impl EngineSession {
                 }
 
                 if song_pos_ms > self.project.chart.stats.duration_ms + 1200.0 {
-                    session.finished = true;
-                    self.audio_engine.mixer.pause();
+                    if self.project.videos.outro.has_playable_file() && !session.outro_video_played
+                    {
+                        let outro = &self.project.videos.outro;
+                        session.outro_video_played = true;
+                        session.video_active = true;
+                        session.video_phase = 3;
+                        session.video_layer = 2;
+                        session.video_pause_song = true;
+                        session.video_skip_allowed = outro.skip_allowed;
+                        session.video_mute_audio = outro.mute_audio;
+                        session.video_loop = false;
+                        session.video_fit_16_9 = outro.fit_16_9;
+                        session.video_volume = outro.volume.clamp(0.0, 1.0);
+                        session.video_clip_id = "__outro__".to_string();
+                        session.video_file_path = outro
+                            .file_path
+                            .as_ref()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        session.video_nonce = session.video_nonce.wrapping_add(1).max(1);
+                        session.video_revision = session.video_revision.wrapping_add(1);
+                        session.last_judgement = "Video final".to_string();
+                        *session.runtime.state.video_playing.lock() = true;
+                        self.audio_engine.mixer.pause();
+                        hud_changed = true;
+                    } else {
+                        session.finished = true;
+                        self.audio_engine.mixer.pause();
+                    }
                 }
             }
         }
@@ -328,6 +379,7 @@ impl EngineSession {
             || (prev_blackout_alpha - session.screen_blackout_alpha).abs() > 0.002
             || prev_dialogue_active != session.dialogue_active
             || prev_dialogue_idx != session.dialogue_index
+            || prev_video_rev != session.video_revision
         {
             hud_changed = true;
         }
@@ -335,7 +387,7 @@ impl EngineSession {
             session.hud_revision = session.hud_revision.wrapping_add(1);
         }
 
-        let visible_span = if session.dialogue_active {
+        let visible_span = if session.dialogue_active || video_holds_song {
             ArenaSpan::empty()
         } else {
             session.note_window.collect_visible_into_arena(

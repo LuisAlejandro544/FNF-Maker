@@ -190,6 +190,26 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSkipD
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeFinishActiveVideo<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().finish_active_video();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSkipActiveVideo<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().skip_active_video();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetGameplayDebug<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,

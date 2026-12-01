@@ -340,6 +340,16 @@ pub enum ScriptCommand {
         entity_id: String,
         dispose_old: bool,
     },
+    PreloadVideo(String),
+    PlayVideo {
+        clip_id: String,
+        layer: String,
+        pause_song: bool,
+        mute_audio: bool,
+        loop_clip: bool,
+        skip_allowed: bool,
+    },
+    StopVideo,
     TriggerGameOver,
 }
 
@@ -370,6 +380,7 @@ pub struct ScriptHostState {
     pub arrows_opacity: Mutex<f32>,
     pub screen_blackout_alpha: Mutex<f32>,
     pub camera_vignette_alpha: Mutex<f32>,
+    pub video_playing: Mutex<bool>,
     pub game_over: Mutex<bool>,
     pub entity_positions: Mutex<HashMap<String, (f32, f32)>>,
     pub entity_props: Mutex<HashMap<String, EntityPropSnapshot>>,
@@ -406,6 +417,7 @@ impl Default for ScriptHostState {
             arrows_opacity: Mutex::new(1.0),
             screen_blackout_alpha: Mutex::new(0.0),
             camera_vignette_alpha: Mutex::new(0.0),
+            video_playing: Mutex::new(false),
             game_over: Mutex::new(false),
             entity_positions: Mutex::new(HashMap::new()),
             entity_props: Mutex::new(HashMap::new()),

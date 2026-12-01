@@ -221,6 +221,7 @@ private fun StepNumberCueCell(
                             StepCueKind.Character -> StudioColors.AccentPurple
                             StepCueKind.Preload -> Color(0xFF06B6D4)
                             StepCueKind.UiBlackout -> StudioColors.AccentCoral
+                            StepCueKind.Video -> Color(0xFFEC4899)
                             StepCueKind.Other -> StudioColors.TextMuted
                         }
                         Box(

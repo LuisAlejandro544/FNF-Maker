@@ -71,6 +71,36 @@ data class CompileReportSnapshot(
     val timelineWindows: List<EntityLifecycleWindowSnapshot> = emptyList()
 )
 
+data class VideoSlotSnapshot(
+    val enabled: Boolean = false,
+    val filePath: String? = null,
+    val fileName: String? = null,
+    val skipAllowed: Boolean = true,
+    val muteAudio: Boolean = false,
+    val volume: Float = 1.0f,
+    val fit16_9: Boolean = true
+)
+
+data class VideoClipSnapshot(
+    val id: String = "",
+    val name: String = "",
+    val filePath: String? = null,
+    val fileName: String? = null,
+    val defaultLayer: String = "over_hud",
+    val defaultPauseSong: Boolean = false,
+    val defaultMuteAudio: Boolean = false,
+    val defaultLoop: Boolean = false,
+    val skipAllowed: Boolean = false,
+    val volume: Float = 1.0f,
+    val fit16_9: Boolean = true
+)
+
+data class ProjectVideosSnapshot(
+    val intro: VideoSlotSnapshot = VideoSlotSnapshot(),
+    val outro: VideoSlotSnapshot = VideoSlotSnapshot(skipAllowed = false),
+    val clips: List<VideoClipSnapshot> = emptyList()
+)
+
 data class ProjectSnapshot(
     val id: String = "",
     val name: String = "Nuevo Mod FunkyAnvil",
@@ -93,6 +123,7 @@ data class ProjectSnapshot(
     val healthBarSvgPath: String? = null,
     val countdownSlots: List<CountdownStepSnapshot> = emptyList(),
     val dialogue: DialogueConfigSnapshot = DialogueConfigSnapshot(),
+    val videos: ProjectVideosSnapshot = ProjectVideosSnapshot(),
     val preferredRenderBackend: String = "gles3",
     val audioAdaptEnabled: Boolean = true,
     val lastCompileReport: CompileReportSnapshot? = null,
@@ -157,6 +188,24 @@ data class GameplayDialogueState(
     val portraitEntityId: String? = null
 )
 
+data class GameplayVideoState(
+    val active: Boolean = false,
+    val phase: Int = 0, // 0=none, 1=intro, 2=in_song, 3=outro
+    val clipId: String = "",
+    val filePath: String = "",
+    val layer: Int = 2, // 0=background, 1=above_stage, 2=over_hud
+    val pauseSong: Boolean = false,
+    val muteAudio: Boolean = false,
+    val loopClip: Boolean = false,
+    val skipAllowed: Boolean = false,
+    val fit16_9: Boolean = true,
+    val volume: Float = 1.0f,
+    val nonce: Int = 0,
+    val preloadClipId: String = "",
+    val preloadFilePath: String = "",
+    val preloadNonce: Int = 0
+)
+
 data class GameplayStep(
     val active: Boolean = false,
     val songPosMs: Double = 0.0,
@@ -212,6 +261,7 @@ data class GameplayStep(
     val botplay: Boolean = false,
     val practiceMode: Boolean = false,
     val dialogue: GameplayDialogueState = GameplayDialogueState(),
+    val video: GameplayVideoState = GameplayVideoState(),
     val scriptErrors: List<String> = emptyList(),
     val scriptLogs: List<String> = emptyList(),
     val entities: List<GameplayEntityFrame> = emptyList(),

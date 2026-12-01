@@ -19,6 +19,7 @@ import com.funkyanvil.mobile.viewmodel.editor.EditorStateHelper
 import com.funkyanvil.mobile.viewmodel.editor.ProjectLifecycleDelegate
 import com.funkyanvil.mobile.viewmodel.editor.SafImportExportDelegate
 import com.funkyanvil.mobile.viewmodel.editor.StageAssetsEditorDelegate
+import com.funkyanvil.mobile.viewmodel.editor.VideoEditorDelegate
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ internal class StudioEditorDelegate(
     private val safImportExport = SafImportExportDelegate(helper)
     private val chartAudio = ChartAudioEditorDelegate(helper)
     private val stageAssets = StageAssetsEditorDelegate(helper)
+    private val videoEditor = VideoEditorDelegate(helper)
 
     fun initializeEngine() = projectLifecycle.initializeEngine()
 
@@ -299,4 +301,40 @@ internal class StudioEditorDelegate(
 
     fun validateScript(scriptId: String, currentEnabled: Boolean, currentSource: String) =
         stageAssets.validateScript(scriptId, currentEnabled, currentSource)
+
+    fun clearIntroVideo() = videoEditor.clearIntroVideo()
+
+    fun updateIntroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = videoEditor.updateIntroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+
+    fun clearOutroVideo() = videoEditor.clearOutroVideo()
+
+    fun updateOutroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = videoEditor.updateOutroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+
+    fun updateVideoClipSettings(
+        clipId: String,
+        name: String,
+        defaultLayer: String,
+        defaultPauseSong: Boolean,
+        defaultMuteAudio: Boolean,
+        defaultLoop: Boolean,
+        skipAllowed: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = videoEditor.updateVideoClipSettings(
+        clipId, name, defaultLayer, defaultPauseSong, defaultMuteAudio, defaultLoop, skipAllowed, volume, fit16_9
+    )
+
+    fun removeVideoClip(clipId: String) = videoEditor.removeVideoClip(clipId)
 }

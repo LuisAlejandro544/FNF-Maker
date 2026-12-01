@@ -22,7 +22,7 @@ use pulse_core::frame_memory::{FrameBumpArena, NoteSlidingWindow};
 use pulse_core::hot_compile::{
     DeviceResourceTier, analyze_reused_entity_ids, hot_compile_project_to_dir,
 };
-use pulse_core::project::MAX_AUDIO_TRACKS;
+use pulse_core::project::{MAX_AUDIO_TRACKS, ProjectVideoClip, ProjectVideosConfig, VideoLayer};
 use pulse_core::project::dialogue::{DialogueConfig, DialogueSide};
 use pulse_core::sparrow::CharacterAnimKind;
 use pulse_core::{EntityRole, MobileControlMode, StageEntity, StageScene};
@@ -251,8 +251,9 @@ impl EngineSession {
                 .duck_on_miss
                 .store(cfg.duck_on_player_miss, Ordering::Relaxed);
         }
-        let dialogue_active = self.project.dialogue.is_active_at_start();
-        if !dialogue_active {
+        let intro_video_active = self.project.videos.intro.has_playable_file();
+        let dialogue_active = !intro_video_active && self.project.dialogue.is_active_at_start();
+        if !intro_video_active && !dialogue_active {
             self.audio_engine
                 .mixer
                 .start_countdown(self.project.chart.bpm);
@@ -286,6 +287,7 @@ impl EngineSession {
             true,
             1.0,
             0.0,
+            intro_video_active,
             false,
         );
         runtime.call_on_create();
@@ -315,7 +317,9 @@ impl EngineSession {
             judged_count: 0,
             accuracy_pct: 100.0,
             health: 0.5,
-            last_judgement: if dialogue_active {
+            last_judgement: if intro_video_active {
+                "Video intro".to_string()
+            } else if dialogue_active {
                 "Diálogo".to_string()
             } else {
                 "¡Prepárate!".to_string()
@@ -367,6 +371,55 @@ impl EngineSession {
             practice_mode: false,
             dialogue_active,
             dialogue_index: 0,
+            video_active: intro_video_active,
+            video_phase: if intro_video_active { 1 } else { 0 },
+            video_layer: if intro_video_active { 2 } else { 1 },
+            video_pause_song: intro_video_active,
+            video_skip_allowed: if intro_video_active {
+                self.project.videos.intro.skip_allowed
+            } else {
+                true
+            },
+            video_mute_audio: if intro_video_active {
+                self.project.videos.intro.mute_audio
+            } else {
+                false
+            },
+            video_loop: false,
+            video_fit_16_9: if intro_video_active {
+                self.project.videos.intro.fit_16_9
+            } else {
+                true
+            },
+            video_volume: if intro_video_active {
+                self.project.videos.intro.volume
+            } else {
+                1.0
+            },
+            video_nonce: if intro_video_active { 1 } else { 0 },
+            video_clip_id: if intro_video_active {
+                "__intro__".to_string()
+            } else {
+                String::new()
+            },
+            video_file_path: if intro_video_active {
+                self.project
+                    .videos
+                    .intro
+                    .file_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            },
+            preload_video_nonce: 0,
+            preload_video_id: String::new(),
+            preload_video_path: String::new(),
+            intro_video_played: intro_video_active,
+            outro_video_played: false,
+            video_revision: if intro_video_active { 1 } else { 0 },
+            last_binary_video_revision: if intro_video_active { u32::MAX } else { 0 },
             last_logs: Vec::new(),
             last_countdown_stage: -2,
             hud_revision: 1,
@@ -382,6 +435,7 @@ impl EngineSession {
         script_sync::drain_and_apply_script_commands(
             &mut gp,
             &mut self.project.stage,
+            &self.project.videos,
             &self.audio_engine,
         );
 
@@ -399,12 +453,101 @@ impl EngineSession {
             session.hud_revision = session.hud_revision.wrapping_add(1);
             if paused {
                 self.audio_engine.mixer.pause();
-            } else if !session.dialogue_active {
+            } else if !session.dialogue_active
+                && !(session.video_active && session.video_pause_song)
+                && session.video_phase != 1
+                && session.video_phase != 3
+            {
                 self.audio_engine.ensure_started();
                 self.audio_engine.mixer.play();
             }
         }
         self.step_gameplay(0.0, 0, 0)
+    }
+
+    /// Finaliza de forma natural el video `.mp4` activo y continúa el flujo (diálogo, cuenta regresiva,
+    /// reanudación de canción o pantalla de resultados al completar Outro).
+    pub fn finish_active_video(&mut self) -> String {
+        self.resolve_active_video_end(false);
+        self.step_gameplay(0.0, 0, 0)
+    }
+
+    /// Salta el video `.mp4` activo si tiene permiso `skip_allowed`.
+    pub fn skip_active_video(&mut self) -> String {
+        self.resolve_active_video_end(true);
+        self.step_gameplay(0.0, 0, 0)
+    }
+
+    fn resolve_active_video_end(&mut self, from_skip: bool) {
+        let mut start_countdown_now = false;
+        let mut resume_song_now = false;
+        let mut pause_mixer_now = false;
+
+        if let Some(session) = self.gameplay.as_mut() {
+            if !session.video_active || (from_skip && !session.video_skip_allowed) {
+                return;
+            }
+            let phase = session.video_phase;
+            let was_paused_song = session.video_pause_song;
+
+            session.video_active = false;
+            session.video_phase = 0;
+            session.video_pause_song = false;
+            session.video_loop = false;
+            session.video_clip_id.clear();
+            session.video_file_path.clear();
+            session.video_revision = session.video_revision.wrapping_add(1);
+            session.hud_revision = session.hud_revision.wrapping_add(1);
+            *session.runtime.state.video_playing.lock() = false;
+
+            match phase {
+                1 => {
+                    if self.project.dialogue.is_active_at_start() {
+                        session.dialogue_active = true;
+                        session.dialogue_index = 0;
+                        session.last_judgement = "Diálogo".to_string();
+                        apply_dialogue_camera_focus(
+                            session,
+                            &self.project.stage,
+                            &self.project.dialogue,
+                        );
+                    } else {
+                        session.last_judgement = "¡Prepárate!".to_string();
+                        start_countdown_now = true;
+                    }
+                }
+                2 => {
+                    if was_paused_song
+                        && !session.paused
+                        && !session.dialogue_active
+                        && !session.game_over
+                        && !session.finished
+                    {
+                        resume_song_now = true;
+                    }
+                }
+                3 => {
+                    session.finished = true;
+                    pause_mixer_now = true;
+                }
+                _ => {}
+            }
+        }
+
+        if pause_mixer_now {
+            self.audio_engine.mixer.pause();
+        } else if start_countdown_now {
+            self.audio_engine.ensure_started();
+            self.audio_engine
+                .mixer
+                .start_countdown(self.project.chart.bpm);
+            if self.gameplay.as_ref().is_some_and(|g| !g.paused) {
+                self.audio_engine.mixer.play();
+            }
+        } else if resume_song_now {
+            self.audio_engine.ensure_started();
+            self.audio_engine.mixer.play();
+        }
     }
 
     /// Avanza a la siguiente línea del diálogo previo a la canción; al finalizar arranca la cuenta regresiva BPM.
@@ -549,6 +692,16 @@ pub(super) fn enter_game_over(
     if session.game_over {
         return;
     }
+    if session.video_active {
+        session.video_active = false;
+        session.video_phase = 0;
+        session.video_pause_song = false;
+        session.video_loop = false;
+        session.video_clip_id.clear();
+        session.video_file_path.clear();
+        session.video_revision = session.video_revision.wrapping_add(1);
+    }
+    *session.runtime.state.video_playing.lock() = false;
     session.game_over = true;
     session.paused = false;
     session.game_over_phase = 1;
@@ -565,6 +718,174 @@ pub(super) fn enter_game_over(
     );
     *session.runtime.state.game_over.lock() = true;
     session.runtime.call_on_game_over();
+}
+
+/// Solicita precarga anticipada (`MediaPlayer.prepareAsync`) de un clip `.mp4`.
+pub(super) fn request_video_preload_clip(
+    session: &mut GameplayRuntimeState,
+    clip: &ProjectVideoClip,
+) {
+    let Some(path) = clip.file_path.as_ref().filter(|p| p.is_file()) else {
+        return;
+    };
+    let path_str = path.to_string_lossy().into_owned();
+    if session.preload_video_id == clip.id && session.preload_video_path == path_str {
+        return;
+    }
+    session.preload_video_id = clip.id.clone();
+    session.preload_video_path = path_str;
+    session.preload_video_nonce = session.preload_video_nonce.wrapping_add(1).max(1);
+    session.video_revision = session.video_revision.wrapping_add(1);
+}
+
+/// Inicia un clip `.mp4` dentro de la canción (`video_phase = 2`) desde scripts o eventos del chart.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn activate_in_song_video(
+    session: &mut GameplayRuntimeState,
+    clip: &ProjectVideoClip,
+    layer_override: Option<VideoLayer>,
+    pause_song_override: Option<bool>,
+    mute_audio_override: Option<bool>,
+    loop_override: Option<bool>,
+    skip_override: Option<bool>,
+    fit_override: Option<bool>,
+    volume_override: Option<f32>,
+    audio_engine: &pulse_audio::AudioEngineHandle,
+) {
+    let Some(path) = clip.file_path.as_ref().filter(|p| p.is_file()) else {
+        return;
+    };
+    let pause_song = pause_song_override.unwrap_or(clip.default_pause_song);
+    session.video_active = true;
+    session.video_phase = 2;
+    session.video_layer = layer_override.unwrap_or(clip.default_layer).as_code();
+    session.video_pause_song = pause_song;
+    session.video_mute_audio = mute_audio_override.unwrap_or(clip.default_mute_audio);
+    session.video_loop = loop_override.unwrap_or(clip.default_loop);
+    session.video_skip_allowed = skip_override.unwrap_or(clip.skip_allowed);
+    session.video_fit_16_9 = fit_override.unwrap_or(clip.fit_16_9);
+    session.video_volume = volume_override
+        .unwrap_or(clip.volume)
+        .clamp(0.0, 1.0);
+    session.video_clip_id = clip.id.clone();
+    session.video_file_path = path.to_string_lossy().into_owned();
+    session.video_nonce = session.video_nonce.wrapping_add(1).max(1);
+    session.video_revision = session.video_revision.wrapping_add(1);
+    session.hud_revision = session.hud_revision.wrapping_add(1);
+    *session.runtime.state.video_playing.lock() = true;
+    if pause_song {
+        audio_engine.mixer.pause();
+    }
+}
+
+/// Detiene el clip `.mp4` activo dentro de la canción y reanuda audio si el video la había pausado.
+pub(super) fn stop_in_song_video(
+    session: &mut GameplayRuntimeState,
+    audio_engine: &pulse_audio::AudioEngineHandle,
+) {
+    if !session.video_active || session.video_phase != 2 {
+        return;
+    }
+    let was_paused_song = session.video_pause_song;
+    session.video_active = false;
+    session.video_phase = 0;
+    session.video_pause_song = false;
+    session.video_loop = false;
+    session.video_clip_id.clear();
+    session.video_file_path.clear();
+    session.video_revision = session.video_revision.wrapping_add(1);
+    session.hud_revision = session.hud_revision.wrapping_add(1);
+    *session.runtime.state.video_playing.lock() = false;
+    if was_paused_song && !session.paused && !session.dialogue_active && !session.game_over && !session.finished {
+        audio_engine.ensure_started();
+        audio_engine.mixer.play();
+    }
+}
+
+/// Interpreta eventos de chart `"Play Video"` y `"Stop Video"` en tiempo real.
+pub(super) fn try_apply_chart_video_event(
+    session: &mut GameplayRuntimeState,
+    videos: &ProjectVideosConfig,
+    audio_engine: &pulse_audio::AudioEngineHandle,
+    name: &str,
+    value1: &str,
+    value2: &str,
+) -> bool {
+    let lower_name = name.trim().to_ascii_lowercase();
+    if matches!(lower_name.as_str(), "stop video" | "stopvideo") {
+        stop_in_song_video(session, audio_engine);
+        return true;
+    }
+    if !matches!(
+        lower_name.as_str(),
+        "play video" | "playvideo" | "play mp4" | "video"
+    ) {
+        return false;
+    }
+    let Some(clip) = videos.find_clip(value1) else {
+        return true;
+    };
+    let mut layer_ov: Option<VideoLayer> = None;
+    let mut pause_ov: Option<bool> = None;
+    let mut mute_ov: Option<bool> = None;
+    let mut loop_ov: Option<bool> = None;
+    let mut skip_ov: Option<bool> = None;
+    let mut fit_ov: Option<bool> = None;
+    let mut vol_ov: Option<f32> = None;
+
+    for raw_part in value2.split([';', ',']) {
+        let part = raw_part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if let Some((k, v)) = part.split_once('=') {
+            let key = k.trim().to_ascii_lowercase();
+            let val = v.trim();
+            let flag = matches!(val.to_ascii_lowercase().as_str(), "1" | "true" | "si" | "sí" | "yes" | "on");
+            match key.as_str() {
+                "layer" | "capa" => layer_ov = Some(VideoLayer::from_str_loose(val)),
+                "pause" | "pause_song" | "pausar" => pause_ov = Some(flag),
+                "mute" | "mute_audio" | "silenciar" => mute_ov = Some(flag),
+                "loop" | "bucle" => loop_ov = Some(flag),
+                "skip" | "skip_allowed" | "saltar" => skip_ov = Some(flag),
+                "fit" | "fit_16_9" => fit_ov = Some(flag),
+                "vol" | "volume" | "volumen" => {
+                    if let Ok(parsed) = val.parse::<f32>() {
+                        if parsed.is_finite() {
+                            vol_ov = Some(parsed.clamp(0.0, 1.0));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        } else {
+            let token = part.to_ascii_lowercase();
+            match token.as_str() {
+                "background" | "bg" | "above_stage" | "over_hud" | "hud" => {
+                    layer_ov = Some(VideoLayer::from_str_loose(&token));
+                }
+                "pause" | "pausar" => pause_ov = Some(true),
+                "mute" | "silenciar" => mute_ov = Some(true),
+                "loop" | "bucle" => loop_ov = Some(true),
+                "noskip" => skip_ov = Some(false),
+                _ => {}
+            }
+        }
+    }
+
+    activate_in_song_video(
+        session,
+        clip,
+        layer_ov,
+        pause_ov,
+        mute_ov,
+        loop_ov,
+        skip_ov,
+        fit_ov,
+        vol_ov,
+        audio_engine,
+    );
+    true
 }
 
 /// Enfoca la cámara hacia el personaje que habla en la línea actual del diálogo previo.
@@ -753,6 +1074,98 @@ mod tests {
         assert!(written_after >= BINARY_HEADER_SIZE as i32);
         let flags_after = u32::from_le_bytes(buf[4..8].try_into().unwrap());
         assert_eq!(flags_after & (1 << 15), 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn intro_video_holds_dialogue_and_outro_video_delays_finished_screen() {
+        let tmp = std::env::temp_dir().join("beatforge_video_flow_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::create_dir_all(&tmp);
+
+        let intro_mp4 = tmp.join("intro.mp4");
+        let outro_mp4 = tmp.join("outro.mp4");
+        let clip_mp4 = tmp.join("drop.mp4");
+        std::fs::write(&intro_mp4, b"ftypmp42_intro").unwrap();
+        std::fs::write(&outro_mp4, b"ftypmp42_outro").unwrap();
+        std::fs::write(&clip_mp4, b"ftypmp42_drop").unwrap();
+
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+        let _ = session.import_intro_video(intro_mp4, "intro.mp4");
+        let _ = session.import_outro_video(outro_mp4, "outro.mp4");
+        let _ = session.import_video_clip(
+            "drop_anim",
+            "Drop",
+            clip_mp4,
+            "drop.mp4",
+            "background",
+            false,
+            true,
+            false,
+            true,
+            0.9,
+            true,
+        );
+        let _ = session.upsert_dialogue_line(
+            -1,
+            "bf",
+            "Protagonista",
+            "right",
+            "Despues de la intro",
+            "normal",
+            "normal",
+            0.03,
+            "",
+            "",
+        );
+
+        let step0 = session.start_gameplay();
+        assert!(step0.contains("\"video\":{\"active\":true"));
+        assert!(step0.contains("\"phase\":1"));
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, false);
+
+        // Paquete binario debe codificar flag video_active y extension tail
+        let mut buf = vec![0u8; 32 * 1024];
+        session.gameplay.as_mut().unwrap().last_binary_video_revision = 0;
+        let n = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(n >= BINARY_HEADER_SIZE as i32);
+        let masks = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_ne!(masks & (1 << 24), 0); // has_video_packet
+        assert_ne!(masks & (1 << 25), 0); // video_active
+        assert_eq!((masks >> 26) & 0x3, 1); // phase = 1 (intro)
+
+        // Al terminar intro, entra diálogo antes del countdown
+        let after_intro = session.finish_active_video();
+        assert!(after_intro.contains("Despues de la intro"));
+        assert_eq!(session.gameplay.as_ref().unwrap().video_active, false);
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, true);
+
+        // Al saltar diálogo, inicia cuenta regresiva
+        let after_dlg = session.skip_dialogue();
+        assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, false);
+        assert!(after_dlg.contains("\"countdownStage\":0"));
+
+        // Evento de chart Play Video activa clip en capa background
+        let gp = session.gameplay.as_mut().unwrap();
+        let handled = try_apply_chart_video_event(
+            gp,
+            &session.project.videos,
+            &session.audio_engine,
+            "Play Video",
+            "drop_anim",
+            "layer=background;pause=0",
+        );
+        assert!(handled);
+        assert!(gp.video_active);
+        assert_eq!(gp.video_phase, 2);
+        assert_eq!(gp.video_layer, 0);
+
+        // Outro activo mediante finish_active_video debe marcar finished = true
+        gp.video_phase = 3;
+        gp.outro_video_played = true;
+        let after_outro = session.finish_active_video();
+        assert!(after_outro.contains("\"finished\":true"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

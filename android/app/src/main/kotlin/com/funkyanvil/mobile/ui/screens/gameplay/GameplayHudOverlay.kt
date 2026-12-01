@@ -514,7 +514,7 @@ internal fun BoxScope.GameplayCountdownOverlay(
     countdownBitmaps: Map<Int, LoadedEntityBitmap> = emptyMap()
 ) {
     val stage = hud.countdownStage
-    if (stage !in 0..2 || hud.paused || hud.finished) return
+    if (stage !in 0..2 || hud.paused || hud.finished || (hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3))) return
     val p = hud.countdownProgress.coerceIn(0f, 1f)
     val popScale = if (p < 0.25f) {
         1.42f - (p / 0.25f) * 0.42f

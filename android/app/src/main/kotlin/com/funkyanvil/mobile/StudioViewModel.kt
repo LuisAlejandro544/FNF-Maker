@@ -233,6 +233,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(dialogueDialogOpen = open) }
     }
 
+    fun setVideoCutscenesDialogOpen(open: Boolean) {
+        _uiState.update { it.copy(videoCutscenesDialogOpen = open) }
+    }
+
     fun setDevApiDialogOpen(open: Boolean) {
         _uiState.update { it.copy(devApiDialogOpen = open) }
     }
@@ -368,6 +372,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun moveDialogueLine(fromIndex: Int, toIndex: Int) = editorDelegate.moveDialogueLine(fromIndex, toIndex)
 
     fun clearDialogue() = editorDelegate.clearDialogue()
+
+    fun clearIntroVideo() = editorDelegate.clearIntroVideo()
+
+    fun updateIntroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = editorDelegate.updateIntroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+
+    fun clearOutroVideo() = editorDelegate.clearOutroVideo()
+
+    fun updateOutroVideoSettings(
+        enabled: Boolean,
+        skipAllowed: Boolean,
+        muteAudio: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = editorDelegate.updateOutroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+
+    fun updateVideoClipSettings(
+        clipId: String,
+        name: String,
+        defaultLayer: String,
+        defaultPauseSong: Boolean,
+        defaultMuteAudio: Boolean,
+        defaultLoop: Boolean,
+        skipAllowed: Boolean,
+        volume: Float,
+        fit16_9: Boolean
+    ) = editorDelegate.updateVideoClipSettings(
+        clipId, name, defaultLayer, defaultPauseSong, defaultMuteAudio, defaultLoop, skipAllowed, volume, fit16_9
+    )
+
+    fun removeVideoClip(clipId: String) = editorDelegate.removeVideoClip(clipId)
 
     fun removeAudioTrack(slot: Int) = editorDelegate.removeAudioTrack(slot)
 
@@ -589,6 +629,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun advanceDialogue() = gameplayCoordinator.advanceDialogue()
 
     fun skipDialogue() = gameplayCoordinator.skipDialogue()
+
+    fun finishActiveVideo() = gameplayCoordinator.finishActiveVideo()
+
+    fun skipActiveVideo() = gameplayCoordinator.skipActiveVideo()
 
     fun setGameplayDebugOptions(
         showRam: Boolean = _uiState.value.debugShowRam,

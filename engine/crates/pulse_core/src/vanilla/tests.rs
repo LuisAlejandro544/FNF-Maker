@@ -29,6 +29,10 @@ fn vanilla_codec_classification_compresses_text_wav_astc_and_stores_compressed_m
         classify_vanilla_entry_codec("assets/sprites/hero.webp"),
         (VanillaEntryCodec::Raw, 0)
     );
+    assert_eq!(
+        classify_vanilla_entry_codec("assets/videos/intro.mp4"),
+        (VanillaEntryCodec::Raw, 0)
+    );
 }
 
 #[test]
@@ -120,6 +124,52 @@ fn vanilla_rejects_corrupted_checksum_and_unsafe_paths() {
 
     let res = import_project_vanilla_mod(&mod_file, "proj_bad", &tmp_root.join("bad_out"));
     assert!(res.is_err());
+
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}
+
+#[test]
+fn vanilla_roundtrip_preserves_intro_outro_and_video_clips() {
+    use crate::project::{ProjectVideoClip, VideoLayer};
+
+    let tmp_root = std::env::temp_dir().join(format!("beatforge_vanilla_vid_{}", current_epoch_ms()));
+    let src_dir = tmp_root.join("src");
+    let _ = std::fs::create_dir_all(&src_dir);
+
+    let intro_mp4 = src_dir.join("intro.mp4");
+    let clip_mp4 = src_dir.join("chorus_anim.mp4");
+    std::fs::write(&intro_mp4, b"ftypmp42_intro_stream").expect("intro mp4");
+    std::fs::write(&clip_mp4, b"ftypisom_chorus_stream").expect("clip mp4");
+
+    let mut proj = ModProject::new_blank("proj_vid_src", "Video Mod", "Tester");
+    proj.videos.intro.enabled = true;
+    proj.videos.intro.file_path = Some(intro_mp4);
+    proj.videos.intro.file_name = Some("intro.mp4".to_string());
+    proj.videos.outro.enabled = true;
+    proj.videos.outro.file_path = Some(clip_mp4.clone());
+    proj.videos.outro.file_name = Some("chorus_anim.mp4".to_string());
+    proj.videos.add_or_replace_clip(ProjectVideoClip {
+        id: "chorus_anim".to_string(),
+        name: "Coro".to_string(),
+        file_path: Some(clip_mp4),
+        file_name: Some("chorus_anim.mp4".to_string()),
+        default_layer: VideoLayer::Background,
+        default_pause_song: false,
+        ..ProjectVideoClip::default()
+    });
+
+    let mod_file = tmp_root.join("video_mod.mod");
+    let report = export_project_vanilla_mod(&proj, &mod_file, false).expect("export video mod");
+    assert!(report.deduplicated_assets >= 1);
+
+    let dst_dir = tmp_root.join("dst");
+    let imported = import_project_vanilla_mod(&mod_file, "proj_vid_dst", &dst_dir).expect("import video mod");
+    assert!(imported.project.videos.intro.enabled);
+    assert!(imported.project.videos.intro.file_path.as_ref().unwrap().is_file());
+    assert!(imported.project.videos.outro.file_path.as_ref().unwrap().is_file());
+    assert_eq!(imported.project.videos.clips.len(), 1);
+    assert_eq!(imported.project.videos.clips[0].default_layer, VideoLayer::Background);
+    assert!(imported.project.videos.clips[0].file_path.as_ref().unwrap().is_file());
 
     let _ = std::fs::remove_dir_all(&tmp_root);
 }

@@ -12,6 +12,7 @@ mod lua_helpers;
 mod models;
 mod stage_events_lua;
 mod ui_blackout_lua;
+pub mod video;
 
 pub use camera_lua::{parse_camera_config_from_lua, render_camera_lua_script};
 pub use countdown::{
@@ -33,3 +34,4 @@ pub use models::{
 };
 pub use stage_events_lua::render_stage_events_lua_script;
 pub use ui_blackout_lua::render_ui_blackout_lua_script;
+pub use video::{ProjectVideoClip, ProjectVideosConfig, VideoLayer, VideoSlotConfig};

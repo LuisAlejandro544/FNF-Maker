@@ -23,9 +23,10 @@ pub use dto::{
     CompileReportJson, CountdownStepSnapshotJson, DialogueConfigSnapshotJson,
     DialogueLineSnapshotJson, DynamicDrawableState, DynamicScriptItemJson,
     GameplayDialogueJson, GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson,
-    ProjectSnapshotJson, ProjectSummaryJson, ScriptSnapshotJson, SparrowFrameJson,
-    StageCameraSlotSnapshotJson, StageEntitySnapshotJson, StrumOverrideJson, StrumOverrideState,
-    TweenTarget, VisibleNoteJson,
+    GameplayVideoJson, ProjectSnapshotJson, ProjectSummaryJson, ProjectVideosSnapshotJson,
+    ScriptSnapshotJson, SparrowFrameJson, StageCameraSlotSnapshotJson, StageEntitySnapshotJson,
+    StrumOverrideJson, StrumOverrideState, TweenTarget, VideoClipSnapshotJson,
+    VideoSlotSnapshotJson, VisibleNoteJson,
 };
 
 use pulse_audio::{AudioAdaptationReport, AudioEngineHandle, AudioMixerState, DecodedTrack};

@@ -10,8 +10,8 @@ use super::{
 };
 use crate::session::{
     DynamicScriptItemJson, EngineSession, GameplayDialogueJson, GameplayEntityFrameJson,
-    GameplayStepJson, SparrowFrameJson, StrumOverrideJson, VisibleNoteJson, control_mode_to_key,
-    role_to_key,
+    GameplayStepJson, GameplayVideoJson, SparrowFrameJson, StrumOverrideJson, VisibleNoteJson,
+    control_mode_to_key, role_to_key,
 };
 use pulse_core::project::dialogue::DialogueConfig;
 use pulse_core::project::MobileControlMode;
@@ -255,6 +255,7 @@ impl EngineSession {
                 botplay: false,
                 practice_mode: false,
                 dialogue: GameplayDialogueJson::default(),
+                video: GameplayVideoJson::default(),
                 script_errors: Vec::new(),
                 script_logs: Vec::new(),
                 entities: Vec::new(),
@@ -395,6 +396,24 @@ impl EngineSession {
             session.dialogue_index,
         );
 
+        let video_dto = GameplayVideoJson {
+            active: session.video_active,
+            phase: session.video_phase,
+            layer: session.video_layer,
+            pause_song: session.video_pause_song,
+            skip_allowed: session.video_skip_allowed,
+            mute_audio: session.video_mute_audio,
+            loop_clip: session.video_loop,
+            fit_16_9: session.video_fit_16_9,
+            volume: session.video_volume,
+            nonce: session.video_nonce,
+            clip_id: session.video_clip_id.clone(),
+            file_path: session.video_file_path.clone(),
+            preload_nonce: session.preload_video_nonce,
+            preload_id: session.preload_video_id.clone(),
+            preload_path: session.preload_video_path.clone(),
+        };
+
         let step_dto = GameplayStepJson {
             active: true,
             song_pos_ms: sim.song_pos_ms,
@@ -450,6 +469,7 @@ impl EngineSession {
             botplay: session.botplay,
             practice_mode: session.practice_mode,
             dialogue: dialogue_dto,
+            video: video_dto,
             script_errors: session.script_errors.clone(),
             script_logs: session.last_logs.clone(),
             entities,
@@ -607,6 +627,33 @@ impl EngineSession {
             dynamic_bytes += 32 + 2 + txt.len();
         }
 
+        let has_video_packet = session.video_revision != session.last_binary_video_revision;
+        let s_vpath = if has_video_packet {
+            truncate_utf8_for_u16(&session.video_file_path)
+        } else {
+            &[]
+        };
+        let s_vid = if has_video_packet {
+            truncate_utf8_for_u16(&session.video_clip_id)
+        } else {
+            &[]
+        };
+        let s_ppath = if has_video_packet {
+            truncate_utf8_for_u16(&session.preload_video_path)
+        } else {
+            &[]
+        };
+        let s_pid = if has_video_packet {
+            truncate_utf8_for_u16(&session.preload_video_id)
+        } else {
+            &[]
+        };
+        let video_bytes = if has_video_packet {
+            18 + s_vpath.len() + s_vid.len() + s_ppath.len() + s_pid.len()
+        } else {
+            0
+        };
+
         let hud_bytes = if has_hud_strings {
             8 + s_judgement.len() + s_countdown.len() + s_err.len() + s_log.len()
         } else {
@@ -618,7 +665,8 @@ impl EngineSession {
             + note_count * BINARY_NOTE_SIZE
             + strum_count * BINARY_STRUM_SIZE
             + dynamic_bytes
-            + hud_bytes;
+            + hud_bytes
+            + video_bytes;
 
         if total_bytes > out_buf.len() {
             return -(total_bytes as i32);
@@ -671,10 +719,24 @@ impl EngineSession {
         flags |= (blackout_u8 & 0xFF) << 16;
         flags |= (arrows_inv_u8 & 0xFF) << 24;
 
-        let masks = (sim.player_holding_mask as u32)
+        let mut masks = (sim.player_holding_mask as u32)
             | ((sim.opp_holding_mask as u32) << 8)
             | (((session.last_rating_code as u32) & 0xF) << 16)
             | (((session.splash_lane as u32) & 0xF) << 20);
+        if has_video_packet {
+            masks |= 1 << 24;
+        }
+        if session.video_active {
+            masks |= 1 << 25;
+        }
+        masks |= ((session.video_phase as u32) & 0x3) << 26;
+        masks |= ((session.video_layer as u32) & 0x3) << 28;
+        if session.video_pause_song {
+            masks |= 1 << 30;
+        }
+        if session.video_skip_allowed {
+            masks |= 1 << 31;
+        }
 
         let mut w = BinWriter::new(out_buf);
         w.write_u32(BINARY_FRAME_MAGIC);
@@ -819,6 +881,28 @@ impl EngineSession {
             w.write_str_u16(s_err);
             w.write_str_u16(s_log);
             session.last_binary_hud_revision = session.hud_revision;
+        }
+
+        if has_video_packet {
+            w.write_u32(session.video_nonce);
+            let mut v_ext: u8 = 0;
+            if session.video_mute_audio {
+                v_ext |= 1 << 0;
+            }
+            if session.video_loop {
+                v_ext |= 1 << 1;
+            }
+            if session.video_fit_16_9 {
+                v_ext |= 1 << 2;
+            }
+            w.write_u8(v_ext);
+            w.write_u8((session.video_volume.clamp(0.0, 1.0) * 255.0).round() as u8);
+            w.write_u32(session.preload_video_nonce);
+            w.write_str_u16(s_vpath);
+            w.write_str_u16(s_vid);
+            w.write_str_u16(s_ppath);
+            w.write_str_u16(s_pid);
+            session.last_binary_video_revision = session.video_revision;
         }
 
         debug_assert_eq!(w.pos, total_bytes);

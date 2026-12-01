@@ -12,6 +12,7 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,6 +40,7 @@ import com.funkyanvil.mobile.MutableStrumOverride
 import com.funkyanvil.mobile.MutableVisibleNote
 import com.funkyanvil.mobile.gfx.Gles2dBatch
 import com.funkyanvil.mobile.gfx.GlesTextureCache
+import com.funkyanvil.mobile.gfx.GlesVideoQuadDrawer
 import com.funkyanvil.mobile.gfx.StudioGlesConfigChooser
 import com.funkyanvil.mobile.gfx.StudioGlesContextFactory
 import com.funkyanvil.mobile.gfx.parseGlMajorVersion
@@ -89,6 +91,11 @@ internal class GlRenderSnapshot {
     var ratingEventId: Int = 0
     var splashEventId: Int = 0
     var splashLane: Int = 0
+    var videoActive: Boolean = false
+    var videoPhase: Int = 0
+    var videoLayer: Int = 2
+    var videoFit16_9: Boolean = true
+    var videoNonce: Int = 0
 
     var entityCount: Int = 0
     val entities = ArrayList<MutableGameplayEntity>(16)
@@ -138,6 +145,11 @@ internal class GlRenderSnapshot {
             ratingEventId = src.ratingEventId
             splashEventId = src.splashEventId
             splashLane = src.splashLane
+            videoActive = src.videoActive
+            videoPhase = src.videoPhase
+            videoLayer = src.videoLayer
+            videoFit16_9 = src.videoFit16_9
+            videoNonce = src.videoNonce
 
             entityCount = src.entityCount
             while (entities.size < entityCount) entities.add(MutableGameplayEntity())
@@ -221,7 +233,9 @@ internal class GameplayGlesRenderer(
     private val splashPool: SplashPoolHolder,
     private val onGlContextReady: (resolvedLabel: String) -> Unit,
     private val onFirstFrameRendered: () -> Unit,
-    private val onGlFatalFallback: (reason: String) -> Unit
+    private val onGlFatalFallback: (reason: String) -> Unit,
+    private val onVideoSurfaceReady: (Surface?) -> Unit,
+    private val onVideoFrameAvailable: () -> Unit
 ) : GLSurfaceView.Renderer {
 
     @Volatile var compiledBitmapsByIndex: List<LoadedEntityBitmap?> = emptyList()
@@ -234,11 +248,19 @@ internal class GameplayGlesRenderer(
     @Volatile var densityPx: Float = 2f
     @Volatile var eglRequestedMajor: Int = 3
     @Volatile var eglFellBackToEs2: Boolean = false
+    @Volatile var videoNaturalW: Int = 16
+    @Volatile var videoNaturalH: Int = 9
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val snap = GlRenderSnapshot()
     private val batch = Gles2dBatch()
     private val texCache = GlesTextureCache()
+    private val videoDrawer = GlesVideoQuadDrawer(
+        onSurfaceCreatedForVideo = { surf ->
+            mainHandler.post { onVideoSurfaceReady(surf) }
+        },
+        onVideoFrameAvailable = onVideoFrameAvailable
+    )
 
     private var viewW: Float = 1280f
     private var viewH: Float = 720f
@@ -280,6 +302,7 @@ internal class GameplayGlesRenderer(
             return
         }
 
+        videoDrawer.initGl(effectiveMajor)
         warmupInitialTextures()
 
         val fellBackInShader = effectiveMajor >= 3 && !batch.usingEs3Shader
@@ -300,6 +323,7 @@ internal class GameplayGlesRenderer(
         viewH = safeH.toFloat()
         GLES20.glViewport(0, 0, safeW, safeH)
         batch.setViewport(safeW, safeH)
+        videoDrawer.setViewport(safeW, safeH)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -400,7 +424,20 @@ internal class GameplayGlesRenderer(
         val offsetX = resolveViewportOffsetX(viewW, vw, u)
         val offsetY = resolveViewportOffsetY(viewH, vh, u)
 
-        drawSceneLayer(nowNs, u)
+        val videoActive = snap.videoActive
+        videoDrawer.notifyVideoNonce(if (videoActive) snap.videoNonce else 0)
+        if (videoActive) {
+            videoDrawer.updateTexImageIfNeeded()
+        }
+
+        val isCutsceneOverAll = videoActive && (snap.videoPhase == 1 || snap.videoPhase == 3 || snap.videoLayer == 2)
+        val drawBgVideoInScene = videoActive && snap.videoPhase == 2 && snap.videoLayer == 0
+        val drawAboveStageVideo = videoActive && snap.videoPhase == 2 && snap.videoLayer == 1
+
+        drawSceneLayer(nowNs, u, drawBgVideoBehindChars = drawBgVideoInScene)
+        if (drawAboveStageVideo) {
+            drawOesVideoPass(drawBlackBackdrop = false)
+        }
         if (!snap.vignetteOverHud) {
             drawCameraSideVignette()
         }
@@ -408,17 +445,38 @@ internal class GameplayGlesRenderer(
         drawClassicHitboxColumns(pressedMask)
         drawStrumsNotesAndSplashes(pressedMask, nowNs, u, offsetX, offsetY)
 
+        if (isCutsceneOverAll) {
+            drawOesVideoPass(drawBlackBackdrop = true)
+        }
+
         batch.endFrame()
+    }
+
+    private fun drawOesVideoPass(drawBlackBackdrop: Boolean) {
+        if (drawBlackBackdrop) {
+            batch.pushMatrix()
+            batch.resetMatrix()
+            batch.drawSolidRect(0f, 0f, viewW, viewH, 0xFF000000.toInt(), alphaScale = 1f)
+            batch.popMatrix()
+        }
+        batch.flush()
+        videoDrawer.drawQuad(
+            fit16_9 = snap.videoFit16_9,
+            videoNaturalW = videoNaturalW,
+            videoNaturalH = videoNaturalH
+        )
+        batch.invalidateShaderState()
     }
 
     fun releaseGl() {
         glInitializedOk = false
         firstDrawVerified = false
+        videoDrawer.releaseGl()
         texCache.releaseAll()
         batch.releaseGl()
     }
 
-    private fun drawSceneLayer(nowNs: Long, u: Float) {
+    private fun drawSceneLayer(nowNs: Long, u: Float, drawBgVideoBehindChars: Boolean = false) {
         val shakePhase = (snap.songPosMs * 0.08).toFloat()
         val shakeX = sin(shakePhase) * snap.cameraShake * u
         val shakeY = cos(shakePhase * 1.3f) * snap.cameraShake * u
@@ -442,14 +500,23 @@ internal class GameplayGlesRenderer(
             if (pass == 1) {
                 batch.drawSolidRect(-2000f, -2000f, 6000f, 6000f, 0xFF000000.toInt(), alphaScale = 0.88f)
             }
-            for (i in 0 until entCount) {
-                val ent = snap.entities[i]
-                if (ent.retired || !ent.visible || ent.opacity <= 0.01f) continue
-                val isPlayerEnt = (i == playerIdx) || (playerIdx < 0 && ent.roleCode == 2)
-                if (inGameOver) {
-                    if (pass == 0 && isPlayerEnt) continue
-                    if (pass == 1 && !isPlayerEnt) continue
+            val subPasses = if (pass == 0 && drawBgVideoBehindChars) 2 else 1
+            for (subPass in 0 until subPasses) {
+                if (pass == 0 && drawBgVideoBehindChars && subPass == 1) {
+                    drawOesVideoPass(drawBlackBackdrop = true)
                 }
+                for (i in 0 until entCount) {
+                    val ent = snap.entities[i]
+                    if (ent.retired || !ent.visible || ent.opacity <= 0.01f) continue
+                    if (pass == 0 && drawBgVideoBehindChars) {
+                        if (subPass == 0 && ent.roleCode != 0) continue
+                        if (subPass == 1 && ent.roleCode == 0) continue
+                    }
+                    val isPlayerEnt = (i == playerIdx) || (playerIdx < 0 && ent.roleCode == 2)
+                    if (inGameOver) {
+                        if (pass == 0 && isPlayerEnt) continue
+                        if (pass == 1 && !isPlayerEnt) continue
+                    }
 
                 val cx = ent.x * u
                 val cy = ent.y * u
@@ -569,6 +636,7 @@ internal class GameplayGlesRenderer(
                 }
 
                 batch.popMatrix()
+                }
             }
         }
 
@@ -1144,6 +1212,9 @@ internal fun GameplayGlesSurface(
     ratingPool: RatingPopupPoolHolder,
     splashPool: SplashPoolHolder,
     lanePalettes: List<ArrowLanePalette>,
+    videoNaturalWidth: Int,
+    videoNaturalHeight: Int,
+    onVideoSurfaceReady: (Surface?) -> Unit,
     onGlContextReady: (resolvedLabel: String) -> Unit,
     onFirstFrameRendered: () -> Unit,
     onGlFatalFallback: (reason: String) -> Unit,
@@ -1154,8 +1225,10 @@ internal fun GameplayGlesSurface(
     val currentOnContextReady by rememberUpdatedState(onGlContextReady)
     val currentOnFirstFrame by rememberUpdatedState(onFirstFrameRendered)
     val currentOnFatalFallback by rememberUpdatedState(onGlFatalFallback)
+    val currentOnVideoSurfaceReady by rememberUpdatedState(onVideoSurfaceReady)
 
     key(preferEs3) {
+        val glViewRef = remember(preferEs3) { arrayOfNulls<GLSurfaceView>(1) }
         val renderer = remember(frameState, touchMaskState, ratingPool, splashPool, preferEs3) {
             GameplayGlesRenderer(
                 frameState = frameState,
@@ -1164,7 +1237,9 @@ internal fun GameplayGlesSurface(
                 splashPool = splashPool,
                 onGlContextReady = { label -> currentOnContextReady(label) },
                 onFirstFrameRendered = { currentOnFirstFrame() },
-                onGlFatalFallback = { reason -> currentOnFatalFallback(reason) }
+                onGlFatalFallback = { reason -> currentOnFatalFallback(reason) },
+                onVideoSurfaceReady = { surf -> currentOnVideoSurfaceReady(surf) },
+                onVideoFrameAvailable = { glViewRef[0]?.requestRender() }
             )
         }
 
@@ -1177,6 +1252,8 @@ internal fun GameplayGlesSurface(
             renderer.ratingBitmaps = ratingBitmaps
             renderer.noteSplashBitmap = noteSplashBitmap
             renderer.lanePalettes = lanePalettes
+            renderer.videoNaturalW = videoNaturalWidth
+            renderer.videoNaturalH = videoNaturalHeight
             try {
                 GLSurfaceView(context).apply {
                     // Surface opaca: evita agujeros o velos negros por composición alfa sobre DecorView
@@ -1191,6 +1268,7 @@ internal fun GameplayGlesSurface(
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
                     renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                    glViewRef[0] = this
                 }
             } catch (err: Throwable) {
                 currentOnFatalFallback(err.message ?: "Error creando GLSurfaceView")
@@ -1207,6 +1285,8 @@ internal fun GameplayGlesSurface(
             renderer.ratingBitmaps = ratingBitmaps
             renderer.noteSplashBitmap = noteSplashBitmap
             renderer.lanePalettes = lanePalettes
+            renderer.videoNaturalW = videoNaturalWidth
+            renderer.videoNaturalH = videoNaturalHeight
             if (bitmapsChanged) {
                 glView?.requestRender()
             }
@@ -1249,6 +1329,7 @@ internal fun GameplayGlesSurface(
                     frameState.onDrawTickCommitted = null
                 }
                 lifecycleOwner.lifecycle.removeObserver(observer)
+                glViewRef[0] = null
                 view?.queueEvent {
                     renderer.releaseGl()
                 }

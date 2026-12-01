@@ -4,9 +4,18 @@ Historial oficial de lanzamientos y novedades de **FunkyAnvil Mobile**.
 
 ---
 
-## v1.1.0 — Descriptores Fieles, Pantallas Anchas 20:9 / 21:9 y Diálogos Opcionales
+## v1.1.0 — Video Animaciones .mp4, Descriptores Fieles, Pantallas Anchas 20:9 / 21:9 y Diálogos Opcionales
 
-Nueva versión **v1.1.0** enfocada en fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y soporte opcional de diálogos previos a la canción.
+Nueva versión **v1.1.0** con soporte completo de **video animaciones `.mp4`** (antes de la canción, al inicio `0:00`, en momentos exactos del chart y al terminar la canción), fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y diálogos previos opcionales.
+
+### Video Animaciones `.mp4` (Paso 1 y Paso 2 — Intro, Clips en Canción y Outro)
+- **Paso 1 — Intro pre-canción, inicio en `0:00` y Outro post-canción**:
+  - Desde **Chart → Videos .mp4 (Intro/Clips/Outro)** (`VideoCutscenesDialog`) puedes importar clips `.mp4` para **Intro** (se reproduce antes de los diálogos y la cuenta regresiva **2 · 1 · ¡YA!**), **Outro** (al finalizar la canción antes de mostrar los resultados) o lanzar cualquier clip justo al comenzar la música (**`0:00`**).
+  - Almacenamiento limpio en `filesDir/projects/<id>/assets/videos/`, recolección automática de huérfanos, duplicación de proyectos y empaquetado portátil **Vanilla `.mod`** en modo **Raw** sin inflar ni recomprimir el video.
+- **Paso 2 — Videos en momentos exactos de la canción, Scripts y 3 capas GPU/Canvas**:
+  - Nueva pestaña **`Video`** en el menú de pasos **`#`** del Chart (`CueVideoTab`) y API nativa para **Lua 5.4 / TypeScript / JavaScript** (`playVideo(clipId, layer?, pauseSong?, muteAudio?, loopClip?, skipAllowed?)`, `stopVideo()`, `preloadVideo(clipId)`, `isVideoPlaying()`).
+  - **Precarga anticipada (`4000 ms`)**, audio del video mezclable con la canción o con **pausa sincronizada de música y notas (`pause_song`)**, volumen independiente, silenciado, bucle, botón **Saltar video** opcional, ajuste `16:9` y **3 capas de renderizado**: **`Fondo`** (detrás de personajes), **`Sobre Escena`** (encima de personajes, debajo del HUD) y **`Sobre HUD`** (pantalla completa sobre todo).
+  - Reproducción acelerada por hardware (`MediaPlayer` + `SurfaceTexture`) tanto en **OpenGL ES 3.0 / 2.0** (`GlesVideoQuadDrawer` cero copias `GL_TEXTURE_EXTERNAL_OES`) como en **Canvas 2D** (`GameplayVideoOverlay` con `TextureView`).
 
 ### Diálogos Previos a la Canción (Opcional — Psych, V-Slice y Codename)
 - **Totalmente opcional por canción**: Desactivado por defecto (`enabled = false`); si no se habilita o no hay líneas válidas, la partida inicia directamente con la cuenta regresiva **2 · 1 · ¡YA!**.

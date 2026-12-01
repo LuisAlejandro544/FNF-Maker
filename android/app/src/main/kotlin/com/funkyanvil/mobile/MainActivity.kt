@@ -71,6 +71,7 @@ import com.funkyanvil.mobile.ui.popups.CountdownAssetsDialog
 import com.funkyanvil.mobile.ui.popups.DevApiDialog
 import com.funkyanvil.mobile.ui.popups.DialogueEditorDialog
 import com.funkyanvil.mobile.ui.popups.ModFilesGuideDialog
+import com.funkyanvil.mobile.ui.popups.VideoCutscenesDialog
 import com.funkyanvil.mobile.ui.screens.AudioAdaptScreen
 import com.funkyanvil.mobile.ui.screens.AudioScreen
 import com.funkyanvil.mobile.ui.screens.ChartScreen
@@ -482,6 +483,7 @@ private fun FunkyAnvilRootContent(
                         onOpenStageEventsScript = { viewModel.openStageEventsScriptInStudio() },
                         onOpenUiBlackoutScript = { viewModel.openUiBlackoutScriptInStudio() },
                         onOpenDialogueDialog = { viewModel.setDialogueDialogOpen(true) },
+                        onOpenVideosDialog = { viewModel.setVideoCutscenesDialogOpen(true) },
                         onAddSection = { viewModel.addChartSection(it) },
                         onToggleSectionMustHit = { viewModel.toggleSectionMustHit(it) },
                         onSetSectionCameraSlot = { secIdx, camSlot ->
@@ -652,6 +654,8 @@ private fun FunkyAnvilRootContent(
                             onConfirmGameOverRetry = { viewModel.confirmGameOverRetry() },
                             onAdvanceDialogue = { viewModel.advanceDialogue() },
                             onSkipDialogue = { viewModel.skipDialogue() },
+                            onFinishVideo = { viewModel.finishActiveVideo() },
+                            onSkipVideo = { viewModel.skipActiveVideo() },
                             onUpdateDebug = { ram, tel, bot, prac, hide ->
                                 viewModel.setGameplayDebugOptions(ram, tel, bot, prac, hide)
                             },
@@ -774,6 +778,40 @@ private fun FunkyAnvilRootContent(
             onRequestImportDialogue = { kind -> viewModel.requestImport(kind) },
             onRequestExportDialogue = { viewModel.requestExportDialogueJson() },
             onDismiss = { viewModel.setDialogueDialogOpen(false) }
+        )
+    }
+
+    if (state.videoCutscenesDialogOpen) {
+        VideoCutscenesDialog(
+            videos = state.snapshot.videos,
+            onRequestImport = { kind -> viewModel.requestImport(kind) },
+            onClearIntroVideo = { viewModel.clearIntroVideo() },
+            onUpdateIntroVideoSettings = { enabled, skipAllowed, muteAudio, volume, fit16_9 ->
+                viewModel.updateIntroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+            },
+            onClearOutroVideo = { viewModel.clearOutroVideo() },
+            onUpdateOutroVideoSettings = { enabled, skipAllowed, muteAudio, volume, fit16_9 ->
+                viewModel.updateOutroVideoSettings(enabled, skipAllowed, muteAudio, volume, fit16_9)
+            },
+            onUpdateVideoClipSettings = { clipId, name, layer, pauseSong, muteAudio, loop, skipAllowed, volume, fit16_9 ->
+                viewModel.updateVideoClipSettings(
+                    clipId, name, layer, pauseSong, muteAudio, loop, skipAllowed, volume, fit16_9
+                )
+            },
+            onRemoveVideoClip = { clipId -> viewModel.removeVideoClip(clipId) },
+            onQuickTriggerClipAtZero = { clip ->
+                val kv = listOf(
+                    "layer=${clip.defaultLayer}",
+                    "pause=${if (clip.defaultPauseSong) 1 else 0}",
+                    "mute=${if (clip.defaultMuteAudio) 1 else 0}",
+                    "loop=${if (clip.defaultLoop) 1 else 0}",
+                    "skip=${if (clip.skipAllowed) 1 else 0}",
+                    "fit=${if (clip.fit16_9) 1 else 0}",
+                    String.format(java.util.Locale.US, "vol=%.2f", clip.volume.coerceIn(0f, 1f))
+                ).joinToString(";")
+                viewModel.addChartEvent(0.0, "Play Video", clip.id, kv)
+            },
+            onDismiss = { viewModel.setVideoCutscenesDialogOpen(false) }
         )
     }
 

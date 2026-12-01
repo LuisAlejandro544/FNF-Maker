@@ -15,6 +15,10 @@ import {
   BINARY_GAMEPLAY_NOTE_BYTES,
   BINARY_GAMEPLAY_STRUM_BYTES,
   BFGP_FLAG_DIALOGUE_ACTIVE,
+  BFGP_MASK_HAS_VIDEO_PACKET,
+  BFGP_MASK_VIDEO_ACTIVE,
+  BFGP_MASK_VIDEO_PAUSE_SONG,
+  BFGP_MASK_VIDEO_SKIP_ALLOWED,
   CURRENT_DEV_API_VERSION,
   LEGACY_DEV_API_VERSION,
   LruResourceCache,
@@ -117,6 +121,7 @@ import {
   resolveActiveGameplayRenderBackend,
   matchArrowSparrowSubTexture,
   decodeBfgpExtensionFlags,
+  decodeBfgpVideoMask,
   estimateOutputLatencyAndOffset,
   resolveAAudioOutputDeviceMatch,
   resolveAudioMergePolicy,
@@ -1372,6 +1377,10 @@ test('Vanilla .mod container validates VNLA header, Zstd/Raw codec selection and
   assert.deepEqual(classifyVanillaEntryCodec('assets/sprites/boss.astc'), { codec: 'zstd', level: 9 });
   assert.deepEqual(classifyVanillaEntryCodec('assets/audio/voices.ogg'), { codec: 'raw', level: 0 });
   assert.deepEqual(classifyVanillaEntryCodec('assets/sprites/bf.webp'), { codec: 'raw', level: 0 });
+  assert.deepEqual(classifyVanillaEntryCodec('assets/videos/intro.mp4'), { codec: 'raw', level: 0 });
+  assert.deepEqual(classifyVanillaEntryCodec('assets/videos/mid.m4v'), { codec: 'raw', level: 0 });
+  assert.deepEqual(classifyVanillaEntryCodec('assets/videos/outro.mov'), { codec: 'raw', level: 0 });
+  assert.deepEqual(classifyVanillaEntryCodec('assets/videos/alt.webm'), { codec: 'raw', level: 0 });
 
   // Seguridad contra path traversal
   assert.equal(validateVanillaRelPath('assets/sprites/bf.webp'), 'assets/sprites/bf.webp');
@@ -3883,6 +3892,97 @@ test('parseDialogueFile parses Psych JSON, V-Slice JSON, and Codename XML accura
   assert.equal(roundTrip.lines[0].text, 'Alto ahi!');
   assert.throws(() => parseDialogueFile('   '));
   assert.throws(() => parseDialogueFile('<dialogue></dialogue>'));
+});
+
+test('optimizeScriptLoops preserves video APIs and decodeBinaryGameplayFrame decodes BFGP v2 video mask and tail', () => {
+  const luaVideo = optimizeScriptLoops(
+    'lua',
+    `
+function onStepHit(step)
+  for i = 1, 5000 do
+    preloadVideo('clip_mid')
+    playVideo('clip_mid', 'above_stage', false, false, false, true)
+  end
+end
+`,
+  );
+  assert.equal(luaVideo.discardedLoops, 0);
+  assert.equal(luaVideo.neutralizedLoops, 1);
+  assert.ok(luaVideo.optimizedSource.includes("playVideo('clip_mid'"));
+
+  const tsVideo = optimizeScriptLoops(
+    'ts',
+    `
+function onBeatHit(beat: number) {
+  for (let i = 0; i < 5000; i++) {
+    if (!isVideoPlaying()) {
+      stopVideo();
+    }
+  }
+}
+`,
+  );
+  assert.equal(tsVideo.discardedLoops, 0);
+  assert.equal(tsVideo.neutralizedLoops, 1);
+  assert.ok(tsVideo.optimizedSource.includes('stopVideo()'));
+
+  const enc = new TextEncoder();
+  const vPath = enc.encode('videos/clip_mid.mp4');
+  const vId = enc.encode('clip_mid');
+  const pPath = enc.encode('videos/outro.mp4');
+  const pId = enc.encode('outro');
+  const tailBytes = 10 + 2 + vPath.length + 2 + vId.length + 2 + pPath.length + 2 + pId.length;
+  const buf = new Uint8Array(BINARY_GAMEPLAY_HEADER_BYTES + tailBytes);
+  const view = new DataView(buf.buffer);
+  view.setUint32(0, BINARY_GAMEPLAY_MAGIC, true);
+  view.setUint32(4, 1 | (1 << 14), true); // active + vignetteOverHud
+  const masks =
+    (BFGP_MASK_HAS_VIDEO_PACKET |
+      BFGP_MASK_VIDEO_ACTIVE |
+      (2 << 26) | // in_song
+      (1 << 28) | // above_stage
+      BFGP_MASK_VIDEO_PAUSE_SONG |
+      BFGP_MASK_VIDEO_SKIP_ALLOWED) >>>
+    0;
+  view.setUint32(12, masks, true);
+  view.setInt32(16, -1, true);
+  view.setFloat32(72, 1280, true);
+  view.setFloat32(76, 720, true);
+
+  let cur = BINARY_GAMEPLAY_HEADER_BYTES;
+  view.setUint32(cur, 42, true); // videoNonce
+  buf[cur + 4] = (1 << 0) | (1 << 2); // muteAudio + fit16_9
+  buf[cur + 5] = 204; // ~0.8 volume
+  view.setUint32(cur + 6, 9, true); // preloadVideoNonce
+  cur += 10;
+  for (const s of [vPath, vId, pPath, pId]) {
+    view.setUint16(cur, s.length, true);
+    cur += 2;
+    buf.set(s, cur);
+    cur += s.length;
+  }
+
+  const decoded = decodeBinaryGameplayFrame(buf);
+  const extFlags = decodeBfgpExtensionFlags(view.getUint32(4, true));
+  const maskInfo = decodeBfgpVideoMask(masks);
+  assert.equal(extFlags.vignetteOverHud, true);
+  assert.equal(maskInfo.hasVideoPacket, true);
+  assert.equal(decoded.hasVideoPacket, true);
+  assert.equal(decoded.videoActive, true);
+  assert.equal(decoded.videoPhase, 2);
+  assert.equal(decoded.videoLayer, 1);
+  assert.equal(decoded.videoPauseSong, true);
+  assert.equal(decoded.videoSkipAllowed, true);
+  assert.equal(decoded.videoMuteAudio, true);
+  assert.equal(decoded.videoLoop, false);
+  assert.equal(decoded.videoFit16_9, true);
+  assert.ok(Math.abs((decoded.videoVolume ?? 0) - 204 / 255) < 1e-6);
+  assert.equal(decoded.videoNonce, 42);
+  assert.equal(decoded.videoFilePath, 'videos/clip_mid.mp4');
+  assert.equal(decoded.videoClipId, 'clip_mid');
+  assert.equal(decoded.preloadVideoNonce, 9);
+  assert.equal(decoded.preloadVideoPath, 'videos/outro.mp4');
+  assert.equal(decoded.preloadVideoId, 'outro');
 });
 
 

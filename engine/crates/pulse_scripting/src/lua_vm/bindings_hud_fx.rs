@@ -700,6 +700,62 @@ pub(super) fn register_hud_fx_bindings(
     {
         let h = Arc::clone(host);
         globals.set(
+            "playVideo",
+            lua.create_function(
+                move |_,
+                      (clip_id, layer, pause_song, mute_audio, loop_clip, skip_allowed): (
+                    String,
+                    Option<String>,
+                    Option<bool>,
+                    Option<bool>,
+                    Option<bool>,
+                    Option<bool>,
+                )| {
+                    *h.video_playing.lock() = true;
+                    h.push_command(ScriptCommand::PlayVideo {
+                        clip_id,
+                        layer: layer.unwrap_or_else(|| "above_stage".to_string()),
+                        pause_song: pause_song.unwrap_or(false),
+                        mute_audio: mute_audio.unwrap_or(false),
+                        loop_clip: loop_clip.unwrap_or(false),
+                        skip_allowed: skip_allowed.unwrap_or(true),
+                    });
+                    Ok(())
+                },
+            )?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "stopVideo",
+            lua.create_function(move |_, ()| {
+                *h.video_playing.lock() = false;
+                h.push_command(ScriptCommand::StopVideo);
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "preloadVideo",
+            lua.create_function(move |_, clip_id: String| {
+                h.push_command(ScriptCommand::PreloadVideo(clip_id));
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "isVideoPlaying",
+            lua.create_function(move |_, ()| Ok(*h.video_playing.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
             "triggerGameOver",
             lua.create_function(move |_, ()| {
                 *h.game_over.lock() = true;

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsOff
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -58,6 +59,7 @@ import com.funkyanvil.mobile.ChartSnapshot
 import com.funkyanvil.mobile.DialogueConfigSnapshot
 import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.NoteSpecialType
+import com.funkyanvil.mobile.ProjectVideosSnapshot
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -66,6 +68,7 @@ import kotlin.math.roundToInt
 fun ChartToolsPanel(
     chart: ChartSnapshot,
     dialogue: DialogueConfigSnapshot,
+    videos: ProjectVideosSnapshot,
     activeSection: ChartSectionSnapshot?,
     selectedSustainSteps: Int,
     selectedNoteType: NoteSpecialType,
@@ -77,6 +80,7 @@ fun ChartToolsPanel(
     onRequestExportJson: () -> Unit,
     onOpenDetailsDialog: () -> Unit,
     onOpenDialogueDialog: () -> Unit,
+    onOpenVideosDialog: () -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onRestoreDemoChart: () -> Unit,
     onSetChartBpm: (Double) -> Unit,
@@ -213,6 +217,43 @@ fun ChartToolsPanel(
                         "Diálogos previos (Opcional)"
                     },
                     color = if (dialogue.activeAtStart) StudioColors.AccentEmerald else StudioColors.TextPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            val videoCountBadge = (if (videos.intro.enabled) 1 else 0) +
+                (if (videos.outro.enabled) 1 else 0) +
+                videos.clips.size
+            val hasAnyVideo = videoCountBadge > 0
+            val videoBtnColor = Color(0xFFEC4899)
+            OutlinedButton(
+                onClick = onOpenVideosDialog,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (hasAnyVideo) videoBtnColor.copy(alpha = 0.7f) else StudioColors.BorderSubtle
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(31.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Movie,
+                    null,
+                    tint = videoBtnColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = if (hasAnyVideo) {
+                        "Videos .mp4 (${videos.clips.size} clips)"
+                    } else {
+                        "Videos .mp4 (Intro/Clips/Outro)"
+                    },
+                    color = if (hasAnyVideo) videoBtnColor else StudioColors.TextPrimary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

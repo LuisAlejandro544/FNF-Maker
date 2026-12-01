@@ -12,7 +12,7 @@ use crate::session::{
 };
 use pulse_audio::AudioEngineHandle;
 use pulse_core::StageScene;
-use pulse_core::project::MAX_AUDIO_TRACKS;
+use pulse_core::project::{MAX_AUDIO_TRACKS, ProjectVideosConfig, VideoLayer};
 use pulse_scripting::ScriptCommand;
 use std::sync::atomic::Ordering;
 
@@ -20,6 +20,7 @@ use std::sync::atomic::Ordering;
 pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
     session: &mut GameplayRuntimeState,
     stage: &mut StageScene,
+    videos: &ProjectVideosConfig,
     audio_engine: &AudioEngineHandle,
 ) {
     let mut needs_z_sort = false;
@@ -515,6 +516,37 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
                         }
                     }
                 }
+            }
+            ScriptCommand::PreloadVideo(clip_id) => {
+                if let Some(clip) = videos.find_clip(&clip_id) {
+                    super::super::request_video_preload_clip(session, clip);
+                }
+            }
+            ScriptCommand::PlayVideo {
+                clip_id,
+                layer,
+                pause_song,
+                mute_audio,
+                loop_clip,
+                skip_allowed,
+            } => {
+                if let Some(clip) = videos.find_clip(&clip_id) {
+                    super::super::activate_in_song_video(
+                        session,
+                        clip,
+                        Some(VideoLayer::from_str_loose(&layer)),
+                        Some(pause_song),
+                        Some(mute_audio),
+                        Some(loop_clip),
+                        Some(skip_allowed),
+                        None,
+                        None,
+                        audio_engine,
+                    );
+                }
+            }
+            ScriptCommand::StopVideo => {
+                super::super::stop_in_song_video(session, audio_engine);
             }
             ScriptCommand::TriggerGameOver => {
                 if !session.practice_mode {

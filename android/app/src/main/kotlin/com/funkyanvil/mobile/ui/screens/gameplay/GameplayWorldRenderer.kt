@@ -72,6 +72,7 @@ internal fun DrawScope.drawGameplaySceneLayer(
             for (i in 0 until entCount) {
                 val ent = frameState.entitiesPool[i]
                 if (ent.retired || !ent.visible || ent.opacity <= 0.01f) continue
+                if (ent.roleCode == 0 && frameState.videoActive && frameState.videoPhase == 2 && frameState.videoLayer == 0) continue
                 val isPlayerEnt = (i == playerIdx) || (playerIdx < 0 && ent.roleCode == 2)
                 if (inGameOver) {
                     if (pass == 0 && isPlayerEnt) continue

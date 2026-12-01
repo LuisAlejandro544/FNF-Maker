@@ -40,6 +40,7 @@ enum class StepCueKind {
     Character,
     Preload,
     UiBlackout,
+    Video,
     Other
 }
 
@@ -160,6 +161,12 @@ fun classifyChartEvent(event: ChartEventSnapshot): StepCueKind {
             lower == "show strums" ||
             lower == "ocultar flechas" ||
             lower == "mostrar flechas" -> StepCueKind.UiBlackout
+        lower == "play video" ||
+            lower == "playvideo" ||
+            lower == "play mp4" ||
+            lower == "video" ||
+            lower == "stop video" ||
+            lower == "stopvideo" -> StepCueKind.Video
         lower == "stage swap" || lower == "swap stage" -> {
             val v1Lower = event.value1.lowercase()
             if (v1Lower.contains("player=") || v1Lower.contains("opp=") || v1Lower.contains("opponent=")) {
@@ -279,6 +286,27 @@ fun summarizeChartEvent(event: ChartEventSnapshot): String {
             if (parts.isEmpty()) "${event.name}: ${event.value1}" else parts.joinToString(" · ")
         }
         StepCueKind.Preload -> "Precargar IO: ${event.value1}"
+        StepCueKind.Video -> {
+            if (lower == "stop video" || lower == "stopvideo") {
+                "Detener Video .mp4"
+            } else {
+                val clipTag = event.value1.trim().ifBlank { "Primer clip" }
+                val params = parseSemiKv(event.value2)
+                val layerRaw = params["layer"] ?: params["capa"] ?: "above_stage"
+                val layerLabel = when (layerRaw.lowercase()) {
+                    "background", "bg", "fondo" -> "Fondo"
+                    "over_hud", "hud", "sobre_hud" -> "Sobre HUD"
+                    else -> "Escenario"
+                }
+                val flags = buildList {
+                    add(layerLabel)
+                    if (params["pause"] == "1" || params["pause_song"] == "1") add("Pausa")
+                    if (params["mute"] == "1" || params["mute_audio"] == "1") add("Mute")
+                    if (params["loop"] == "1") add("Loop")
+                }
+                "Video ▶ $clipTag (${flags.joinToString(" · ")})"
+            }
+        }
         StepCueKind.Other -> "${event.name} (${event.value1}, ${event.value2})"
     }
 }

@@ -304,6 +304,14 @@ pub fn import_project_vanilla_mod(
         }
     }
 
+    remap_imported_rel_path(&mut proj.videos.intro.file_path, &staging_dir)?;
+    remap_imported_rel_path(&mut proj.videos.outro.file_path, &staging_dir)?;
+    for clip in &mut proj.videos.clips {
+        remap_imported_rel_path(&mut clip.file_path, &staging_dir)?;
+    }
+    proj.videos.clips.retain(|c| c.file_path.is_some());
+    proj.videos.sanitize();
+
     // Reemplazar prefijo `staging_dir` -> `target_project_dir` antes de grabar `project.json`
     let swap_prefix = |slot: &mut Option<PathBuf>| {
         if let Some(cur) = slot.as_ref() {
@@ -325,6 +333,11 @@ pub fn import_project_vanilla_mod(
         swap_prefix(&mut cd.raw_image_path);
         swap_prefix(&mut cd.image_path);
         swap_prefix(&mut cd.audio_path);
+    }
+    swap_prefix(&mut proj.videos.intro.file_path);
+    swap_prefix(&mut proj.videos.outro.file_path);
+    for clip in &mut proj.videos.clips {
+        swap_prefix(&mut clip.file_path);
     }
 
     proj.ensure_camera_script();

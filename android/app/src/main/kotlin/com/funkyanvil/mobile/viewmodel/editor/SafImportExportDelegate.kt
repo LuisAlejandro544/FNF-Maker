@@ -161,6 +161,30 @@ internal class SafImportExportDelegate(
                             is ImportKind.CountdownXml -> NativeEngineBridge.nativeImportCountdownSpriteXml(kind.slot, localPath)
                             is ImportKind.CountdownAudio -> NativeEngineBridge.nativeImportCountdownAudio(kind.slot, localPath)
                             is ImportKind.Dialogue -> NativeEngineBridge.nativeImportDialogue(localPath)
+                            is ImportKind.VideoIntro -> {
+                                val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
+                                NativeEngineBridge.nativeImportIntroVideo(localPath, displayName)
+                            }
+                            is ImportKind.VideoOutro -> {
+                                val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
+                                NativeEngineBridge.nativeImportOutroVideo(localPath, displayName)
+                            }
+                            is ImportKind.VideoClip -> {
+                                val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
+                                NativeEngineBridge.nativeImportVideoClip(
+                                    clipId = kind.clipId,
+                                    name = kind.clipName,
+                                    srcPath = localPath,
+                                    displayName = displayName,
+                                    defaultLayer = kind.defaultLayer,
+                                    defaultPauseSong = kind.defaultPauseSong,
+                                    defaultMuteAudio = kind.defaultMuteAudio,
+                                    defaultLoop = kind.defaultLoop,
+                                    skipAllowed = kind.skipAllowed,
+                                    volume = kind.volume,
+                                    fit16_9 = kind.fit16_9
+                                )
+                            }
                             is ImportKind.ModPackage,
                             is ImportKind.ArrowAtlasPng,
                             is ImportKind.ArrowAtlasXml -> error("handled above")

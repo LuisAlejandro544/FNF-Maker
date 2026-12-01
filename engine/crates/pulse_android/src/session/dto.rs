@@ -104,8 +104,45 @@ pub struct ProjectSnapshotJson {
     pub audio_adapt_enabled: bool,
     pub countdown_slots: Vec<CountdownStepSnapshotJson>,
     pub dialogue: DialogueConfigSnapshotJson,
+    pub videos: ProjectVideosSnapshotJson,
     pub last_compile_report: Option<CompileReportJson>,
     pub last_audio_adapt_report: Option<AudioAdaptationReport>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoSlotSnapshotJson {
+    pub enabled: bool,
+    pub file_path: Option<String>,
+    pub file_name: Option<String>,
+    pub skip_allowed: bool,
+    pub mute_audio: bool,
+    pub volume: f32,
+    pub fit_16_9: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoClipSnapshotJson {
+    pub id: String,
+    pub name: String,
+    pub file_path: Option<String>,
+    pub file_name: Option<String>,
+    pub default_layer: String,
+    pub default_pause_song: bool,
+    pub default_mute_audio: bool,
+    pub default_loop: bool,
+    pub skip_allowed: bool,
+    pub volume: f32,
+    pub fit_16_9: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectVideosSnapshotJson {
+    pub intro: VideoSlotSnapshotJson,
+    pub outro: VideoSlotSnapshotJson,
+    pub clips: Vec<VideoClipSnapshotJson>,
 }
 
 #[derive(Serialize)]
@@ -400,6 +437,26 @@ pub struct GameplayDialogueJson {
     pub portrait_entity_id: Option<String>,
 }
 
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameplayVideoJson {
+    pub active: bool,
+    pub phase: u8,
+    pub layer: u8,
+    pub pause_song: bool,
+    pub skip_allowed: bool,
+    pub mute_audio: bool,
+    pub loop_clip: bool,
+    pub fit_16_9: bool,
+    pub volume: f32,
+    pub nonce: u32,
+    pub clip_id: String,
+    pub file_path: String,
+    pub preload_nonce: u32,
+    pub preload_id: String,
+    pub preload_path: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameplayStepJson {
@@ -457,6 +514,7 @@ pub struct GameplayStepJson {
     pub botplay: bool,
     pub practice_mode: bool,
     pub dialogue: GameplayDialogueJson,
+    pub video: GameplayVideoJson,
     pub script_errors: Vec<String>,
     pub script_logs: Vec<String>,
     pub entities: Vec<GameplayEntityFrameJson>,
@@ -604,6 +662,25 @@ pub struct GameplayRuntimeState {
     pub practice_mode: bool,
     pub dialogue_active: bool,
     pub dialogue_index: usize,
+    pub video_active: bool,
+    pub video_phase: u8,
+    pub video_layer: u8,
+    pub video_pause_song: bool,
+    pub video_skip_allowed: bool,
+    pub video_mute_audio: bool,
+    pub video_loop: bool,
+    pub video_fit_16_9: bool,
+    pub video_volume: f32,
+    pub video_nonce: u32,
+    pub video_clip_id: String,
+    pub video_file_path: String,
+    pub preload_video_nonce: u32,
+    pub preload_video_id: String,
+    pub preload_video_path: String,
+    pub intro_video_played: bool,
+    pub outro_video_played: bool,
+    pub video_revision: u32,
+    pub last_binary_video_revision: u32,
     pub last_logs: Vec<String>,
     pub last_countdown_stage: i32,
     pub hud_revision: u32,
@@ -899,6 +976,56 @@ impl EngineSession {
                 .collect(),
         };
 
+        let vids = &self.project.videos;
+        let videos = ProjectVideosSnapshotJson {
+            intro: VideoSlotSnapshotJson {
+                enabled: vids.intro.enabled,
+                file_path: vids
+                    .intro
+                    .file_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                file_name: vids.intro.file_name.clone(),
+                skip_allowed: vids.intro.skip_allowed,
+                mute_audio: vids.intro.mute_audio,
+                volume: vids.intro.volume,
+                fit_16_9: vids.intro.fit_16_9,
+            },
+            outro: VideoSlotSnapshotJson {
+                enabled: vids.outro.enabled,
+                file_path: vids
+                    .outro
+                    .file_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                file_name: vids.outro.file_name.clone(),
+                skip_allowed: vids.outro.skip_allowed,
+                mute_audio: vids.outro.mute_audio,
+                volume: vids.outro.volume,
+                fit_16_9: vids.outro.fit_16_9,
+            },
+            clips: vids
+                .clips
+                .iter()
+                .map(|c| VideoClipSnapshotJson {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    file_path: c
+                        .file_path
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().into_owned()),
+                    file_name: c.file_name.clone(),
+                    default_layer: c.default_layer.as_key().to_string(),
+                    default_pause_song: c.default_pause_song,
+                    default_mute_audio: c.default_mute_audio,
+                    default_loop: c.default_loop,
+                    skip_allowed: c.skip_allowed,
+                    volume: c.volume,
+                    fit_16_9: c.fit_16_9,
+                })
+                .collect(),
+        };
+
         ProjectSnapshotJson {
             id: self.project.id.clone(),
             name: self.project.name.clone(),
@@ -1002,6 +1129,7 @@ impl EngineSession {
             audio_adapt_enabled: self.project.audio_adapt_enabled,
             countdown_slots,
             dialogue,
+            videos,
             last_compile_report,
             last_audio_adapt_report: self.last_audio_adapt_report.clone(),
         }

@@ -49,6 +49,7 @@ data class GameplayHudState(
     val activeOpponentIdx: Int = -1,
     val dialogueActive: Boolean = false,
     val dialogue: GameplayDialogueState = GameplayDialogueState(),
+    val video: GameplayVideoState = GameplayVideoState(),
     val scriptError: String = "",
     val scriptLog: String = ""
 )
@@ -187,6 +188,23 @@ class GameplayFrameState {
     var splashEventId: Int = 0
     var splashLane: Int = 0
 
+    // Estado de video .mp4 activo y precarga lookahead
+    var videoActive: Boolean = false
+    var videoPhase: Int = 0
+    var videoLayer: Int = 2
+    var videoPauseSong: Boolean = false
+    var videoSkipAllowed: Boolean = false
+    var videoMuteAudio: Boolean = false
+    var videoLoop: Boolean = false
+    var videoFit16_9: Boolean = true
+    var videoVolume: Float = 1f
+    var videoNonce: Int = 0
+    var videoClipId: String = ""
+    var videoFilePath: String = ""
+    var preloadVideoNonce: Int = 0
+    var preloadVideoId: String = ""
+    var preloadVideoPath: String = ""
+
     var entityCount: Int = 0
     var entityIdsByIndex: List<String> = emptyList()
     val entitiesPool = ArrayList<MutableGameplayEntity>(16)
@@ -204,6 +222,7 @@ class GameplayFrameState {
     private var cachedScriptError: String = ""
     private var cachedScriptLog: String = ""
     private var cachedDialogue: GameplayDialogueState = GameplayDialogueState()
+    private var cachedVideoState: GameplayVideoState = GameplayVideoState()
 
     fun ensureDirectCapacity(requiredBytes: Int) {
         if (requiredBytes <= directBuffer.capacity()) return
@@ -248,12 +267,28 @@ class GameplayFrameState {
             ratingEventId = 0
             splashEventId = 0
             splashLane = 0
+            videoActive = false
+            videoPhase = 0
+            videoLayer = 2
+            videoPauseSong = false
+            videoSkipAllowed = false
+            videoMuteAudio = false
+            videoLoop = false
+            videoFit16_9 = true
+            videoVolume = 1f
+            videoNonce = 0
+            videoClipId = ""
+            videoFilePath = ""
+            preloadVideoNonce = 0
+            preloadVideoId = ""
+            preloadVideoPath = ""
             for (s in strumOverrides) s.reset()
             cachedJudgement = ""
             cachedCountdownLabel = ""
             cachedScriptError = ""
             cachedScriptLog = ""
             cachedDialogue = GameplayDialogueState()
+            cachedVideoState = GameplayVideoState()
             hudState = GameplayHudState()
             drawTick += 1L
         }
@@ -400,6 +435,24 @@ class GameplayFrameState {
         cachedScriptLog = step.scriptLogs.lastOrNull().orEmpty()
         cachedDialogue = step.dialogue
 
+        val v = step.video
+        videoActive = v.active
+        videoPhase = v.phase
+        videoLayer = v.layer
+        videoPauseSong = v.pauseSong
+        videoSkipAllowed = v.skipAllowed
+        videoMuteAudio = v.muteAudio
+        videoLoop = v.loopClip
+        videoFit16_9 = v.fit16_9
+        videoVolume = v.volume
+        videoNonce = v.nonce
+        videoClipId = v.clipId
+        videoFilePath = v.filePath
+        preloadVideoNonce = v.preloadNonce
+        preloadVideoId = v.preloadClipId
+        preloadVideoPath = v.preloadFilePath
+        cachedVideoState = v
+
         hudState = GameplayHudState(
             active = step.active,
             downscroll = step.downscroll,
@@ -431,6 +484,7 @@ class GameplayFrameState {
             activeOpponentIdx = step.activeOpponentIdx,
             dialogueActive = step.dialogue.active,
             dialogue = cachedDialogue,
+            video = cachedVideoState,
             scriptError = cachedScriptError,
             scriptLog = cachedScriptLog
         )
@@ -525,6 +579,12 @@ class GameplayFrameState {
         opponentHoldingLanesMask = (masks ushr 8) and 0xFF
         lastRatingCode = (masks ushr 16) and 0xF
         splashLane = (masks ushr 20) and 0xF
+        val hasVideoPacket = (masks and (1 shl 24)) != 0
+        videoActive = (masks and (1 shl 25)) != 0
+        videoPhase = (masks ushr 26) and 0x3
+        videoLayer = (masks ushr 28) and 0x3
+        videoPauseSong = (masks and (1 shl 30)) != 0
+        videoSkipAllowed = (masks and (1 shl 31)) != 0
 
         entityCount = entCount
         ensureEntityPool(entCount)
@@ -612,6 +672,20 @@ class GameplayFrameState {
             cachedScriptLog = readUtf16LenStr(buf)
         }
 
+        if (hasVideoPacket && buf.remaining() >= 18) {
+            videoNonce = buf.int
+            val vExt = buf.get().toInt() and 0xFF
+            videoMuteAudio = (vExt and 1) != 0
+            videoLoop = (vExt and (1 shl 1)) != 0
+            videoFit16_9 = (vExt and (1 shl 2)) != 0
+            videoVolume = (buf.get().toInt() and 0xFF) / 255f
+            preloadVideoNonce = buf.int
+            videoFilePath = readUtf16LenStr(buf)
+            videoClipId = readUtf16LenStr(buf)
+            preloadVideoPath = readUtf16LenStr(buf)
+            preloadVideoId = readUtf16LenStr(buf)
+        }
+
         val prev = hudState
         val quantizedHealth = (healthVal * 200f).toInt()
         val prevHealth = (prev.health * 200f).toInt()
@@ -625,7 +699,21 @@ class GameplayFrameState {
         val prevArrowsOp = (prev.arrowsOpacity * 50f).toInt()
         val countdownAnimating = cdStage in 0..2 && !paused && !finished && !gameOver
 
+        val prevVid = prev.video
+        val videoHudChanged = hasVideoPacket ||
+            prevVid.active != videoActive ||
+            prevVid.phase != videoPhase ||
+            prevVid.layer != videoLayer ||
+            prevVid.pauseSong != videoPauseSong ||
+            prevVid.skipAllowed != videoSkipAllowed ||
+            prevVid.muteAudio != videoMuteAudio ||
+            prevVid.loopClip != videoLoop ||
+            prevVid.fit16_9 != videoFit16_9 ||
+            prevVid.nonce != videoNonce ||
+            prevVid.preloadNonce != preloadVideoNonce
+
         val hudNeedsUpdate = hasHudStrings ||
+            videoHudChanged ||
             prev.active != active ||
             prev.downscroll != downscroll ||
             prev.paused != paused ||
@@ -654,6 +742,23 @@ class GameplayFrameState {
 
         if (hudNeedsUpdate) {
             cachedDialogue = cachedDialogue.copy(active = dialogueActive)
+            cachedVideoState = GameplayVideoState(
+                active = videoActive,
+                phase = videoPhase,
+                clipId = videoClipId,
+                filePath = videoFilePath,
+                layer = videoLayer,
+                pauseSong = videoPauseSong,
+                muteAudio = videoMuteAudio,
+                loopClip = videoLoop,
+                skipAllowed = videoSkipAllowed,
+                fit16_9 = videoFit16_9,
+                volume = videoVolume,
+                nonce = videoNonce,
+                preloadClipId = preloadVideoId,
+                preloadFilePath = preloadVideoPath,
+                preloadNonce = preloadVideoNonce
+            )
             hudState = GameplayHudState(
                 active = active,
                 downscroll = downscroll,
@@ -685,6 +790,7 @@ class GameplayFrameState {
                 activeOpponentIdx = activeOpponentIdx,
                 dialogueActive = dialogueActive,
                 dialogue = cachedDialogue,
+                video = cachedVideoState,
                 scriptError = cachedScriptError,
                 scriptLog = cachedScriptLog
             )

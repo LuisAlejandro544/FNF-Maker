@@ -9,6 +9,7 @@ use super::dev_api::{CURRENT_DEV_API_VERSION, LEGACY_DEV_API_VERSION};
 use super::dialogue::DialogueConfig;
 use super::stage_events_lua::render_stage_events_lua_script;
 use super::ui_blackout_lua::{UI_BLACKOUT_RUNTIME_V2_MARKER, render_ui_blackout_lua_script};
+use super::video::ProjectVideosConfig;
 use crate::chart::ChartData;
 use crate::gfx_backend::RenderBackendKind;
 use crate::stage::StageScene;
@@ -182,6 +183,8 @@ pub struct ModProject {
     pub countdown: CountdownAssetsConfig,
     #[serde(default)]
     pub dialogue: DialogueConfig,
+    #[serde(default)]
+    pub videos: ProjectVideosConfig,
 }
 
 impl ModProject {
@@ -287,6 +290,7 @@ function onNoteHit(lane: number, isPlayer: boolean): void {
             audio_adapt_enabled: true,
             countdown: CountdownAssetsConfig::default(),
             dialogue: DialogueConfig::default(),
+            videos: ProjectVideosConfig::default(),
         }
     }
 

@@ -33,6 +33,7 @@ fn normalize_loaded_project(proj: &mut ModProject) {
     proj.stage.camera.ensure_default_cameras();
     proj.countdown.sanitize();
     proj.dialogue.sanitize();
+    proj.videos.sanitize();
     proj.ensure_camera_script();
     proj.ensure_stage_events_script();
     proj.sync_ui_blackout_script();
@@ -134,6 +135,17 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             out.insert(normalize_path_key(p));
         }
         if let Some(p) = &cd.audio_path {
+            out.insert(normalize_path_key(p));
+        }
+    }
+    if let Some(p) = &project.videos.intro.file_path {
+        out.insert(normalize_path_key(p));
+    }
+    if let Some(p) = &project.videos.outro.file_path {
+        out.insert(normalize_path_key(p));
+    }
+    for clip in &project.videos.clips {
+        if let Some(p) = &clip.file_path {
             out.insert(normalize_path_key(p));
         }
     }
@@ -297,7 +309,7 @@ impl EngineSession {
         let mut active_refs = HashSet::new();
         collect_project_binary_paths(&self.project, &mut active_refs);
 
-        for sub in ["audio", "sprites", "icons", "countdown"] {
+        for sub in ["audio", "sprites", "icons", "countdown", "videos"] {
             let dir = self.project_assets_dir().join(sub);
             if let Ok(entries) = std::fs::read_dir(&dir) {
                 for entry in entries.flatten() {
@@ -697,7 +709,7 @@ impl EngineSession {
             }
         }
         if old_assets_dir.exists() {
-            for sub in ["audio", "sprites", "icons", "countdown"] {
+            for sub in ["audio", "sprites", "icons", "countdown", "videos"] {
                 copy_flat_dir_files(&old_assets_dir.join(sub), &new_assets_dir.join(sub));
             }
         }
@@ -717,6 +729,19 @@ impl EngineSession {
             rewrite_prefix_if_matched(&mut cd.image_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut cd.raw_image_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut cd.audio_path, &old_assets_dir, &new_assets_dir);
+        }
+        rewrite_prefix_if_matched(
+            &mut cloned.videos.intro.file_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.videos.outro.file_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
+        for clip in &mut cloned.videos.clips {
+            rewrite_prefix_if_matched(&mut clip.file_path, &old_assets_dir, &new_assets_dir);
         }
 
         cloned.id = new_id.clone();

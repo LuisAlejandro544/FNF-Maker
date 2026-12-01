@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.Color
 import com.funkyanvil.mobile.ChartEventSnapshot
+import com.funkyanvil.mobile.ProjectVideosSnapshot
 import com.funkyanvil.mobile.StageCameraSnapshot
 import com.funkyanvil.mobile.StageEntitySnapshot
 import com.funkyanvil.mobile.ui.popups.chart_cue.CueBlackoutTab
@@ -49,6 +51,7 @@ import com.funkyanvil.mobile.ui.popups.chart_cue.CueCameraTab
 import com.funkyanvil.mobile.ui.popups.chart_cue.CueCharactersTab
 import com.funkyanvil.mobile.ui.popups.chart_cue.CueFlashTab
 import com.funkyanvil.mobile.ui.popups.chart_cue.CueTabButton
+import com.funkyanvil.mobile.ui.popups.chart_cue.CueVideoTab
 import com.funkyanvil.mobile.ui.popups.chart_cue.CueVisibilityTab
 import com.funkyanvil.mobile.ui.popups.chart_cue.rememberChartCueDialogState
 import com.funkyanvil.mobile.ui.screens.chart.ChartTimelineRow
@@ -64,12 +67,14 @@ fun ChartStepCueDialog(
     entities: List<StageEntitySnapshot>,
     chartEvents: List<ChartEventSnapshot>,
     stageCamera: StageCameraSnapshot,
+    videos: ProjectVideosSnapshot = ProjectVideosSnapshot(),
     allStepRows: List<ChartTimelineRow.StepRow> = emptyList(),
     onAddChartEvent: (timeMs: Double, name: String, value1: String, value2: String) -> Unit,
     onRemoveChartEvent: (globalIndex: Int) -> Unit,
     onMovePlayheadHere: (Double) -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onOpenUiBlackoutScript: () -> Unit,
+    onOpenVideosDialog: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val futureSteps = remember(allStepRows, stepRow.globalStepIndex) {
@@ -104,6 +109,7 @@ fun ChartStepCueDialog(
     val state = rememberChartCueDialogState(
         stepRow = stepRow,
         stageCamera = stageCamera,
+        videos = videos,
         defaultEndStepGlobalIdx = defaultEndStepGlobalIdx
     )
 
@@ -183,7 +189,7 @@ fun ChartStepCueDialog(
                 // Selector de pestañas modular
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     CueTabButton(
                         label = "Visibilidad",
@@ -197,28 +203,35 @@ fun ChartStepCueDialog(
                         selected = state.activeTab == 1,
                         accent = StudioColors.AccentAmber,
                         onClick = { state.activeTab = 1 },
-                        modifier = Modifier.weight(0.65f)
+                        modifier = Modifier.weight(0.62f)
                     )
                     CueTabButton(
                         label = "Personajes",
                         selected = state.activeTab == 2,
                         accent = StudioColors.AccentPurple,
                         onClick = { state.activeTab = 2 },
-                        modifier = Modifier.weight(0.9f)
+                        modifier = Modifier.weight(0.92f)
                     )
                     CueTabButton(
                         label = "UI/Negro",
                         selected = state.activeTab == 3,
                         accent = StudioColors.AccentCoral,
                         onClick = { state.activeTab = 3 },
-                        modifier = Modifier.weight(0.8f)
+                        modifier = Modifier.weight(0.80f)
                     )
                     CueTabButton(
                         label = "Cámara",
                         selected = state.activeTab == 4,
                         accent = StudioColors.AccentCyan,
                         onClick = { state.activeTab = 4 },
-                        modifier = Modifier.weight(0.75f)
+                        modifier = Modifier.weight(0.72f)
+                    )
+                    CueTabButton(
+                        label = "Video",
+                        selected = state.activeTab == 5,
+                        accent = Color(0xFFEC4899),
+                        onClick = { state.activeTab = 5 },
+                        modifier = Modifier.weight(0.68f)
                     )
                 }
 
@@ -271,6 +284,16 @@ fun ChartStepCueDialog(
                         futureSteps = futureSteps,
                         state = state,
                         onAddChartEvent = onAddChartEvent
+                    )
+
+                    5 -> CueVideoTab(
+                        stepRow = stepRow,
+                        secTimeText = secTimeText,
+                        videos = videos,
+                        state = state,
+                        onAddChartEvent = onAddChartEvent,
+                        onOpenVideosDialog = onOpenVideosDialog,
+                        onDismiss = onDismiss
                     )
                 }
 

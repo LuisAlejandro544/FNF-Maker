@@ -59,6 +59,10 @@ const NECESSARY_ENGINE_APIS: &[&str] = &[
     "tweenCameraVignette",
     "clearCameraVignette",
     "getCameraVignetteAlpha",
+    "playVideo",
+    "stopVideo",
+    "preloadVideo",
+    "isVideoPlaying",
 ];
 
 fn strip_comments_for_api_scan(body: &str) -> String {

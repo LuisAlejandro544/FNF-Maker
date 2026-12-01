@@ -233,6 +233,7 @@ object StudioJsonParser {
         val stageCamera = parseStageCameraObject(obj.optJSONObject("stageCamera"))
         val countdownSlots = parseCountdownSlotsArray(obj.optJSONArray("countdownSlots"))
         val dialogue = parseDialogueConfigObject(obj.optJSONObject("dialogue"))
+        val videos = parseProjectVideosObject(obj.optJSONObject("videos"))
         val audioAdaptReport = obj.optJSONObject("lastAudioAdaptReport")?.let {
             parseAudioAdaptationReportObject(it)
         }
@@ -265,10 +266,54 @@ object StudioJsonParser {
             healthBarSvgPath = optNullableString(obj, "healthBarSvgPath"),
             countdownSlots = countdownSlots,
             dialogue = dialogue,
+            videos = videos,
             preferredRenderBackend = obj.optString("preferredRenderBackend", "gles3"),
             audioAdaptEnabled = obj.optBoolean("audioAdaptEnabled", true),
             lastCompileReport = compileReport,
             lastAudioAdaptReport = audioAdaptReport
+        )
+    }
+
+    private fun parseVideoSlotObject(slotObj: JSONObject?, defaultSkip: Boolean): VideoSlotSnapshot {
+        if (slotObj == null) return VideoSlotSnapshot(skipAllowed = defaultSkip)
+        return VideoSlotSnapshot(
+            enabled = slotObj.optBoolean("enabled", false),
+            filePath = optNullableString(slotObj, "filePath"),
+            fileName = optNullableString(slotObj, "fileName"),
+            skipAllowed = slotObj.optBoolean("skipAllowed", defaultSkip),
+            muteAudio = slotObj.optBoolean("muteAudio", false),
+            volume = slotObj.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
+            fit16_9 = slotObj.optBoolean("fit16_9", true)
+        )
+    }
+
+    private fun parseProjectVideosObject(videosObj: JSONObject?): ProjectVideosSnapshot {
+        if (videosObj == null) return ProjectVideosSnapshot()
+        val clipsArr = videosObj.optJSONArray("clips") ?: JSONArray()
+        val clips = buildList {
+            for (i in 0 until clipsArr.length()) {
+                val c = clipsArr.optJSONObject(i) ?: continue
+                add(
+                    VideoClipSnapshot(
+                        id = c.optString("id", ""),
+                        name = c.optString("name", "Clip ${i + 1}"),
+                        filePath = optNullableString(c, "filePath"),
+                        fileName = optNullableString(c, "fileName"),
+                        defaultLayer = c.optString("defaultLayer", "over_hud"),
+                        defaultPauseSong = c.optBoolean("defaultPauseSong", false),
+                        defaultMuteAudio = c.optBoolean("defaultMuteAudio", false),
+                        defaultLoop = c.optBoolean("defaultLoop", false),
+                        skipAllowed = c.optBoolean("skipAllowed", false),
+                        volume = c.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
+                        fit16_9 = c.optBoolean("fit16_9", true)
+                    )
+                )
+            }
+        }
+        return ProjectVideosSnapshot(
+            intro = parseVideoSlotObject(videosObj.optJSONObject("intro"), defaultSkip = true),
+            outro = parseVideoSlotObject(videosObj.optJSONObject("outro"), defaultSkip = false),
+            clips = clips
         )
     }
 
@@ -513,6 +558,29 @@ object StudioJsonParser {
                 GameplayDialogueState()
             }
 
+            val gpVideoObj = obj.optJSONObject("video")
+            val gpVideo = if (gpVideoObj != null) {
+                GameplayVideoState(
+                    active = gpVideoObj.optBoolean("active", false),
+                    phase = gpVideoObj.optInt("phase", 0),
+                    clipId = gpVideoObj.optString("clipId", ""),
+                    filePath = gpVideoObj.optString("filePath", ""),
+                    layer = gpVideoObj.optInt("layer", 2),
+                    pauseSong = gpVideoObj.optBoolean("pauseSong", false),
+                    muteAudio = gpVideoObj.optBoolean("muteAudio", false),
+                    loopClip = gpVideoObj.optBoolean("loopClip", false),
+                    skipAllowed = gpVideoObj.optBoolean("skipAllowed", false),
+                    fit16_9 = gpVideoObj.optBoolean("fit16_9", true),
+                    volume = gpVideoObj.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
+                    nonce = gpVideoObj.optInt("nonce", 0),
+                    preloadClipId = gpVideoObj.optString("preloadClipId", ""),
+                    preloadFilePath = gpVideoObj.optString("preloadFilePath", ""),
+                    preloadNonce = gpVideoObj.optInt("preloadNonce", 0)
+                )
+            } else {
+                GameplayVideoState()
+            }
+
             GameplayStep(
                 active = obj.optBoolean("active", false),
                 songPosMs = obj.optDouble("songPosMs", 0.0),
@@ -568,6 +636,7 @@ object StudioJsonParser {
                 botplay = obj.optBoolean("botplay", false),
                 practiceMode = obj.optBoolean("practiceMode", false),
                 dialogue = gpDialogue,
+                video = gpVideo,
                 scriptErrors = stringList(obj.optJSONArray("scriptErrors")),
                 scriptLogs = stringList(obj.optJSONArray("scriptLogs")),
                 entities = entities,

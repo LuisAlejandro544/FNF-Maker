@@ -116,7 +116,8 @@ pub fn classify_vanilla_entry_codec(rel_path: &str) -> (VanillaEntryCodec, i32) 
         "wav" | "astc" | "bmp" | "tga" | "raw" | "pcm" => {
             (VanillaEntryCodec::Zstd, VANILLA_ZSTD_DATA_LEVEL)
         }
-        "ogg" | "oga" | "mp3" | "flac" | "m4a" | "aac" | "webp" | "jpg" | "jpeg" | "png" => {
+        "ogg" | "oga" | "mp3" | "flac" | "m4a" | "aac" | "webp" | "jpg" | "jpeg" | "png"
+        | "mp4" | "m4v" | "mov" | "webm" => {
             (VanillaEntryCodec::Raw, 0)
         }
         _ => (VanillaEntryCodec::Zstd, VANILLA_ZSTD_FALLBACK_LEVEL),

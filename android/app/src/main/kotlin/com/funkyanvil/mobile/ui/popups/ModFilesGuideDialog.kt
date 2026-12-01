@@ -123,6 +123,13 @@ private val MOD_GUIDE_ENTRIES = listOf(
         whereInStudio = "Pestaña Chart -> Botón Diálogos",
         whereInModFolders = "data/<cancion>/dialogue.json (Psych / V-Slice), dialogue.xml (Codename) o crea las líneas manualmente dentro de la app",
         note = "Totalmente opcional (desactivado por defecto). Compatible con cajas normal/angry/thought/shouting, enfoque de cámara por lado y botón Saltar."
+    ),
+    ModFileGuideEntry(
+        title = "12. Video Animaciones (.mp4 / Cinemáticas Intro, En Canción y Outro)",
+        accent = Color(0xFFEC4899),
+        whereInStudio = "Pestaña Chart -> Botón Videos .mp4 (Intro/Clips/Outro) y pestaña Video al pulsar '#' en cualquier paso",
+        whereInModFolders = "videos/<clip>.mp4, mods/videos/ o songs/<cancion>/ (Intro antes de empezar, clips en 0:00 o cualquier paso, y Outro al terminar)",
+        note = "Soporta reproducción por hardware GPU/OpenGL ES, precarga anticipada, mezcla o pausa de canción, botón Saltar y control desde Lua/TypeScript (`playVideo`, `stopVideo`)."
     )
 )
 

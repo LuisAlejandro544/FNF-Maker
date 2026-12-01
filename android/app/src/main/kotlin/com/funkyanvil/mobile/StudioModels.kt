@@ -86,6 +86,19 @@ sealed class ImportKind(val tag: String, val mimeTypes: Array<String>) {
     data class CountdownXml(val slot: Int) : ImportKind("cd_xml_$slot", arrayOf("text/xml", "application/xml", "text/plain", "*/*"))
     data class CountdownAudio(val slot: Int) : ImportKind("cd_aud_$slot", arrayOf("audio/*", "application/ogg", "*/*"))
     data object Dialogue : ImportKind("dialogue", arrayOf("application/json", "text/xml", "application/xml", "text/plain", "*/*"))
+    data object VideoIntro : ImportKind("video_intro", arrayOf("video/mp4", "video/*", "*/*"))
+    data object VideoOutro : ImportKind("video_outro", arrayOf("video/mp4", "video/*", "*/*"))
+    data class VideoClip(
+        val clipId: String,
+        val clipName: String,
+        val defaultLayer: String = "over_hud",
+        val defaultPauseSong: Boolean = false,
+        val defaultMuteAudio: Boolean = false,
+        val defaultLoop: Boolean = false,
+        val skipAllowed: Boolean = false,
+        val volume: Float = 1.0f,
+        val fit16_9: Boolean = true
+    ) : ImportKind("video_clip", arrayOf("video/mp4", "video/*", "*/*"))
     data object ModPackage : ImportKind("mod_pkg", arrayOf("*/*"))
 }
 

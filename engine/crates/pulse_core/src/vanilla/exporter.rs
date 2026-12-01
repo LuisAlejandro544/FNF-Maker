@@ -394,6 +394,41 @@ pub fn export_project_vanilla_mod(
         }
     }
 
+    // 2c. Videos y cinemáticas `.mp4` (intro, outro y clips reutilizables por Step # / scripts)
+    if let Some(intro_p) = cloned.videos.intro.file_path.clone() {
+        if intro_p.is_file() {
+            let rel = stage_binary_asset(&intro_p, "assets/videos", "intro", "video", false)?;
+            cloned.videos.intro.file_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.videos.intro.file_path = None;
+        }
+    }
+    if let Some(outro_p) = cloned.videos.outro.file_path.clone() {
+        if outro_p.is_file() {
+            let rel = stage_binary_asset(&outro_p, "assets/videos", "outro", "video", false)?;
+            cloned.videos.outro.file_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.videos.outro.file_path = None;
+        }
+    }
+    for clip in &mut cloned.videos.clips {
+        if let Some(clip_p) = clip.file_path.clone() {
+            if clip_p.is_file() {
+                let clip_stem = sanitize_slug(&clip.id, "clip", 24);
+                let rel = stage_binary_asset(
+                    &clip_p,
+                    "assets/videos",
+                    &format!("clip_{}", clip_stem),
+                    "video",
+                    false,
+                )?;
+                clip.file_path = Some(PathBuf::from(rel));
+            } else {
+                clip.file_path = None;
+            }
+        }
+    }
+
     // 3. Serializar `project.json` compacto al principio del stream de blobs
     let project_json_bytes = serde_json::to_vec(&cloned)
         .map_err(|e| format!("Error serializando proyecto para Vanilla: {}", e))?;
