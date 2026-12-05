@@ -15,6 +15,7 @@ import {
   BINARY_GAMEPLAY_NOTE_BYTES,
   BINARY_GAMEPLAY_STRUM_BYTES,
   BFGP_FLAG_DIALOGUE_ACTIVE,
+  BFGP_MASK_HAS_HB_PACKET,
   BFGP_MASK_HAS_VIDEO_PACKET,
   BFGP_MASK_VIDEO_ACTIVE,
   BFGP_MASK_VIDEO_PAUSE_SONG,
@@ -56,6 +57,7 @@ import {
   computeUniformCharacterDrawBox,
   decodeBinaryGameplayFrame,
   desaturateToNeutralRgba,
+  detectHealthBarFillInsetsFromRgba,
   detectSpriteJsonFormat,
   estimateMergedAudioRamSavings,
   evaluateFnfHealthBar,
@@ -66,8 +68,12 @@ import {
   fuseDeviceAndAAudioProbe,
   isAllowedGitHubReleaseUrl,
   isRemoteReleaseNewer,
+  parseHealthBarColorArgb,
+  parseNoteSplashConfigSummary,
   parseReleaseSemver,
+  resolveHealthBarColorsPriority,
   selectBestApkAsset,
+  selectNextSplashVariantIndex,
   mapRotatedSpriteSample,
   migrateProjectDevApiVersion,
   optimizeScriptLoops,
@@ -4169,6 +4175,155 @@ test('resolveGameplayPauseGate suppresses pause button and menu before initial G
     { showPauseButton: true, showPauseDialog: true },
   );
 });
+
+test('optimizeScriptLoops preserves health bar APIs and decodeBinaryGameplayFrame decodes BFGP v2 hasHbPacket', () => {
+  const luaHb = optimizeScriptLoops(
+    'lua',
+    `
+function onBeatHit(beat)
+  for i = 1, 4000 do
+    setHealthBarColors("#AF66CE", {49, 176, 209})
+    setHealthBarVisible(true)
+    setHealthBarAlpha(0.85)
+    setHealthBarOffset(12, -8)
+    tweenHealthBarOffset("hb", 0, 0, 0.25, "quadOut")
+  end
+end
+`,
+  );
+  assert.equal(luaHb.discardedLoops, 0);
+  assert.equal(luaHb.neutralizedLoops, 1);
+  assert.ok(luaHb.optimizedSource.includes('setHealthBarColors'));
+
+  const tsHb = optimizeScriptLoops(
+    'ts',
+    `
+function onUpdate(dt: number) {
+  for (let i = 0; i < 4000; i++) {
+    if (getHealthBarVisible() && getHealthBarAlpha() > 0.5) {
+      setHealthBarOffset(getHealthBarOffsetX() + 1, getHealthBarOffsetY());
+    }
+  }
+}
+`,
+  );
+  assert.equal(tsHb.discardedLoops, 0);
+  assert.equal(tsHb.neutralizedLoops, 1);
+  assert.ok(tsHb.optimizedSource.includes('getHealthBarOffsetX'));
+
+  const buf = new Uint8Array(BINARY_GAMEPLAY_HEADER_BYTES + 21);
+  const view = new DataView(buf.buffer);
+  view.setUint32(0, BINARY_GAMEPLAY_MAGIC, true);
+  view.setUint32(4, 1 | (1 << 6), true); // active + hudVisible
+  view.setUint32(12, BFGP_MASK_HAS_HB_PACKET >>> 0, true);
+  view.setInt32(16, -1, true);
+  view.setFloat32(72, 1280, true);
+  view.setFloat32(76, 720, true);
+
+  let cur = BINARY_GAMEPLAY_HEADER_BYTES;
+  buf[cur] = 0b0000_0111; // visible + scriptOpp + scriptPlr
+  view.setFloat32(cur + 1, 0.65, true); // alpha
+  view.setFloat32(cur + 5, -18.5, true); // offsetX
+  view.setFloat32(cur + 9, 24.25, true); // offsetY
+  view.setUint32(cur + 13, 0xffaf66ce >>> 0, true);
+  view.setUint32(cur + 17, 0xff31b0d1 >>> 0, true);
+
+  const decoded = decodeBinaryGameplayFrame(buf);
+  assert.equal(decoded.hasHealthBarPacket, true);
+  assert.equal(decoded.healthBarVisible, true);
+  assert.equal(decoded.healthBarScriptOppColor, true);
+  assert.equal(decoded.healthBarScriptPlrColor, true);
+  assert.ok(Math.abs((decoded.healthBarAlpha ?? 0) - 0.65) < 1e-5);
+  assert.ok(Math.abs((decoded.healthBarOffsetX ?? 0) - -18.5) < 1e-5);
+  assert.ok(Math.abs((decoded.healthBarOffsetY ?? 0) - 24.25) < 1e-5);
+  assert.equal(decoded.opponentHealthBarColorArgb, 0xffaf66ce);
+  assert.equal(decoded.playerHealthBarColorArgb, 0xff31b0d1);
+});
+
+test('detectHealthBarFillInsetsFromRgba and resolveHealthBarColorsPriority match Rust behavior', () => {
+  // Marco hueco 100x20 con borde sólido de 5px horizontal y 4px vertical
+  const w = 100;
+  const h = 20;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const isBorder = x < 5 || x >= w - 5 || y < 4 || y >= h - 4;
+      const off = (y * w + x) * 4;
+      rgba[off + 3] = isBorder ? 255 : 0;
+    }
+  }
+  const insets = detectHealthBarFillInsetsFromRgba(rgba, w, h);
+  assert.ok(Math.abs(insets[0] - 0.05) < 1e-5);
+  assert.ok(Math.abs(insets[1] - 0.2) < 1e-5);
+  assert.ok(Math.abs(insets[2] - 0.05) < 1e-5);
+  assert.ok(Math.abs(insets[3] - 0.2) < 1e-5);
+
+  assert.equal(parseHealthBarColorArgb('49, 176, 209'), 0xff31b0d1);
+  assert.equal(parseHealthBarColorArgb('#AF66CE'), 0xffaf66ce);
+
+  const resolved = resolveHealthBarColorsPriority({
+    scriptOppArgb: null,
+    scriptPlrArgb: 0xff10b981,
+    overrideOppHex: '#9333EA',
+    overridePlrHex: '#3B82F6',
+    activeOppHex: '#FF0000',
+    activePlrHex: '#00FF00',
+  });
+  assert.equal(resolved.opponentArgb, 0xff9333ea);
+  assert.equal(resolved.playerArgb, 0xff10b981);
+});
+
+test('parseNoteSplashConfigSummary handles Psych, Codename XML, and V-Slice notestyles JSON', () => {
+  const codename = parseNoteSplashConfigSummary(`
+    <splashes fps="24" alpha="0.7" scale="1.1" colored="false" antialiasing="true">
+      <strum id="0"><anim name="splash0" anim="note splash purple 1"/></strum>
+      <strum id="1"><anim name="splash1" anim="note splash blue 1"/></strum>
+      <strum id="2"><anim name="splash2" anim="note splash green 1"/></strum>
+      <strum id="3"><anim name="splash3" anim="note splash red 1"/></strum>
+    </splashes>
+  `);
+  assert.equal(codename.format, 'codename_xml');
+  assert.equal(codename.tintByLane, true);
+  assert.deepEqual(codename.lanePrefixes[0], ['note splash purple 1']);
+  assert.deepEqual(codename.lanePrefixes[3], ['note splash red 1']);
+
+  const vslice = parseNoteSplashConfigSummary(
+    JSON.stringify({
+      noteSplash: {
+        scale: 1.0,
+        alpha: 0.8,
+        data: {
+          enabled: true,
+          framerateDefault: 24,
+          leftSplashes: [{ prefix: 'note splash left0' }],
+          downSplashes: [{ prefix: 'note splash down0' }],
+          upSplashes: [{ prefix: 'note splash up0' }],
+          rightSplashes: [{ prefix: 'note splash right0' }],
+        },
+      },
+    }),
+  );
+  assert.equal(vslice.format, 'vslice_json');
+  assert.equal(vslice.fps, 24);
+  assert.deepEqual(vslice.lanePrefixes[2], ['note splash up0']);
+
+  const psych = parseNoteSplashConfigSummary(
+    JSON.stringify({
+      maxFps: 30,
+      scale: 0.95,
+      alpha: 0.75,
+      allowRGB: true,
+      animations: [
+        { note: 0, prefix: 'note splash 1 purple' },
+        { note: 0, prefix: 'note splash 2 purple' },
+      ],
+    }),
+  );
+  assert.equal(psych.format, 'psych_json');
+  assert.equal(psych.tintByLane, true);
+  assert.equal(selectNextSplashVariantIndex(3, psych.lanePrefixes[0].length), 1);
+});
+
 
 
 

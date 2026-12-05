@@ -49,6 +49,12 @@ Define únicamente los callbacks que necesites:
 - `setArrowsVisible(visible)`, `getArrowsVisible() -> boolean`
 - `setArrowsOpacity(alpha)`, `getArrowsOpacity() -> number` (`0..1`)
 - `setScreenBlackout(alpha)`, `getScreenBlackout() -> number` (`0..1`, cubre escenario detrás del countdown)
+- **Barra de Vida Personalizable**:
+  - `setHealthBarColors(opponentColor, playerColor)` (acepta `#RRGGBB`, `[r, g, b]` o `0xRRGGBB`)
+  - `setHealthBarVisible(visible)`, `getHealthBarVisible() -> boolean`
+  - `setHealthBarOffset(x, y)`, `getHealthBarOffsetX() -> number`, `getHealthBarOffsetY() -> number`
+  - `setHealthBarAlpha(alpha)`, `getHealthBarAlpha() -> number`
+  - `tweenHealthBarOffset(tag, targetX, targetY, durationSec, ease)`
 - Flashes:
   - `flashCamera(colorHex, durationSec)`
   - `flashHud(colorHex, durationSec)`

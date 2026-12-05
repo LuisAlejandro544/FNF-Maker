@@ -31,6 +31,7 @@ data class StageEntitySnapshot(
     val characterConfigPath: String? = null,
     val iconNormalPath: String? = null,
     val iconLosingPath: String? = null,
+    val healthbarColorHex: String? = null,
     val x: Float = 0f,
     val y: Float = 0f,
     val width: Float = 200f,

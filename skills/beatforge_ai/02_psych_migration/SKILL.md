@@ -64,6 +64,10 @@ Nota sobre Strums: En Psych los strums del oponente son `0..3` y los del jugador
 | `makeLuaSprite('bar', '', 0, 0)` + `makeGraphic(...)` | `makeGraphic('bar', x, y, w, h, '#000000')` o `makeHudGraphic(...)` |
 | `makeLuaText('txt', 'Hola', 0, 100, 50)` | `makeText('txt', 'Hola', 100, 50, 22, '#FFFFFF')` |
 | `setTextString('txt', 'Nuevo')` | `setTextString('txt', 'Nuevo')` |
+| `setProperty('healthBar.visible', false)` | `setHealthBarVisible(false)` |
+| `setProperty('healthBar.alpha', 0.5)` | `setHealthBarAlpha(0.5)` |
+| `setProperty('healthBar.x', 20)` / `.y` | `setHealthBarOffset(20, 0)` o `tweenHealthBarOffset('hb', x, y, dur, 'quadOut')` |
+| `setHealthBarColors('FF0000', '00FF00')` | `setHealthBarColors('#FF0000', '#00FF00')` (o RGB `[r, g, b]`) |
 
 ## 5. Buenas Prácticas al Portear
 1. **No uses `makeLuaSprite` con rutas de PNG en disco desde Lua**: en FunkyAnvil las texturas se precargan e importan en **Escenario / Sprite Lab** para compilarse a `.webp` lossless. Si el script intenta cargar sprites nuevos, pide/crea la entidad en Stage Editor o usa `preloadEntity(id)` / `swapEntity(oldId, newId, disposeOld)`.

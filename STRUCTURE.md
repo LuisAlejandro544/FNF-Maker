@@ -54,15 +54,16 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       │   ├── camera.rs        # Resolución de foco multicámara (`Cam 0..3+`) y saneamiento de ranuras
 │       │       │   ├── scene.rs         # Gestión de entidades (`upsert`, `remove_entity`, `clear_entities`), centrado y auto-dimensionado
 │       │       │   └── tests.rs         # Pruebas unitarias de escenario, multicámara, clamping y limpieza de capas
-│       │       ├── mod_descriptors.rs   # Parsers `.json`/`.xml` de personaje (`characters/*`) y escenario (`stages/*`: Psych/V-Slice/Codename)
-│       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, barra, íconos, ratings y Note Splash SVG vía resvg
+│       │       ├── mod_descriptors.rs   # Parsers `.json`/`.xml` de personaje (`characters/*` incl. `healthbar_colors`) y escenario (`stages/*`: Psych/V-Slice/Codename)
+│       │       ├── splash_skin.rs       # Note Splashes animados Psych (`noteSplashes.png+.xml` + `.json`/`.txt`), Codename (`<splashes>.xml`), V-Slice (`notestyles/*.json`) y Animate + autodetección escala de grises
+│       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, `detect_health_bar_fill_insets`, íconos, ratings y Note Splash SVG vía resvg
 │       │       ├── gfx_backend.rs       # Tipos base `RenderBackendKind` (`Gles3` por defecto con fallback `Gles2`, `Canvas2d` seguro, `Vulkan`) y `GfxCapabilities`
 │       │       ├── project/             # Modelo `ModProject`, API de desarrollo, diálogos opcionales, videos `.mp4` y generadores Lua predeterminados
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
 │       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 2` y migración explícita de mods antiguos)
 │       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`) y parsers Psych/V-Slice `.json` + Codename `.xml`
 │       │       │   ├── video.rs         # Modelo de video animaciones `.mp4` (`ProjectVideosConfig`, Intro/Outro/Clips, capas y utilidades de eventos)
-│       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `dev_api_version`, `videos`, `preferred_render_backend` = `Gles3` y `render_backend_user_selected`), metadatos, pistas de audio y `countdown`
+│       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `note_splash`, `health_bar_*`, `dev_api_version`, `videos`, `preferred_render_backend` = `Gles3`), metadatos, pistas y `countdown`
 │       │       │   ├── countdown.rs     # 3 pasos oficiales (`2 · 1 · ¡YA!`): PNG/WebP/ASTC + XML Sparrow opcional (simple/combinado) y voces/SFX separadas
 │       │       │   ├── lua_helpers.rs   # Utilidades compartidas de formato e interpolación para plantillas Lua
 │       │       │   ├── camera_lua.rs    # Generador `camera_system.lua` V2 (`-- [CAM_RUNTIME_V2]`)
@@ -71,7 +72,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── frame_memory.rs      # Memoria por frame / ventana deslizante de notas
 │       │       ├── script_optimizer/    # Poda segura modularizada preservando API completa del motor en JS/TS/Lua
 │       │       │   ├── mod.rs           # Reexportaciones públicas (`optimize_scripts_for_hot_compile`, `optimize_single_script`)
-│       │       │   ├── scanner.rs       # Escaneo léxico de cadenas/comentarios, paréntesis/llaves y catálogo `NECESSARY_ENGINE_APIS`
+│       │       │   ├── scanner.rs       # Escaneo léxico de cadenas/comentarios, paréntesis/llaves y catálogo `NECESSARY_ENGINE_APIS` (incl. barra de vida)
 │       │       │   ├── js_opt.rs        # Neutralización y límite seguro de bucles `for`/`while` en JavaScript/TypeScript
 │       │       │   ├── lua_opt.rs       # Neutralización y límite seguro de bucles `while`/`for`/`repeat` en Lua 5.4
 │       │       │   └── tests.rs         # Pruebas unitarias de poda/acotamiento en TypeScript, JavaScript y Lua
@@ -80,18 +81,18 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       │   ├── trim_dedup.rs    # Recorte alfa estricto, detección de frames muertos `(0,0) 1x1`, deduplicación FNV-1a y poda segura
 │       │       │   ├── packer.rs        # Empaquetado rectángulos `crunch` en una o múltiples páginas (`pack_multi_page_with_crunch`)
 │       │       │   └── tests.rs         # Pruebas unitarias de deduplicación, recorte alfa, poda y paginación multi-página
-│       │       ├── hot_compile/         # Compilación incremental modularizada (`HotCompileManifest` v7)
+│       │       ├── hot_compile/         # Compilación incremental modularizada (`HotCompileManifest` v8)
 │       │       │   ├── mod.rs           # Orquestación pública y reexportaciones de compilación en caliente
 │       │       │   ├── fingerprints.rs  # Huellas FNV-1a de texturas, pantalla física, zoom máx., audio (desde 1 pista activa) y scripts
-│       │       │   ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v7 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`)
+│       │       │   ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v8 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`, `splash`, `health_bar`)
 │       │       │   ├── analysis.rs      # Planificación incremental, `compute_timeline_asset_lifecycle` (4s/1.5s), zoom máx. y escala `Lanczos3` por pantalla
-│       │       │   ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva (2-1-¡YA!) e íconos de personaje (`normal`/`losing`)
+│       │       │   ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva, íconos, `note_splash_sheet.webp` y `health_bar_frame.webp`
 │       │       │   ├── script_cache.rs  # Optimización incremental de scripts con caché por `source_hash` en `manifest.scripts`
 │       │       │   ├── entity_compile.rs# Compilación paralela por entidad (`CacheHit`, `PassThrough`, `atlas_repack`, `Lanczos3`, WebP/`RGB_565`) y limpieza de huérfanos
 │       │       │   ├── pipeline.rs      # Orquestador `hot_compile_project*`: coordina scripts, pool `rayon`, auxiliares, limpieza y reporte
 │       │       │   └── tests.rs         # Pruebas unitarias de huellas, invalidación, `PassThrough` cache, countdown/íconos, timeline lifecycle y pre-escalado por viewport
 │       │       ├── disk_cache.rs        # Presupuestos 65%/35% por cuota del sistema, limpieza plana heredada y desalojo LRU en disco
-│       │       └── vanilla/             # Contenedor portátil Vanilla (`.mod`) modularizado con Zstandard, PNG->WebP lossless, `assets/countdown/`, dedup y FNV-1a
+│       │       └── vanilla/             # Contenedor portátil Vanilla (`.mod`) modularizado con Zstandard, `assets/{countdown,splashes,videos}/`, `health_bar`, dedup y FNV-1a
 │       │           ├── mod.rs           # Reexportaciones públicas del empaquetador/importador Vanilla `.mod`
 │       │           ├── models.rs        # Constantes de formato (`MAGIC_HEADER`, `VANILLA_FORMAT_VERSION`) y estructuras de índice/reporte
 │       │           ├── helpers.rs       # Huellas FNV-1a, saneamiento de rutas, heurística de archivos y optimización WebP lossless
@@ -121,17 +122,17 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │   ├── Cargo.toml
 │       │   └── src/
 │       │       ├── lib.rs               # ModScriptRuntime, `precompile_scripts_with_cache` (`.luac`/`.js`), hooks (`onGameOver`, `noteType`) y validador
-│       │       ├── bridge.rs            # Cola thread-safe de ScriptCommand (multicámara, modcharts, flashes, Game Over, swap/RAM, personaje, tweens, HUD/audio)
+│       │       ├── bridge.rs            # Cola thread-safe de ScriptCommand (multicámara, modcharts, flashes, Game Over, swap/RAM, barra de vida, tweens, HUD/audio)
 │       │       ├── lua_vm/              # VM Lua 5.4 (`mlua`) modularizada por categoría de API
 │       │       │   ├── mod.rs           # Inicialización Lua 5.4, `precompile_bytecode`, ejecución de hooks y watchdog
 │       │       │   ├── bindings_world.rs  # Bindings Lua de cámara (`switchCamera`, `setCameraFollowPos`, `getGfSection`), escenario y sprites
-│       │       │   ├── bindings_hud_fx.rs # Bindings Lua de HUD, flashes, UI blackout, tweens, notas especiales, Game Over y audio
+│       │       │   ├── bindings_hud_fx.rs # Bindings Lua de HUD, barra de vida (`setHealthBarColors/Visible/Offset/Alpha`, `tweenHealthBarOffset`), flashes, tweens y audio
 │       │       │   └── tests.rs         # Pruebas unitarias de ejecución Lua y watchdog
 │       │       ├── ts_transpiler.rs     # Compilador TS -> ES2022 JS y validador de sintaxis (`validate_js_syntax`) vía oxc 0.158
 │       │       └── js_vm/               # VM ES2022 (`rquickjs`) modularizada con worker dedicado
 │       │           ├── mod.rs           # Interfaz pública `JsVm` y despacho hacia el worker QuickJS-NG
 │       │           ├── bindings_world.rs  # Bindings JS de cámara multicámara, escenario, personaje y sprites
-│       │           ├── bindings_hud_fx.rs # Bindings JS de HUD, flashes, UI blackout, tweens, Game Over y audio
+│       │           ├── bindings_hud_fx.rs # Bindings JS de HUD, barra de vida (`setHealthBarColors/Visible/Offset/Alpha`, `tweenHealthBarOffset`), flashes, tweens y audio
 │       │           ├── worker.rs        # Hilo worker `rquickjs` con `set_interrupt_handler` watchdog (250ms/25ms)
 │       │           └── tests.rs         # Pruebas unitarias de VM JS/TS y límites del watchdog
 │       │
@@ -146,11 +147,11 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── chart_ops.rs     # JNI de chart, secciones (`cameraSlot`), notas especiales, eventos y metadata JSON
 │               │   ├── audio_ops.rs     # JNI de pistas de audio, `nativeGetAAudioDeviceId`, formas de onda, volumen/mute y reproducción del editor
 │               │   ├── stage_sprite_ops.rs # JNI de escenario, multicámara (`Cam 0..3+`), sprites Sparrow/Animate y offsets
-│               │   ├── script_skin_ops.rs  # JNI de scripts Lua/TS/JS, flechas SVG/`NOTE_assets`, íconos y barra de vida
+│               │   ├── script_skin_ops.rs  # JNI de scripts Lua/TS/JS, flechas SVG/`NOTE_assets`, Note Splashes animados, íconos y barra de vida `.png/.svg`
 │               │   └── gameplay_gfx_ops.rs # JNI de compilación incremental, simulación gameplay `BFGP` v2, debug y probe GPU (`gfx`)
 │               └── session/             # `EngineSession` modularizado por responsabilidad (sin caché RGBA duplicado)
 │                   ├── mod.rs           # Struct `EngineSession` (incl. `auto_audio_offset_ms`), rutas `compiled_cache/<id>/` y `audio_cache/`, cuota de caché y helpers
-│                   ├── dto.rs           # DTOs hacia Kotlin (incl. `devApiVersion`, `currentDevApiVersion`, `devApiLabel`, `autoAudioOffsetMs`, `CountdownStepSnapshotJson`, `StageCameraSlotSnapshotJson`, `cameraSlot`, `repacked_entity_ids`, `compiled_texture_pages`, `texture_pixel_formats`, `timeline_windows`, `page_index`)
+│                   ├── dto.rs           # DTOs hacia Kotlin (incl. `devApiVersion`, `noteSplash`, `healthBar*`, `autoAudioOffsetMs`, `CountdownStepSnapshotJson`, `StageCameraSlotSnapshotJson`, `repacked_entity_ids`, `timeline_windows`)
 │                   ├── countdown_ops.rs # Importación/limpieza/preview de PNG/ASTC/WebP, Sparrow `.xml` y voces separadas `2 · 1 · ¡YA!`
 │                   ├── editor_ops/        # Operaciones de edición de `EngineSession` divididas por dominio
 │                   │   ├── mod.rs         # Coordinador `editor_ops`, metadatos del proyecto y migración `upgrade_dev_api_version`
@@ -159,26 +160,26 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   ├── audio_ops.rs   # Importación/eliminación de hasta 3 pistas, ganancia/mute y adaptador acústico
 │                   │   ├── stage_ops.rs   # Alta, eliminación individual, vaciado de escena, transformaciones e importación `stages/*`
 │                   │   ├── camera_ops.rs  # Multicámara (`Cam 0..3+`), viñeta lateral y sincronización hacia `camera_system.lua`
-│                   │   └── script_skin_ops.rs # Scripts Lua/TS/JS y skins SVG/Sparrow (`NOTE_assets`, barra, íconos, ratings, splash)
+│                   │   └── script_skin_ops.rs # Scripts Lua/TS/JS y skins (`NOTE_assets`, Note Splashes Psych/Codename/V-Slice/Animate, barra de vida `.png/.svg`, íconos, ratings)
 │                   ├── gfx_probe.rs     # Sondeo dinámico `dlopen` en Android 32/64b de `libEGL.so`, `libGLESv2.so`, `libGLESv3.so` y `libvulkan.so`
 │                   ├── sprite_ops.rs    # Importación PNG/ASTC/WebP, Sparrow XML, Animate, auto-dimensionado en escenario, `import_character_config` y `set_entity_anim_offset`
-│                   ├── persistence_ops.rs # Guardado/carga (normalización de atlas, ranuras `Cam 0..2`, assets countdown y limpieza de cachés v7), adopción `assets/`, GC, `.bfaud` y Vanilla `.mod`
+│                   ├── persistence_ops.rs # Guardado/carga (normalización de atlas, ranuras `Cam 0..2`, assets countdown/splash/barra y limpieza de cachés antiguos), adopción `assets/`, GC, `.bfaud` y Vanilla `.mod`
 │                   └── gameplay_ops/      # Compilación incremental y simulación de gameplay modularizada
-│                       ├── mod.rs         # Coordinador `start/pause/stop/retry_game_over/trigger_test_game_over`, colas ordenadas de timeline y BFGP v2 (`168B`)
+│                       ├── mod.rs         # Coordinador `start/pause/stop/retry_game_over/trigger_test_game_over`, colas ordenadas de timeline y BFGP v2 (`168B` + cola HB `21B`)
 │                       ├── hot_compile_ops.rs # `hot_compile_with_progress_and_viewport` en `compiled_cache/<projectId>/` (omite mezcla WAV si adaptador `f32` está activo) con cuota y desalojo LRU
 │                       ├── audio_adapt_ops.rs # Fase independiente post-compilación: sondeo hardware + EBU R128/FFT + plan DSP + actualización `auto_audio_offset_ms`
 │                       ├── script_sync/   # Sincronización Lua/QuickJS dividida por responsabilidad
 │                       │   ├── mod.rs     # Reexportaciones internas de `script_sync`
-│                       │   ├── props.rs   # Lectura/escritura de propiedades (`entities`/`dynamics`/`strums`) y `sync_script_host_state`
-│                       │   ├── tweens_timers.rs # Curvas `eval_ease`, avance de temporizadores y tweens por frame
+│                       │   ├── props.rs   # Lectura/escritura de propiedades (`entities`/`dynamics`/`strums`/`healthBar*`) y `sync_script_host_state`
+│                       │   ├── tweens_timers.rs # Curvas `eval_ease`, avance de temporizadores y tweens por frame (incl. `HealthBarOffset`)
 │                       │   ├── camera_commands.rs # Comandos `ScriptCommand` de cámara multicámara y viñeta lateral
-│                       │   └── command_handlers.rs # Drenaje de `ScriptCommand` (HUD, dinámicos, audio, swaps RAM, Game Over y logs)
+│                       │   └── command_handlers.rs # Drenaje de `ScriptCommand` (HUD, barra de vida, dinámicos, audio, swaps RAM, Game Over y logs)
 │                       ├── simulation/    # Simulación por frame modularizada (`step_gameplay_internal`)
 │                       │   ├── mod.rs     # Orquestador del tick (`StepSimOutput`, reloj BPM con `audio_offset_ms + auto_audio_offset_ms`, cuenta regresiva, hooks y arena)
 │                       │   ├── timeline_ram.rs # Precarga anticipada (4 s) y retiro seguro en RAM según cola temporal compilada
 │                       │   ├── camera_runtime.rs # Multicámara por sección/beat, acciones `chart.json` y seguimiento `lerp` con clamping
 │                       │   └── note_judge.rs # Evaluación de notas (`Sick`/`Good`/`Bad`/`Miss`), sostenidas y notas especiales X
-│                       └── packet_encoder.rs # Serialización JSON y binaria `BFGP` v2 (`168B` + bits 8..15 `page_index`, bits 9..14 GameOver/Debug/`vignetteOverHud`, offsets `152..168` viñeta y `noteKindCode`)
+│                       └── packet_encoder.rs # Serialización JSON y binaria `BFGP` v2 (`168B` + bit `1<<22` cola barra de vida `21B`, bits `page_index`, GameOver/Debug/`vignetteOverHud`, `noteKindCode`)
 │
 ├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Material 3)
 │   ├── settings.gradle.kts
@@ -257,9 +258,9 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   └── CodeEditorWithLineNumbers.kt # Editor de código Compose puro con números de línea 1:1, coloreado sintáctico y barra rápida móvil
 │                   ├── popups/
 │                   │   ├── AppUpdateDialog.kt       # Modal de actualización estable desde GitHub Releases con progreso y activación del instalador APK
-│                   │   ├── ArrowSkinDialog.kt       # Modal para personalizar flechas `.svg` o importar 2 pasos `NOTE_assets.png + .xml` (+ vista Nota X)
+│                   │   ├── ArrowSkinDialog.kt       # Modal para personalizar flechas `.svg`, `NOTE_assets.png + .xml` y **Note Splashes Animados** (Psych/Codename/V-Slice/Animate + controles FPS/Escala/Alfa/Offset)
 │                   │   ├── ChangelogWelcomeDialog.kt# Modal automático al primer inicio de cada versión conectado con `CHANGELOG.md`
-│                   │   ├── CharacterIconsDialog.kt  # Modal para íconos normal/perdiendo (auto-split 2-frame) y barra de vida .svg
+│                   │   ├── CharacterIconsDialog.kt  # Modal para íconos normal/perdiendo (auto-split 2-frame), barra de vida `.png/.svg` con vista de cavidad y colores por personaje/proyecto
 │                   │   ├── CountdownAssetsDialog.kt # Modal 2 · 1 · ¡YA! (imagen/XML por paso + voz/SFX separada + botón Probar)
 │                   │   ├── DevApiDialog.kt          # Modal de "API de desarrollo": muestra versión del mod, historial y migración segura a v2
 │                   │   ├── DialogueEditorDialog.kt  # Modal opcional de diálogos pre-canción: importa Psych/V-Slice/Codename, edita líneas y exporta `.json`
@@ -318,11 +319,11 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                           ├── ArrowPaletteExtractor.kt    # Extractor de paleta dominante por carril de flechas para teñir *Note Splash* y acentos HUD
 │                           ├── GameplayDialogueOverlay.kt  # Overlay opcional pre-canción estilo FNF (máquina de escribir, íconos, cajas, cámara al hablante y botón Saltar)
 │                           ├── GameplayVideoOverlay.kt     # Capa Canvas 2D (`TextureView` + `Matrix`) + botón discreto **Saltar video** en las 3 capas
-│                           ├── GameplayRenderPrimitives.kt # Pools sin GC, `GameplayTouchMaskState` y geometría de carriles
-│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + quad OES de video + `GlRenderSnapshot` (`renderLock`) + `GameplayGlesSurface` (fit 16:9 centrado)
-│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, omite fondos bajo video capa 0, foco Game Over, notas y Splash)
+│                           ├── GameplayRenderPrimitives.kt # Pools sin GC, `GameplayTouchMaskState`, instancias de Note Splash animado y geometría de carriles
+│                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + Note Splashes animados + quad OES de video + `GlRenderSnapshot` (`renderLock`)
+│                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, omite fondos bajo video capa 0, foco Game Over, notas y Note Splashes animados)
 │                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles alineada 1:1 en pantallas anchas (desactivada durante video bloqueante/diálogo/pausa/fin/Game Over)
-│                           └── GameplayHudOverlay.kt       # HUD SVG, overlay Game Over (toque para reintentar), overlay Debug RAM/FPS y Pausa Debug
+│                           └── GameplayHudOverlay.kt       # HUD SVG, barra de vida personalizada `.png/.svg` con cavidad/colores/offset/alpha, Game Over, Debug RAM/FPS y Pausa Debug
 │
 ├── skills/beatforge_ai/                 # Skills modulares `.md` incluidos en assets Android para el Asistente IA
 │   ├── 01_scripting_api/SKILL.md        # Callbacks, Watchdog, HUD/FX, audio, tweens, timers y objetos dinámicos
@@ -334,9 +335,9 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── assets/arrows/                   # Flechas SVG originales libres de derechos (`left`, `down`, `up`, `right`, `hurt_x`)
 │   ├── samples/                         # Scripts de muestra (.lua, .ts, .js)
 │   └── ts/src/
-│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`switchCamera`, `setCameraFollowPos`, `getGfSection`, `setCameraVignette`, `playVideo`, `stopVideo`, `preloadVideo`, `isVideoPlaying`, `triggerGameOver`, `noteType`)
-│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI (`isRemoteReleaseNewer`, `selectBestApkAsset`), API de desarrollo, resolución GPU, parches parciales, multicámara + viñeta, UI Blackout, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2 (incl. máscara/paquete de video)
-│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test`
+│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`setHealthBarColors`, `setHealthBarVisible`, `setHealthBarOffset`, `tweenHealthBarOffset`, `switchCamera`, `setCameraVignette`, `playVideo`, `triggerGameOver`, `noteType`)
+│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI, Note Splashes/Barra de vida (`detectHealthBarFillInsetsFromRgba`, `parseNoteSplashConfigSummary`), `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2 (incl. `1<<22` barra de vida y `1<<24` video)
+│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test` (96 tests)
 │
 ├── branding/                            # Recursos gráficos vectoriales maestros e íconos PNG de tienda/miniatura
 │   ├── generate_pngs.mjs                # Conversor automático SVG -> PNG (resvg-js) para Android y tiendas

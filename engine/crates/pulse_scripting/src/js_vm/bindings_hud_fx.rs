@@ -4,7 +4,7 @@
 //! precarga IO, swaps de escenario y game over.
 
 use super::JsVmError;
-use crate::bridge::{ScriptCommand, ScriptHostState, parse_color_argb};
+use crate::bridge::{ScriptCommand, ScriptHostState, parse_color_argb, parse_optional_color_argb};
 use rquickjs::{Ctx, Function, Object};
 use std::sync::Arc;
 
@@ -175,6 +175,92 @@ pub(super) fn register_hud_fx_bindings<'js>(
     {
         let h = Arc::clone(host);
         bind_js!("getHudZoom", move || -> f32 { *h.hud_zoom.lock() });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("__nativeSetHealthBarColors", move |opp_raw: String, plr_raw: String| {
+            let opponent_argb = parse_optional_color_argb(&opp_raw);
+            let player_argb = parse_optional_color_argb(&plr_raw);
+            *h.health_bar_opp_color.lock() = opponent_argb;
+            *h.health_bar_plr_color.lock() = player_argb;
+            h.push_command(ScriptCommand::SetHealthBarColors {
+                opponent_argb,
+                player_argb,
+            });
+        });
+        let _: rquickjs::Value = ctx
+            .eval(
+                "function __bfNormHbCol(c){if(c===undefined||c===null)return '';if(Array.isArray(c)&&c.length>=3)return Math.round(Number(c[0])||0)+','+Math.round(Number(c[1])||0)+','+Math.round(Number(c[2])||0);if(typeof c==='number'&&isFinite(c))return '0x'+((Math.floor(c)>>>0)&0xFFFFFF).toString(16).padStart(6,'0');return String(c);} globalThis.setHealthBarColors=function(opp,plr){__nativeSetHealthBarColors(__bfNormHbCol(opp),__bfNormHbCol(plr));};",
+            )
+            .map_err(|e| JsVmError::Eval(e.to_string()))?;
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("setHealthBarVisible", move |visible: bool| {
+            *h.health_bar_visible.lock() = visible;
+            h.push_command(ScriptCommand::SetHealthBarVisible(visible));
+        });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("getHealthBarVisible", move || -> bool { *h.health_bar_visible.lock() });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("setHealthBarAlpha", move |alpha: f32| {
+            if alpha.is_finite() {
+                let clamped = alpha.clamp(0.0, 1.0);
+                *h.health_bar_alpha.lock() = clamped;
+                h.push_command(ScriptCommand::SetHealthBarAlpha(clamped));
+            }
+        });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("getHealthBarAlpha", move || -> f32 { *h.health_bar_alpha.lock() });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("__nativeSetHealthBarOffset", move |x: f32, y: f32| {
+            let cx = if x.is_finite() { x.clamp(-800.0, 800.0) } else { 0.0 };
+            let cy = if y.is_finite() { y.clamp(-450.0, 450.0) } else { 0.0 };
+            *h.health_bar_offset_x.lock() = cx;
+            *h.health_bar_offset_y.lock() = cy;
+            h.push_command(ScriptCommand::SetHealthBarOffset { x: cx, y: cy });
+        });
+        let _: rquickjs::Value = ctx
+            .eval(
+                "globalThis.setHealthBarOffset=function(x,y){__nativeSetHealthBarOffset(Number(x)||0, y===undefined||y===null?0:(Number(y)||0));};",
+            )
+            .map_err(|e| JsVmError::Eval(e.to_string()))?;
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("getHealthBarOffsetX", move || -> f32 { *h.health_bar_offset_x.lock() });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!("getHealthBarOffsetY", move || -> f32 { *h.health_bar_offset_y.lock() });
+    }
+    {
+        let h = Arc::clone(host);
+        bind_js!(
+            "__nativeTweenHealthBarOffset",
+            move |tag: String, x: f32, y: f32, dur: f32, ease: String| {
+                h.push_command(ScriptCommand::TweenHealthBarOffset {
+                    tag,
+                    x: if x.is_finite() { x.clamp(-800.0, 800.0) } else { 0.0 },
+                    y: if y.is_finite() { y.clamp(-450.0, 450.0) } else { 0.0 },
+                    duration_sec: if dur.is_finite() { dur.max(0.0) } else { 0.0 },
+                    ease,
+                });
+            }
+        );
+        let _: rquickjs::Value = ctx
+            .eval(
+                "globalThis.tweenHealthBarOffset=function(tag,x,y,dur,ease){__nativeTweenHealthBarOffset(String(tag||''),Number(x)||0,Number(y)||0,Number(dur)||0,ease==null?'linear':String(ease));};",
+            )
+            .map_err(|e| JsVmError::Eval(e.to_string()))?;
     }
     {
         let h = Arc::clone(host);

@@ -316,6 +316,36 @@ pub fn import_project_vanilla_mod(
     }
     proj.dialogue.sanitize();
 
+    remap_imported_rel_path(&mut proj.note_splash.raw_image_path, &staging_dir)?;
+    remap_imported_rel_path(&mut proj.note_splash.image_path, &staging_dir)?;
+    if proj.note_splash.image_path.is_none() {
+        if let Some(raw_sp) = proj.note_splash.raw_image_path.as_ref() {
+            if raw_sp.is_file() && is_astc_path(raw_sp) {
+                let decoded = load_sprite_image(raw_sp)?;
+                let dec_dir = staging_dir.join("textures").join("decoded_textures");
+                let out_webp = dec_dir.join("note_splashes.webp");
+                save_lossless_webp(&decoded, &out_webp)?;
+                proj.note_splash.image_path = Some(out_webp);
+                decoded_astc_count += 1;
+            }
+        }
+    }
+
+    remap_imported_rel_path(&mut proj.health_bar_raw_image_path, &staging_dir)?;
+    remap_imported_rel_path(&mut proj.health_bar_image_path, &staging_dir)?;
+    if proj.health_bar_image_path.is_none() {
+        if let Some(raw_hb) = proj.health_bar_raw_image_path.as_ref() {
+            if raw_hb.is_file() && is_astc_path(raw_hb) {
+                let decoded = load_sprite_image(raw_hb)?;
+                let dec_dir = staging_dir.join("textures").join("decoded_textures");
+                let out_webp = dec_dir.join("health_bar.webp");
+                save_lossless_webp(&decoded, &out_webp)?;
+                proj.health_bar_image_path = Some(out_webp);
+                decoded_astc_count += 1;
+            }
+        }
+    }
+
     // Reemplazar prefijo `staging_dir` -> `target_project_dir` antes de grabar `project.json`
     let swap_prefix = |slot: &mut Option<PathBuf>| {
         if let Some(cur) = slot.as_ref() {
@@ -346,6 +376,10 @@ pub fn import_project_vanilla_mod(
     for portrait in &mut proj.dialogue.portraits {
         swap_prefix(&mut portrait.image_path);
     }
+    swap_prefix(&mut proj.note_splash.raw_image_path);
+    swap_prefix(&mut proj.note_splash.image_path);
+    swap_prefix(&mut proj.health_bar_raw_image_path);
+    swap_prefix(&mut proj.health_bar_image_path);
 
     proj.ensure_camera_script();
     proj.ensure_stage_events_script();

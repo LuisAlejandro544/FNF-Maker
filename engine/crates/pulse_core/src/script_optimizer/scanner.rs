@@ -63,6 +63,15 @@ const NECESSARY_ENGINE_APIS: &[&str] = &[
     "stopVideo",
     "preloadVideo",
     "isVideoPlaying",
+    "setHealthBarColors",
+    "setHealthBarVisible",
+    "getHealthBarVisible",
+    "setHealthBarOffset",
+    "getHealthBarOffsetX",
+    "getHealthBarOffsetY",
+    "setHealthBarAlpha",
+    "getHealthBarAlpha",
+    "tweenHealthBarOffset",
 ];
 
 fn strip_comments_for_api_scan(body: &str) -> String {

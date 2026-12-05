@@ -3,9 +3,40 @@
 //! HUD y flechas, gráficos/textos dinámicos, tweens, timers, audio, flashes, precarga IO,
 //! swaps de escenario y game over.
 
-use crate::bridge::{ScriptCommand, ScriptHostState, parse_color_argb};
-use mlua::{Lua, Result, Table};
+use crate::bridge::{ScriptCommand, ScriptHostState, parse_color_argb, parse_optional_color_argb};
+use mlua::{Lua, Result, Table, Value};
 use std::sync::Arc;
+
+fn lua_value_to_opt_argb(val: Value) -> Option<u32> {
+    match val {
+        Value::Nil => None,
+        Value::String(s) => s
+            .to_str()
+            .ok()
+            .and_then(|txt| parse_optional_color_argb(&txt)),
+        Value::Integer(i) => {
+            if i < 0 {
+                None
+            } else {
+                Some(0xFF00_0000 | ((i as u32) & 0x00FF_FFFF))
+            }
+        }
+        Value::Number(n) => {
+            if n.is_finite() && n >= 0.0 {
+                Some(0xFF00_0000 | (((n.round() as u64) as u32) & 0x00FF_FFFF))
+            } else {
+                None
+            }
+        }
+        Value::Table(t) => {
+            let r = t.get::<f64>(1).ok()?.round().clamp(0.0, 255.0) as u8;
+            let g = t.get::<f64>(2).ok()?.round().clamp(0.0, 255.0) as u8;
+            let b = t.get::<f64>(3).ok()?.round().clamp(0.0, 255.0) as u8;
+            Some(pulse_core::rgb_to_argb_u32([r, g, b]))
+        }
+        _ => None,
+    }
+}
 
 pub(super) fn register_hud_fx_bindings(
     lua: &Lua,
@@ -229,6 +260,111 @@ pub(super) fn register_hud_fx_bindings(
         globals.set(
             "getHudZoom",
             lua.create_function(move |_, ()| Ok(*h.hud_zoom.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "setHealthBarColors",
+            lua.create_function(move |_, (opp, plr): (Value, Value)| {
+                let opponent_argb = lua_value_to_opt_argb(opp);
+                let player_argb = lua_value_to_opt_argb(plr);
+                *h.health_bar_opp_color.lock() = opponent_argb;
+                *h.health_bar_plr_color.lock() = player_argb;
+                h.push_command(ScriptCommand::SetHealthBarColors {
+                    opponent_argb,
+                    player_argb,
+                });
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "setHealthBarVisible",
+            lua.create_function(move |_, visible: bool| {
+                *h.health_bar_visible.lock() = visible;
+                h.push_command(ScriptCommand::SetHealthBarVisible(visible));
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "getHealthBarVisible",
+            lua.create_function(move |_, ()| Ok(*h.health_bar_visible.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "setHealthBarAlpha",
+            lua.create_function(move |_, alpha: f32| {
+                if alpha.is_finite() {
+                    let clamped = alpha.clamp(0.0, 1.0);
+                    *h.health_bar_alpha.lock() = clamped;
+                    h.push_command(ScriptCommand::SetHealthBarAlpha(clamped));
+                }
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "getHealthBarAlpha",
+            lua.create_function(move |_, ()| Ok(*h.health_bar_alpha.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "setHealthBarOffset",
+            lua.create_function(move |_, (x, y): (f32, Option<f32>)| {
+                let cx = if x.is_finite() { x.clamp(-800.0, 800.0) } else { 0.0 };
+                let cy = match y {
+                    Some(vy) if vy.is_finite() => vy.clamp(-450.0, 450.0),
+                    _ => 0.0,
+                };
+                *h.health_bar_offset_x.lock() = cx;
+                *h.health_bar_offset_y.lock() = cy;
+                h.push_command(ScriptCommand::SetHealthBarOffset { x: cx, y: cy });
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "getHealthBarOffsetX",
+            lua.create_function(move |_, ()| Ok(*h.health_bar_offset_x.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "getHealthBarOffsetY",
+            lua.create_function(move |_, ()| Ok(*h.health_bar_offset_y.lock()))?,
+        )?;
+    }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "tweenHealthBarOffset",
+            lua.create_function(
+                move |_, (tag, x, y, dur, ease): (String, f32, f32, f32, Option<String>)| {
+                    h.push_command(ScriptCommand::TweenHealthBarOffset {
+                        tag,
+                        x: if x.is_finite() { x.clamp(-800.0, 800.0) } else { 0.0 },
+                        y: if y.is_finite() { y.clamp(-450.0, 450.0) } else { 0.0 },
+                        duration_sec: if dur.is_finite() { dur.max(0.0) } else { 0.0 },
+                        ease: ease.unwrap_or_else(|| "linear".to_string()),
+                    });
+                    Ok(())
+                },
+            )?,
         )?;
     }
     {

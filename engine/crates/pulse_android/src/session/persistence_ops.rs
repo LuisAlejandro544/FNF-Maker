@@ -154,6 +154,18 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             out.insert(normalize_path_key(p));
         }
     }
+    if let Some(p) = &project.health_bar_image_path {
+        out.insert(normalize_path_key(p));
+    }
+    if let Some(p) = &project.health_bar_raw_image_path {
+        out.insert(normalize_path_key(p));
+    }
+    if let Some(p) = &project.note_splash.image_path {
+        out.insert(normalize_path_key(p));
+    }
+    if let Some(p) = &project.note_splash.raw_image_path {
+        out.insert(normalize_path_key(p));
+    }
 }
 
 fn rewrite_prefix_if_matched(
@@ -314,7 +326,7 @@ impl EngineSession {
         let mut active_refs = HashSet::new();
         collect_project_binary_paths(&self.project, &mut active_refs);
 
-        for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue"] {
+        for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue", "splashes", "hud"] {
             let dir = self.project_assets_dir().join(sub);
             if let Ok(entries) = std::fs::read_dir(&dir) {
                 for entry in entries.flatten() {
@@ -630,6 +642,11 @@ impl EngineSession {
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
         self.texture_pixel_formats.clear();
+        self.compiled_countdown_paths.clear();
+        self.compiled_icon_normal_paths.clear();
+        self.compiled_icon_losing_paths.clear();
+        self.compiled_splash_path = None;
+        self.compiled_health_bar_path = None;
         self.last_compile_report = None;
         self.last_timeline_windows.clear();
         self.invalidate_adapted_audio();
@@ -659,6 +676,11 @@ impl EngineSession {
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
         self.texture_pixel_formats.clear();
+        self.compiled_countdown_paths.clear();
+        self.compiled_icon_normal_paths.clear();
+        self.compiled_icon_losing_paths.clear();
+        self.compiled_splash_path = None;
+        self.compiled_health_bar_path = None;
         self.last_compile_report = None;
         self.last_timeline_windows.clear();
         self.invalidate_adapted_audio();
@@ -714,7 +736,7 @@ impl EngineSession {
             }
         }
         if old_assets_dir.exists() {
-            for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue"] {
+            for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue", "splashes", "hud"] {
                 copy_flat_dir_files(&old_assets_dir.join(sub), &new_assets_dir.join(sub));
             }
         }
@@ -738,6 +760,36 @@ impl EngineSession {
         for portrait in &mut cloned.dialogue.portraits {
             rewrite_prefix_if_matched(&mut portrait.image_path, &old_assets_dir, &new_assets_dir);
         }
+        rewrite_prefix_if_matched(
+            &mut cloned.health_bar_image_path,
+            &old_tex_dir,
+            &new_tex_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.health_bar_image_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.health_bar_raw_image_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.note_splash.image_path,
+            &old_tex_dir,
+            &new_tex_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.note_splash.image_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
+        rewrite_prefix_if_matched(
+            &mut cloned.note_splash.raw_image_path,
+            &old_assets_dir,
+            &new_assets_dir,
+        );
         rewrite_prefix_if_matched(
             &mut cloned.videos.intro.file_path,
             &old_assets_dir,
@@ -764,6 +816,11 @@ impl EngineSession {
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
         self.texture_pixel_formats.clear();
+        self.compiled_countdown_paths.clear();
+        self.compiled_icon_normal_paths.clear();
+        self.compiled_icon_losing_paths.clear();
+        self.compiled_splash_path = None;
+        self.compiled_health_bar_path = None;
         self.last_compile_report = None;
         self.last_timeline_windows.clear();
         self.invalidate_adapted_audio();
@@ -795,6 +852,11 @@ impl EngineSession {
             self.compiled_texture_paths.clear();
             self.compiled_texture_pages.clear();
             self.texture_pixel_formats.clear();
+            self.compiled_countdown_paths.clear();
+            self.compiled_icon_normal_paths.clear();
+            self.compiled_icon_losing_paths.clear();
+            self.compiled_splash_path = None;
+            self.compiled_health_bar_path = None;
             self.last_compile_report = None;
             self.last_timeline_windows.clear();
             self.invalidate_adapted_audio();
@@ -918,6 +980,11 @@ impl EngineSession {
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
         self.texture_pixel_formats.clear();
+        self.compiled_countdown_paths.clear();
+        self.compiled_icon_normal_paths.clear();
+        self.compiled_icon_losing_paths.clear();
+        self.compiled_splash_path = None;
+        self.compiled_health_bar_path = None;
         self.last_compile_report = None;
         self.last_timeline_windows.clear();
         self.invalidate_adapted_audio();

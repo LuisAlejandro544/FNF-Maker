@@ -28,6 +28,52 @@ internal class StageAssetsEditorDelegate(
         }
     }
 
+    fun setHealthBarColorOverrides(opponentHex: String, playerHex: String) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeSetHealthBarColorOverrides(opponentHex, playerHex)
+            )
+            helper.refreshProjectsInternal()
+        }
+    }
+
+    fun setEntityHealthBarColor(entityId: String, colorHex: String) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeSetEntityHealthBarColor(entityId, colorHex)
+            )
+            helper.refreshProjectsInternal()
+        }
+    }
+
+    fun updateNoteSplashSettings(
+        enabled: Boolean,
+        fps: Float,
+        scale: Float,
+        alpha: Float,
+        offsetX: Float,
+        offsetY: Float,
+        tintByLane: Boolean,
+        antialiasing: Boolean
+    ) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(
+                NativeEngineBridge.nativeUpdateNoteSplashSettings(
+                    enabled, fps, scale, alpha, offsetX, offsetY, tintByLane, antialiasing
+                ),
+                silentOk = true
+            )
+        }
+    }
+
+    fun clearNoteSplash() {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(NativeEngineBridge.nativeClearNoteSplash())
+            helper.reloadNoteSplashBitmap()
+            helper.refreshProjectsInternal()
+        }
+    }
+
     fun restoreDefaultArrowSvg() {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.applyActionJson(NativeEngineBridge.nativeRestoreDefaultArrowSvg())

@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -38,6 +39,7 @@ import com.funkyanvil.mobile.MutableDynamicDrawable
 import com.funkyanvil.mobile.MutableGameplayEntity
 import com.funkyanvil.mobile.MutableStrumOverride
 import com.funkyanvil.mobile.MutableVisibleNote
+import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.gfx.Gles2dBatch
 import com.funkyanvil.mobile.gfx.GlesTextureCache
 import com.funkyanvil.mobile.gfx.GlesVideoQuadDrawer
@@ -244,6 +246,8 @@ internal class GameplayGlesRenderer(
     @Volatile var hurtArrowXBitmap: ImageBitmap? = null
     @Volatile var ratingBitmaps: Map<Int, ImageBitmap> = emptyMap()
     @Volatile var noteSplashBitmap: ImageBitmap? = null
+    @Volatile var noteSplash: NoteSplashSnapshot = NoteSplashSnapshot()
+    @Volatile var customSplashBitmap: LoadedEntityBitmap? = null
     @Volatile var lanePalettes: List<ArrowLanePalette> = emptyList()
     @Volatile var densityPx: Float = 2f
     @Volatile var eglRequestedMajor: Int = 3
@@ -380,6 +384,7 @@ internal class GameplayGlesRenderer(
         texCache.getOrUploadBitmap(hurtArrowXBitmap)
         for (bmp in ratingBitmaps.values) texCache.getOrUploadBitmap(bmp)
         texCache.getOrUploadBitmap(noteSplashBitmap)
+        texCache.getOrUploadBitmap(customSplashBitmap?.bitmap)
         for (loaded in compiledBitmapsByIndex) {
             if (loaded != null) {
                 texCache.getOrUploadBitmap(loaded.bitmap)
@@ -411,6 +416,7 @@ internal class GameplayGlesRenderer(
         if (snap.splashEventId != splashPool.lastEventId) {
             splashPool.lastEventId = snap.splashEventId
             val slot = splashPool.slots[splashPool.cursor and 7]
+            slot.variantIndex = splashPool.cursor
             splashPool.cursor += 1
             slot.active = true
             slot.lane = snap.splashLane.coerceIn(0, 3)
@@ -1000,42 +1006,146 @@ internal class GameplayGlesRenderer(
                 batch.popMatrix()
             }
 
-            val splashTex = texCache.getOrUploadBitmap(noteSplashBitmap)
-            for (sIdx in splashPool.slots.indices) {
-                val slot = splashPool.slots[sIdx]
-                if (!slot.active) continue
-                val ageSec = ((nowNs - slot.startNano) / 1_000_000_000.0).toFloat()
-                if (ageSec >= 0.28f) {
-                    slot.active = false
-                    continue
-                }
-                val lane = slot.lane.coerceIn(0, 3)
-                val plrOv = snap.strumOverrides[4 + lane]
-                val splashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
-                val splashY = basePlrY + plrOv.offsetY * u
-                val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
-                val splashAlpha = ((1f - progress * progress) * globalArrowsAlpha).coerceIn(0f, 1f)
-                val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * plrOv.scale
-                val laneColor = curPalettes.getOrNull(lane)?.splashColor ?: StudioColors.LaneColors[lane]
-
-                if (splashTex != null) {
-                    val halfSplash = splashSize * 0.5f
-                    batch.pushMatrix()
-                    batch.rotateDeg(slot.angleOffset + progress * 35f, splashX, splashY)
-                    batch.drawTexturedQuad(
-                        texId = splashTex.texId,
-                        left = splashX - halfSplash,
-                        top = splashY - halfSplash,
-                        width = splashSize.coerceAtLeast(4f),
-                        height = splashSize.coerceAtLeast(4f),
-                        tintR = laneColor.red,
-                        tintG = laneColor.green,
-                        tintB = laneColor.blue,
-                        alpha = splashAlpha * 0.94f
-                    )
-                    batch.popMatrix()
+            val curSplashConfig = noteSplash
+            if (curSplashConfig.enabled) {
+                val curCustomSplash = customSplashBitmap?.takeIf { !it.bitmap.asAndroidBitmap().isRecycled }
+                val customSplashTex = if (curSplashConfig.hasCustomAtlas && curCustomSplash != null) {
+                    texCache.getOrUploadBitmap(curCustomSplash.bitmap)
                 } else {
-                    batch.drawCircleRing(splashX, splashY, splashSize * 0.45f, laneColor.toArgb(), splashAlpha * 0.7f)
+                    null
+                }
+                val fallbackSplashTex = texCache.getOrUploadBitmap(noteSplashBitmap)
+                val globalSplashScale = curSplashConfig.scale.coerceIn(0.2f, 4f)
+                val globalSplashAlpha = curSplashConfig.alpha.coerceIn(0f, 1f)
+
+                for (sIdx in splashPool.slots.indices) {
+                    val slot = splashPool.slots[sIdx]
+                    if (!slot.active) continue
+                    val ageSec = ((nowNs - slot.startNano) / 1_000_000_000.0).toFloat()
+                    val lane = slot.lane.coerceIn(0, 3)
+                    val plrOv = snap.strumOverrides[4 + lane]
+                    val baseSplashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
+                    val baseSplashY = basePlrY + plrOv.offsetY * u
+                    val laneColor = curPalettes.getOrNull(lane)?.splashColor ?: StudioColors.LaneColors[lane]
+
+                    val variants = curSplashConfig.laneVariants.getOrNull(lane)
+                    if (curSplashConfig.hasCustomAtlas && curCustomSplash != null && customSplashTex != null && !variants.isNullOrEmpty()) {
+                        val safeVarIdx = ((slot.variantIndex % variants.size) + variants.size) % variants.size
+                        val variant = variants[safeVarIdx]
+                        if (variant.frames.isEmpty()) {
+                            slot.active = false
+                            continue
+                        }
+                        val fps = (if (variant.fps > 1f) variant.fps else curSplashConfig.fps).coerceIn(4f, 120f)
+                        val durationSec = variant.frames.size.toFloat() / fps
+                        if (ageSec >= durationSec) {
+                            slot.active = false
+                            continue
+                        }
+                        val frameIdx = (ageSec * fps).toInt().coerceIn(0, variant.frames.lastIndex)
+                        val frame = variant.frames[frameIdx]
+                        if (!frame.found || frame.width <= 0 || frame.height <= 0) continue
+
+                        val splashAlpha = (globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
+                        if (splashAlpha <= 0.005f) continue
+
+                        val splashX = baseSplashX + (curSplashConfig.offsetX + variant.offsetX) * u
+                        val splashY = baseSplashY + (curSplashConfig.offsetY + variant.offsetY) * u
+
+                        val scaleRatioX = customSplashTex.width.toFloat() / curCustomSplash.origWidth.coerceAtLeast(1).toFloat()
+                        val scaleRatioY = customSplashTex.height.toFloat() / curCustomSplash.origHeight.coerceAtLeast(1).toFloat()
+                        val srcX = (frame.x * scaleRatioX).roundToInt().coerceIn(0, customSplashTex.width - 1)
+                        val srcY = (frame.y * scaleRatioY).roundToInt().coerceIn(0, customSplashTex.height - 1)
+                        val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, customSplashTex.width - srcX)
+                        val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, customSplashTex.height - srcY)
+
+                        val visW = if (frame.rotated) frame.height else frame.width
+                        val visH = if (frame.rotated) frame.width else frame.height
+                        val logicalW = frame.frameWidth.coerceAtLeast(visW).toFloat().coerceAtLeast(1f)
+                        val logicalH = frame.frameHeight.coerceAtLeast(visH).toFloat().coerceAtLeast(1f)
+                        val boxSize = plrNoteSize * 2.15f * globalSplashScale * plrOv.scale
+                        val fit = boxSize / maxOf(logicalW, logicalH)
+
+                        val boxW = logicalW * fit
+                        val boxH = logicalH * fit
+                        val boxLeft = splashX - boxW * 0.5f
+                        val boxTop = splashY - boxH * 0.5f
+                        val visLeft = boxLeft + (-frame.frameX * fit)
+                        val visTop = boxTop + (-frame.frameY * fit)
+                        val frameCenterX = visLeft + (visW * fit) * 0.5f
+                        val frameCenterY = visTop + (visH * fit) * 0.5f
+
+                        val dstW = (frame.width * fit).coerceAtLeast(2f)
+                        val dstH = (frame.height * fit).coerceAtLeast(2f)
+                        val dstLeft = frameCenterX - dstW * 0.5f
+                        val dstTop = frameCenterY - dstH * 0.5f
+
+                        val u0 = srcX.toFloat() / customSplashTex.width.toFloat()
+                        val v0 = srcY.toFloat() / customSplashTex.height.toFloat()
+                        val u1 = (srcX + srcW).toFloat() / customSplashTex.width.toFloat()
+                        val v1 = (srcY + srcH).toFloat() / customSplashTex.height.toFloat()
+
+                        val tintR = if (curSplashConfig.tintByLane) laneColor.red else 1f
+                        val tintG = if (curSplashConfig.tintByLane) laneColor.green else 1f
+                        val tintB = if (curSplashConfig.tintByLane) laneColor.blue else 1f
+
+                        batch.pushMatrix()
+                        if (plrOv.angle != 0f) {
+                            batch.rotateDeg(plrOv.angle, splashX, splashY)
+                        }
+                        if (frame.rotated) {
+                            batch.rotateDeg(-90f, frameCenterX, frameCenterY)
+                        }
+                        batch.drawTexturedQuad(
+                            texId = customSplashTex.texId,
+                            left = dstLeft,
+                            top = dstTop,
+                            width = dstW,
+                            height = dstH,
+                            u0 = u0,
+                            v0 = v0,
+                            u1 = u1,
+                            v1 = v1,
+                            tintR = tintR,
+                            tintG = tintG,
+                            tintB = tintB,
+                            alpha = splashAlpha
+                        )
+                        batch.popMatrix()
+                    } else {
+                        if (ageSec >= 0.28f) {
+                            slot.active = false
+                            continue
+                        }
+                        val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
+                        val splashAlpha = ((1f - progress * progress) * globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
+                        val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * globalSplashScale * plrOv.scale
+                        val splashX = baseSplashX + curSplashConfig.offsetX * u
+                        val splashY = baseSplashY + curSplashConfig.offsetY * u
+                        val tintR = if (curSplashConfig.tintByLane) laneColor.red else 1f
+                        val tintG = if (curSplashConfig.tintByLane) laneColor.green else 1f
+                        val tintB = if (curSplashConfig.tintByLane) laneColor.blue else 1f
+
+                        if (fallbackSplashTex != null) {
+                            val halfSplash = splashSize * 0.5f
+                            batch.pushMatrix()
+                            batch.rotateDeg(slot.angleOffset + progress * 35f + plrOv.angle, splashX, splashY)
+                            batch.drawTexturedQuad(
+                                texId = fallbackSplashTex.texId,
+                                left = splashX - halfSplash,
+                                top = splashY - halfSplash,
+                                width = splashSize.coerceAtLeast(4f),
+                                height = splashSize.coerceAtLeast(4f),
+                                tintR = tintR,
+                                tintG = tintG,
+                                tintB = tintB,
+                                alpha = splashAlpha * 0.94f
+                            )
+                            batch.popMatrix()
+                        } else {
+                            batch.drawCircleRing(splashX, splashY, splashSize * 0.45f, laneColor.toArgb(), splashAlpha * 0.7f)
+                        }
+                    }
                 }
             }
         }
@@ -1208,6 +1318,8 @@ internal fun GameplayGlesSurface(
     hurtArrowXBitmap: ImageBitmap?,
     ratingBitmaps: Map<Int, ImageBitmap>,
     noteSplashBitmap: ImageBitmap?,
+    noteSplash: NoteSplashSnapshot = NoteSplashSnapshot(),
+    customSplashBitmap: LoadedEntityBitmap? = null,
     compiledBitmapsByIndex: List<LoadedEntityBitmap?>,
     ratingPool: RatingPopupPoolHolder,
     splashPool: SplashPoolHolder,
@@ -1251,6 +1363,8 @@ internal fun GameplayGlesSurface(
             renderer.hurtArrowXBitmap = hurtArrowXBitmap
             renderer.ratingBitmaps = ratingBitmaps
             renderer.noteSplashBitmap = noteSplashBitmap
+            renderer.noteSplash = noteSplash
+            renderer.customSplashBitmap = customSplashBitmap
             renderer.lanePalettes = lanePalettes
             renderer.videoNaturalW = videoNaturalWidth
             renderer.videoNaturalH = videoNaturalHeight
@@ -1277,13 +1391,16 @@ internal fun GameplayGlesSurface(
         }
 
         SideEffect {
-            val bitmapsChanged = renderer.compiledBitmapsByIndex !== compiledBitmapsByIndex
+            val bitmapsChanged = renderer.compiledBitmapsByIndex !== compiledBitmapsByIndex ||
+                renderer.customSplashBitmap !== customSplashBitmap
             renderer.compiledBitmapsByIndex = compiledBitmapsByIndex
             renderer.arrowBitmaps = arrowBitmaps
             renderer.receptorBitmaps = receptorBitmaps
             renderer.hurtArrowXBitmap = hurtArrowXBitmap
             renderer.ratingBitmaps = ratingBitmaps
             renderer.noteSplashBitmap = noteSplashBitmap
+            renderer.noteSplash = noteSplash
+            renderer.customSplashBitmap = customSplashBitmap
             renderer.lanePalettes = lanePalettes
             renderer.videoNaturalW = videoNaturalWidth
             renderer.videoNaturalH = videoNaturalHeight

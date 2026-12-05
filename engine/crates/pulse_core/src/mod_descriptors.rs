@@ -6,6 +6,7 @@
 
 use crate::sparrow::CharacterAnimKind;
 use crate::stage::EntityRole;
+use crate::svg_skin::parse_color_to_rgb;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -47,6 +48,8 @@ pub struct CharacterDescriptor {
     pub camera_position: Option<[f32; 2]>,
     pub scale: Option<f32>,
     pub flip_x: Option<bool>,
+    #[serde(default)]
+    pub healthbar_color: Option<[u8; 3]>,
     pub animations: Vec<CharacterAnimDescriptor>,
 }
 
@@ -372,6 +375,12 @@ fn parse_character_json_obj(obj: &serde_json::Map<String, Value>) -> Result<Char
         .get("isPlayer")
         .or_else(|| obj.get("is_player"))
         .and_then(|v| v.as_bool());
+    let healthbar_color = parse_rgb_val(
+        obj.get("healthbar_colors")
+            .or_else(|| obj.get("healthBarColors"))
+            .or_else(|| obj.get("healthbar_color"))
+            .or_else(|| obj.get("color")),
+    );
 
     let mut animations = Vec::new();
     if let Some(arr) = obj.get("animations").and_then(|v| v.as_array()) {
@@ -453,6 +462,7 @@ fn parse_character_json_obj(obj: &serde_json::Map<String, Value>) -> Result<Char
         camera_position,
         scale,
         flip_x,
+        healthbar_color,
         animations,
     })
 }
@@ -479,6 +489,10 @@ fn parse_character_xml_root(root: roxmltree::Node) -> Result<CharacterDescriptor
     let scale = parse_f32_opt(root.attribute("scale")).map(|s| s.clamp(0.05, 6.0));
     let flip_x = parse_bool_opt(root.attribute("flipX").or_else(|| root.attribute("flip_x")));
     let declared_is_player = parse_bool_opt(root.attribute("isPlayer"));
+    let healthbar_color = root
+        .attribute("color")
+        .or_else(|| root.attribute("healthbar_color"))
+        .and_then(parse_color_to_rgb);
 
     let mut animations = Vec::new();
     for node in root
@@ -528,6 +542,7 @@ fn parse_character_xml_root(root: roxmltree::Node) -> Result<CharacterDescriptor
         camera_position,
         scale,
         flip_x,
+        healthbar_color,
         animations,
     })
 }
@@ -787,6 +802,22 @@ fn parse_bool_opt(raw: Option<&str>) -> Option<bool> {
         "false" | "0" | "no" => Some(false),
         _ => None,
     }
+}
+
+fn parse_rgb_val(val: Option<&Value>) -> Option<[u8; 3]> {
+    let v = val?;
+    if let Some(arr) = v.as_array() {
+        if arr.len() >= 3 {
+            let r = parse_f32_val(arr.first())?.round().clamp(0.0, 255.0) as u8;
+            let g = parse_f32_val(arr.get(1))?.round().clamp(0.0, 255.0) as u8;
+            let b = parse_f32_val(arr.get(2))?.round().clamp(0.0, 255.0) as u8;
+            return Some([r, g, b]);
+        }
+    }
+    if let Some(s) = v.as_str() {
+        return parse_color_to_rgb(s);
+    }
+    None
 }
 
 #[cfg(test)]

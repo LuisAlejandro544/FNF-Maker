@@ -68,7 +68,53 @@ data class CompileReportSnapshot(
     val compiledCountdownPaths: Map<String, String> = emptyMap(),
     val compiledIconNormalPaths: Map<String, String> = emptyMap(),
     val compiledIconLosingPaths: Map<String, String> = emptyMap(),
+    val compiledSplashPath: String? = null,
+    val compiledHealthBarPath: String? = null,
     val timelineWindows: List<EntityLifecycleWindowSnapshot> = emptyList()
+)
+
+data class NoteSplashVariantSnapshot(
+    val name: String = "",
+    val prefix: String = "",
+    val fps: Float = 24f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val frames: List<SparrowFrameInfo> = emptyList()
+)
+
+data class NoteSplashSnapshot(
+    val enabled: Boolean = true,
+    val hasCustomAtlas: Boolean = false,
+    val skinName: String = "Destello Vectorial FNF",
+    val formatLabel: String = "Vectorial SVG",
+    val imagePath: String? = null,
+    val rawImagePath: String? = null,
+    val xmlName: String? = null,
+    val configName: String? = null,
+    val fps: Float = 24f,
+    val scale: Float = 1.0f,
+    val alpha: Float = 0.85f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val tintByLane: Boolean = true,
+    val antialiasing: Boolean = true,
+    val totalVariants: Int = 0,
+    val totalFrames: Int = 0,
+    val laneVariants: List<List<NoteSplashVariantSnapshot>> = List(4) { emptyList() }
+)
+
+data class HealthBarConfigSnapshot(
+    val hasCustomFrame: Boolean = false,
+    val isRaster: Boolean = false,
+    val customFramePath: String? = null,
+    val customFrameName: String? = null,
+    val fillInsets: List<Float> = listOf(0.014f, 0.22f, 0.014f, 0.22f),
+    val opponentColorHex: String = "#E11D48",
+    val playerColorHex: String = "#22C55E",
+    val opponentOverrideHex: String? = null,
+    val playerOverrideHex: String? = null,
+    val opponentEntityColorHex: String? = null,
+    val playerEntityColorHex: String? = null
 )
 
 data class VideoSlotSnapshot(
@@ -121,6 +167,8 @@ data class ProjectSnapshot(
     val customArrowPaths: Map<String, String> = emptyMap(),
     val hasCustomPngArrowSkin: Boolean = false,
     val healthBarSvgPath: String? = null,
+    val healthBar: HealthBarConfigSnapshot = HealthBarConfigSnapshot(),
+    val noteSplash: NoteSplashSnapshot = NoteSplashSnapshot(),
     val countdownSlots: List<CountdownStepSnapshot> = emptyList(),
     val dialogue: DialogueConfigSnapshot = DialogueConfigSnapshot(),
     val videos: ProjectVideosSnapshot = ProjectVideosSnapshot(),
@@ -241,6 +289,12 @@ data class GameplayStep(
     val hudVisible: Boolean = true,
     val hudOpacity: Float = 1f,
     val hudZoom: Float = 1f,
+    val healthBarVisible: Boolean = true,
+    val healthBarAlpha: Float = 1f,
+    val healthBarOffsetX: Float = 0f,
+    val healthBarOffsetY: Float = 0f,
+    val opponentHealthBarColorArgb: Long = 0xFFE11D48L,
+    val playerHealthBarColorArgb: Long = 0xFF22C55EL,
     val arrowsVisible: Boolean = true,
     val arrowsOpacity: Float = 1f,
     val screenBlackoutAlpha: Float = 0f,

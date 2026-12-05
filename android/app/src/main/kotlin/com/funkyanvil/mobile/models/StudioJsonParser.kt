@@ -152,6 +152,7 @@ object StudioJsonParser {
                         characterConfigPath = optNullableString(e, "characterConfigPath"),
                         iconNormalPath = optNullableString(e, "iconNormalPath"),
                         iconLosingPath = optNullableString(e, "iconLosingPath"),
+                        healthbarColorHex = optNullableString(e, "healthbarColorHex"),
                         x = e.optDouble("x", 0.0).toFloat(),
                         y = e.optDouble("y", 0.0).toFloat(),
                         width = e.optDouble("width", 200.0).toFloat(),
@@ -226,11 +227,15 @@ object StudioJsonParser {
                 compiledCountdownPaths = stringMap(r.optJSONObject("compiledCountdownPaths")),
                 compiledIconNormalPaths = stringMap(r.optJSONObject("compiledIconNormalPaths")),
                 compiledIconLosingPaths = stringMap(r.optJSONObject("compiledIconLosingPaths")),
+                compiledSplashPath = optNullableString(r, "compiledSplashPath"),
+                compiledHealthBarPath = optNullableString(r, "compiledHealthBarPath"),
                 timelineWindows = parseTimelineWindows(r.optJSONArray("timelineWindows"))
             )
         }
 
         val stageCamera = parseStageCameraObject(obj.optJSONObject("stageCamera"))
+        val healthBar = parseHealthBarObject(obj.optJSONObject("healthBar"))
+        val noteSplash = parseNoteSplashObject(obj.optJSONObject("noteSplash"))
         val countdownSlots = parseCountdownSlotsArray(obj.optJSONArray("countdownSlots"))
         val dialogue = parseDialogueConfigObject(obj.optJSONObject("dialogue"))
         val videos = parseProjectVideosObject(obj.optJSONObject("videos"))
@@ -264,6 +269,8 @@ object StudioJsonParser {
             customArrowPaths = stringMap(obj.optJSONObject("customArrowPaths")),
             hasCustomPngArrowSkin = obj.optBoolean("hasCustomPngArrowSkin", false),
             healthBarSvgPath = optNullableString(obj, "healthBarSvgPath"),
+            healthBar = healthBar,
+            noteSplash = noteSplash,
             countdownSlots = countdownSlots,
             dialogue = dialogue,
             videos = videos,
@@ -271,6 +278,79 @@ object StudioJsonParser {
             audioAdaptEnabled = obj.optBoolean("audioAdaptEnabled", true),
             lastCompileReport = compileReport,
             lastAudioAdaptReport = audioAdaptReport
+        )
+    }
+
+    private fun parseHealthBarObject(hbObj: JSONObject?): HealthBarConfigSnapshot {
+        if (hbObj == null) return HealthBarConfigSnapshot()
+        val parsedInsets = floatList(hbObj.optJSONArray("fillInsets"))
+        val safeInsets = if (parsedInsets.size == 4) parsedInsets else listOf(0.014f, 0.22f, 0.014f, 0.22f)
+        return HealthBarConfigSnapshot(
+            hasCustomFrame = hbObj.optBoolean("hasCustomFrame", false),
+            isRaster = hbObj.optBoolean("isRaster", false),
+            customFramePath = optNullableString(hbObj, "customFramePath"),
+            customFrameName = optNullableString(hbObj, "customFrameName"),
+            fillInsets = safeInsets,
+            opponentColorHex = hbObj.optString("opponentColorHex", "#E11D48").ifBlank { "#E11D48" },
+            playerColorHex = hbObj.optString("playerColorHex", "#22C55E").ifBlank { "#22C55E" },
+            opponentOverrideHex = optNullableString(hbObj, "opponentOverrideHex"),
+            playerOverrideHex = optNullableString(hbObj, "playerOverrideHex"),
+            opponentEntityColorHex = optNullableString(hbObj, "opponentEntityColorHex"),
+            playerEntityColorHex = optNullableString(hbObj, "playerEntityColorHex")
+        )
+    }
+
+    private fun parseNoteSplashObject(nsObj: JSONObject?): NoteSplashSnapshot {
+        if (nsObj == null) return NoteSplashSnapshot()
+        val lanesArr = nsObj.optJSONArray("laneVariants")
+        val lanes = List(4) { laneIdx ->
+            val vArr = lanesArr?.optJSONArray(laneIdx)
+            if (vArr == null) {
+                emptyList()
+            } else {
+                buildList(vArr.length()) {
+                    for (vi in 0 until vArr.length()) {
+                        val vObj = vArr.optJSONObject(vi) ?: continue
+                        val fArr = vObj.optJSONArray("frames") ?: JSONArray()
+                        val frames = buildList(fArr.length()) {
+                            for (fi in 0 until fArr.length()) {
+                                val fObj = fArr.optJSONObject(fi) ?: continue
+                                add(parseSparrowFrameObject(fObj))
+                            }
+                        }
+                        add(
+                            NoteSplashVariantSnapshot(
+                                name = vObj.optString("name", ""),
+                                prefix = vObj.optString("prefix", ""),
+                                fps = vObj.optDouble("fps", 24.0).toFloat().coerceIn(4f, 120f),
+                                offsetX = vObj.optDouble("offsetX", 0.0).toFloat(),
+                                offsetY = vObj.optDouble("offsetY", 0.0).toFloat(),
+                                frames = frames
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return NoteSplashSnapshot(
+            enabled = nsObj.optBoolean("enabled", true),
+            hasCustomAtlas = nsObj.optBoolean("hasCustomAtlas", false),
+            skinName = nsObj.optString("skinName", "Destello Vectorial FNF"),
+            formatLabel = nsObj.optString("formatLabel", "Vectorial SVG"),
+            imagePath = optNullableString(nsObj, "imagePath"),
+            rawImagePath = optNullableString(nsObj, "rawImagePath"),
+            xmlName = optNullableString(nsObj, "xmlName"),
+            configName = optNullableString(nsObj, "configName"),
+            fps = nsObj.optDouble("fps", 24.0).toFloat().coerceIn(4f, 120f),
+            scale = nsObj.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4.0f),
+            alpha = nsObj.optDouble("alpha", 0.85).toFloat().coerceIn(0.05f, 1.0f),
+            offsetX = nsObj.optDouble("offsetX", 0.0).toFloat(),
+            offsetY = nsObj.optDouble("offsetY", 0.0).toFloat(),
+            tintByLane = nsObj.optBoolean("tintByLane", true),
+            antialiasing = nsObj.optBoolean("antialiasing", true),
+            totalVariants = nsObj.optInt("totalVariants", 0),
+            totalFrames = nsObj.optInt("totalFrames", 0),
+            laneVariants = lanes
         )
     }
 
@@ -677,6 +757,12 @@ object StudioJsonParser {
                 hudVisible = obj.optBoolean("hudVisible", true),
                 hudOpacity = obj.optDouble("hudOpacity", 1.0).toFloat(),
                 hudZoom = obj.optDouble("hudZoom", 1.0).toFloat(),
+                healthBarVisible = obj.optBoolean("healthBarVisible", true),
+                healthBarAlpha = obj.optDouble("healthBarAlpha", 1.0).toFloat().coerceIn(0f, 1f),
+                healthBarOffsetX = obj.optDouble("healthBarOffsetX", 0.0).toFloat(),
+                healthBarOffsetY = obj.optDouble("healthBarOffsetY", 0.0).toFloat(),
+                opponentHealthBarColorArgb = obj.optLong("opponentHealthBarColorArgb", 0xFFE11D48L),
+                playerHealthBarColorArgb = obj.optLong("playerHealthBarColorArgb", 0xFF22C55EL),
                 arrowsVisible = obj.optBoolean("arrowsVisible", true),
                 arrowsOpacity = obj.optDouble("arrowsOpacity", 1.0).toFloat(),
                 screenBlackoutAlpha = obj.optDouble("screenBlackoutAlpha", 0.0).toFloat(),

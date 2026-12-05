@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
+import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import kotlin.math.cos
 import kotlin.math.min
@@ -404,6 +405,8 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
     receptorBitmaps: Map<Int, ImageBitmap>,
     hurtArrowXBitmap: ImageBitmap?,
     noteSplashBitmap: ImageBitmap?,
+    noteSplash: NoteSplashSnapshot = NoteSplashSnapshot(),
+    customSplashBitmap: LoadedEntityBitmap? = null,
     splashPool: SplashPoolHolder,
     lanePalettes: List<ArrowLanePalette>,
     dynamicTextPaint: Paint
@@ -610,45 +613,137 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
             }
         }
 
-        // 4. Destellos de chispas (`Note Splash`) sobre las flechas al acertar notas perfectas (`Sick`)
-        for (sIdx in splashPool.slots.indices) {
-            val slot = splashPool.slots[sIdx]
-            if (!slot.active) continue
-            val ageSec = ((nowNs - slot.startNano) / 1_000_000_000.0).toFloat()
-            if (ageSec >= 0.28f) {
-                slot.active = false
-                continue
-            }
-            val lane = slot.lane.coerceIn(0, 3)
-            val plrOv = frameState.strumOverrides[4 + lane]
-            val splashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
-            val splashY = basePlrY + plrOv.offsetY * u
-            val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
-            val splashAlpha = ((1f - progress * progress) * globalArrowsAlpha).coerceIn(0f, 1f)
-            val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * plrOv.scale
-            val laneColor = lanePalettes.getOrNull(lane)?.splashColor ?: StudioColors.LaneColors[lane]
+        // 4. Destellos de chispas (`Note Splash`) animados (Sparrow/Animate/V-Slice/Codename) o SVG fallback
+        if (noteSplash.enabled) {
+            val validCustomSplash = customSplashBitmap?.takeIf { !it.bitmap.asAndroidBitmap().isRecycled }
+            val splashQuality = if (noteSplash.antialiasing) FilterQuality.High else FilterQuality.None
+            val globalSplashScale = noteSplash.scale.coerceIn(0.2f, 4f)
+            val globalSplashAlpha = noteSplash.alpha.coerceIn(0f, 1f)
 
-            if (noteSplashBitmap != null) {
-                val halfSplash = splashSize / 2f
-                withTransform({
-                    rotate(slot.angleOffset + progress * 35f, pivot = Offset(splashX, splashY))
-                }) {
-                    drawImage(
-                        image = noteSplashBitmap,
-                        dstOffset = IntOffset((splashX - halfSplash).roundToInt(), (splashY - halfSplash).roundToInt()),
-                        dstSize = IntSize(splashSize.roundToInt().coerceAtLeast(4), splashSize.roundToInt().coerceAtLeast(4)),
-                        alpha = splashAlpha * 0.94f,
-                        colorFilter = ColorFilter.tint(laneColor, BlendMode.Modulate),
-                        filterQuality = FilterQuality.High
-                    )
+            for (sIdx in splashPool.slots.indices) {
+                val slot = splashPool.slots[sIdx]
+                if (!slot.active) continue
+                val ageSec = ((nowNs - slot.startNano) / 1_000_000_000.0).toFloat()
+                val lane = slot.lane.coerceIn(0, 3)
+                val plrOv = frameState.strumOverrides[4 + lane]
+                val baseSplashX = offsetX + resolvePlayerLaneBaseX(lane, useDownscrollTactileLayout, u) + plrOv.offsetX * u
+                val baseSplashY = basePlrY + plrOv.offsetY * u
+                val laneColor = lanePalettes.getOrNull(lane)?.splashColor ?: StudioColors.LaneColors[lane]
+
+                val variants = noteSplash.laneVariants.getOrNull(lane)
+                if (noteSplash.hasCustomAtlas && validCustomSplash != null && !variants.isNullOrEmpty()) {
+                    val safeVarIdx = ((slot.variantIndex % variants.size) + variants.size) % variants.size
+                    val variant = variants[safeVarIdx]
+                    if (variant.frames.isEmpty()) {
+                        slot.active = false
+                        continue
+                    }
+                    val fps = (if (variant.fps > 1f) variant.fps else noteSplash.fps).coerceIn(4f, 120f)
+                    val durationSec = variant.frames.size.toFloat() / fps
+                    if (ageSec >= durationSec) {
+                        slot.active = false
+                        continue
+                    }
+                    val frameIdx = (ageSec * fps).toInt().coerceIn(0, variant.frames.lastIndex)
+                    val frame = variant.frames[frameIdx]
+                    if (!frame.found || frame.width <= 0 || frame.height <= 0) continue
+
+                    val splashAlpha = (globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
+                    if (splashAlpha <= 0.005f) continue
+
+                    val splashX = baseSplashX + (noteSplash.offsetX + variant.offsetX) * u
+                    val splashY = baseSplashY + (noteSplash.offsetY + variant.offsetY) * u
+
+                    val bmp = validCustomSplash.bitmap
+                    val scaleRatioX = bmp.width.toFloat() / validCustomSplash.origWidth.coerceAtLeast(1).toFloat()
+                    val scaleRatioY = bmp.height.toFloat() / validCustomSplash.origHeight.coerceAtLeast(1).toFloat()
+                    val srcX = (frame.x * scaleRatioX).roundToInt().coerceIn(0, bmp.width - 1)
+                    val srcY = (frame.y * scaleRatioY).roundToInt().coerceIn(0, bmp.height - 1)
+                    val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, bmp.width - srcX)
+                    val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, bmp.height - srcY)
+
+                    val visW = if (frame.rotated) frame.height else frame.width
+                    val visH = if (frame.rotated) frame.width else frame.height
+                    val logicalW = frame.frameWidth.coerceAtLeast(visW).toFloat().coerceAtLeast(1f)
+                    val logicalH = frame.frameHeight.coerceAtLeast(visH).toFloat().coerceAtLeast(1f)
+                    val boxSize = plrNoteSize * 2.15f * globalSplashScale * plrOv.scale
+                    val fit = boxSize / maxOf(logicalW, logicalH)
+
+                    val boxW = logicalW * fit
+                    val boxH = logicalH * fit
+                    val boxLeft = splashX - boxW * 0.5f
+                    val boxTop = splashY - boxH * 0.5f
+                    val visLeft = boxLeft + (-frame.frameX * fit)
+                    val visTop = boxTop + (-frame.frameY * fit)
+                    val frameCenterX = visLeft + (visW * fit) * 0.5f
+                    val frameCenterY = visTop + (visH * fit) * 0.5f
+
+                    val dstW = (frame.width * fit).roundToInt().coerceAtLeast(2)
+                    val dstH = (frame.height * fit).roundToInt().coerceAtLeast(2)
+                    val dstLeft = (frameCenterX - dstW * 0.5f).roundToInt()
+                    val dstTop = (frameCenterY - dstH * 0.5f).roundToInt()
+
+                    withTransform({
+                        if (plrOv.angle != 0f) {
+                            rotate(plrOv.angle, pivot = Offset(splashX, splashY))
+                        }
+                        if (frame.rotated) {
+                            rotate(-90f, pivot = Offset(frameCenterX, frameCenterY))
+                        }
+                    }) {
+                        drawImage(
+                            image = bmp,
+                            srcOffset = IntOffset(srcX, srcY),
+                            srcSize = IntSize(srcW, srcH),
+                            dstOffset = IntOffset(dstLeft, dstTop),
+                            dstSize = IntSize(dstW, dstH),
+                            alpha = splashAlpha,
+                            colorFilter = if (noteSplash.tintByLane) {
+                                ColorFilter.tint(laneColor, BlendMode.Modulate)
+                            } else {
+                                null
+                            },
+                            filterQuality = splashQuality
+                        )
+                    }
+                } else {
+                    if (ageSec >= 0.28f) {
+                        slot.active = false
+                        continue
+                    }
+                    val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
+                    val splashAlpha = ((1f - progress * progress) * globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
+                    val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * globalSplashScale * plrOv.scale
+                    val splashX = baseSplashX + noteSplash.offsetX * u
+                    val splashY = baseSplashY + noteSplash.offsetY * u
+
+                    if (noteSplashBitmap != null) {
+                        val halfSplash = splashSize / 2f
+                        withTransform({
+                            rotate(slot.angleOffset + progress * 35f + plrOv.angle, pivot = Offset(splashX, splashY))
+                        }) {
+                            drawImage(
+                                image = noteSplashBitmap,
+                                dstOffset = IntOffset((splashX - halfSplash).roundToInt(), (splashY - halfSplash).roundToInt()),
+                                dstSize = IntSize(splashSize.roundToInt().coerceAtLeast(4), splashSize.roundToInt().coerceAtLeast(4)),
+                                alpha = splashAlpha * 0.94f,
+                                colorFilter = if (noteSplash.tintByLane) {
+                                    ColorFilter.tint(laneColor, BlendMode.Modulate)
+                                } else {
+                                    null
+                                },
+                                filterQuality = splashQuality
+                            )
+                        }
+                    } else {
+                        drawCircle(
+                            color = laneColor.copy(alpha = splashAlpha * 0.7f),
+                            radius = splashSize * 0.45f,
+                            center = Offset(splashX, splashY),
+                            style = Stroke(width = 6f * (1f - progress))
+                        )
+                    }
                 }
-            } else {
-                drawCircle(
-                    color = laneColor.copy(alpha = splashAlpha * 0.7f),
-                    radius = splashSize * 0.45f,
-                    center = Offset(splashX, splashY),
-                    style = Stroke(width = 6f * (1f - progress))
-                )
             }
         }
     }

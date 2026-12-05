@@ -23,10 +23,10 @@ pub use dto::{
     CompileReportJson, CountdownStepSnapshotJson, DialogueConfigSnapshotJson,
     DialogueLineSnapshotJson, DynamicDrawableState, DynamicScriptItemJson,
     GameplayDialogueJson, GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson,
-    GameplayVideoJson, ProjectSnapshotJson, ProjectSummaryJson, ProjectVideosSnapshotJson,
-    ScriptSnapshotJson, SparrowFrameJson, StageCameraSlotSnapshotJson, StageEntitySnapshotJson,
-    StrumOverrideJson, StrumOverrideState, TweenTarget, VideoClipSnapshotJson,
-    VideoSlotSnapshotJson, VisibleNoteJson,
+    GameplayVideoJson, HealthBarConfigSnapshotJson, NoteSplashSnapshotJson, NoteSplashVariantJson,
+    ProjectSnapshotJson, ProjectSummaryJson, ProjectVideosSnapshotJson, ScriptSnapshotJson,
+    SparrowFrameJson, StageCameraSlotSnapshotJson, StageEntitySnapshotJson, StrumOverrideJson,
+    StrumOverrideState, TweenTarget, VideoClipSnapshotJson, VideoSlotSnapshotJson, VisibleNoteJson,
 };
 
 use pulse_audio::{AudioAdaptationReport, AudioEngineHandle, AudioMixerState, DecodedTrack};
@@ -62,6 +62,8 @@ pub struct EngineSession {
     pub compiled_countdown_paths: HashMap<String, String>,
     pub compiled_icon_normal_paths: HashMap<String, String>,
     pub compiled_icon_losing_paths: HashMap<String, String>,
+    pub compiled_splash_path: Option<PathBuf>,
+    pub compiled_health_bar_path: Option<PathBuf>,
     pub compiled_audio_path: Option<PathBuf>,
     pub adapted_audio_path: Option<PathBuf>,
     pub auto_audio_offset_ms: f64,
@@ -107,6 +109,8 @@ impl EngineSession {
             compiled_countdown_paths: HashMap::new(),
             compiled_icon_normal_paths: HashMap::new(),
             compiled_icon_losing_paths: HashMap::new(),
+            compiled_splash_path: None,
+            compiled_health_bar_path: None,
             compiled_audio_path: None,
             adapted_audio_path: None,
             auto_audio_offset_ms: 0.0,

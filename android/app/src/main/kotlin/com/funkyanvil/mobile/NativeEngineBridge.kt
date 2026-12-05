@@ -375,7 +375,13 @@ object NativeEngineBridge {
     external fun nativeImportHealthBarSvg(path: String): String
 
     @JvmStatic
+    external fun nativeImportHealthBarFile(path: String): String
+
+    @JvmStatic
     external fun nativeRestoreDefaultHealthBarSvg(): String
+
+    @JvmStatic
+    external fun nativeSetHealthBarColorOverrides(opponentHex: String, playerHex: String): String
 
     @JvmStatic
     external fun nativeGetHealthBarPngBytes(): ByteArray
@@ -388,6 +394,32 @@ object NativeEngineBridge {
 
     @JvmStatic
     external fun nativeGetNoteSplashPngBytes(): ByteArray
+
+    @JvmStatic
+    external fun nativeImportNoteSplash(
+        imagePath: String,
+        atlasPath: String,
+        spritemapPath: String,
+        configPath: String
+    ): String
+
+    @JvmStatic
+    external fun nativeUpdateNoteSplashSettings(
+        enabled: Boolean,
+        fps: Float,
+        scale: Float,
+        alpha: Float,
+        offsetX: Float,
+        offsetY: Float,
+        tintByLane: Boolean,
+        antialiasing: Boolean
+    ): String
+
+    @JvmStatic
+    external fun nativeClearNoteSplash(): String
+
+    @JvmStatic
+    external fun nativeSetEntityHealthBarColor(entityId: String, colorHex: String): String
 
     @JvmStatic
     external fun nativeHotCompile(tierCode: Int): String

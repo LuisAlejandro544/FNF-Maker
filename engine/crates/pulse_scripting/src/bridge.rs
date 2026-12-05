@@ -163,6 +163,22 @@ pub fn parse_color_argb(raw: &str) -> u32 {
     0xFFFFFFFF
 }
 
+/// Convierte una cadena de color opcional (`#RRGGBB`, `[r,g,b]`, nombre) en ARGB32 opaco,
+/// devolviendo `None` si la cadena está vacía o indica restaurar color por defecto (`nil`/`null`/`default`).
+pub fn parse_optional_color_argb(raw: &str) -> Option<u32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("nil")
+        || trimmed.eq_ignore_ascii_case("null")
+        || trimmed.eq_ignore_ascii_case("none")
+        || trimmed.eq_ignore_ascii_case("default")
+        || trimmed.eq_ignore_ascii_case("auto")
+    {
+        return None;
+    }
+    pulse_core::parse_color_to_rgb(trimmed).map(pulse_core::rgb_to_argb_u32)
+}
+
 /// Comandos que un script Lua, TS o JS puede enviar al motor en tiempo real.
 #[derive(Debug, Clone)]
 pub enum ScriptCommand {
@@ -228,6 +244,23 @@ pub enum ScriptCommand {
     SetArrowsProp {
         prop: String,
         value: f32,
+    },
+    SetHealthBarColors {
+        opponent_argb: Option<u32>,
+        player_argb: Option<u32>,
+    },
+    SetHealthBarVisible(bool),
+    SetHealthBarAlpha(f32),
+    SetHealthBarOffset {
+        x: f32,
+        y: f32,
+    },
+    TweenHealthBarOffset {
+        tag: String,
+        x: f32,
+        y: f32,
+        duration_sec: f32,
+        ease: String,
     },
     SetScreenBlackout(f32),
     MakeGraphic {
@@ -376,6 +409,12 @@ pub struct ScriptHostState {
     pub hud_visible: Mutex<bool>,
     pub hud_opacity: Mutex<f32>,
     pub hud_zoom: Mutex<f32>,
+    pub health_bar_visible: Mutex<bool>,
+    pub health_bar_alpha: Mutex<f32>,
+    pub health_bar_offset_x: Mutex<f32>,
+    pub health_bar_offset_y: Mutex<f32>,
+    pub health_bar_opp_color: Mutex<Option<u32>>,
+    pub health_bar_plr_color: Mutex<Option<u32>>,
     pub arrows_visible: Mutex<bool>,
     pub arrows_opacity: Mutex<f32>,
     pub screen_blackout_alpha: Mutex<f32>,
@@ -413,6 +452,12 @@ impl Default for ScriptHostState {
             hud_visible: Mutex::new(true),
             hud_opacity: Mutex::new(1.0),
             hud_zoom: Mutex::new(1.0),
+            health_bar_visible: Mutex::new(true),
+            health_bar_alpha: Mutex::new(1.0),
+            health_bar_offset_x: Mutex::new(0.0),
+            health_bar_offset_y: Mutex::new(0.0),
+            health_bar_opp_color: Mutex::new(None),
+            health_bar_plr_color: Mutex::new(None),
             arrows_visible: Mutex::new(true),
             arrows_opacity: Mutex::new(1.0),
             screen_blackout_alpha: Mutex::new(0.0),

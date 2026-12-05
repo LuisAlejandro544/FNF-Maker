@@ -217,6 +217,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearStagedArrowAtlas() = editorDelegate.clearStagedArrowAtlas()
 
+    fun applyNoteSplashImport() = editorDelegate.applyNoteSplashImport()
+
+    fun clearStagedNoteSplash() = editorDelegate.clearStagedNoteSplash()
+
     fun setCharacterIconsDialogOpen(open: Boolean) {
         _uiState.update { it.copy(characterIconsDialogOpen = open) }
     }
@@ -268,6 +272,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun clearCharacterIcons(entityId: String) = editorDelegate.clearCharacterIcons(entityId)
 
     fun restoreDefaultHealthBarSvg() = editorDelegate.restoreDefaultHealthBarSvg()
+
+    fun setHealthBarColorOverrides(opponentHex: String, playerHex: String) =
+        editorDelegate.setHealthBarColorOverrides(opponentHex, playerHex)
+
+    fun setEntityHealthBarColor(entityId: String, colorHex: String) =
+        editorDelegate.setEntityHealthBarColor(entityId, colorHex)
+
+    fun updateNoteSplashSettings(
+        enabled: Boolean,
+        fps: Float,
+        scale: Float,
+        alpha: Float,
+        offsetX: Float,
+        offsetY: Float,
+        tintByLane: Boolean,
+        antialiasing: Boolean
+    ) = editorDelegate.updateNoteSplashSettings(
+        enabled, fps, scale, alpha, offsetX, offsetY, tintByLane, antialiasing
+    )
+
+    fun clearNoteSplash() = editorDelegate.clearNoteSplash()
 
     fun dismissBanner() {
         _uiState.update { it.copy(statusBanner = null) }

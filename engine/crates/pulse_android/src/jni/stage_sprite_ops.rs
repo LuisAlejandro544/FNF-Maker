@@ -384,3 +384,16 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeResto
     let json = session().lock().restore_default_countdown_assets();
     to_jstr(&mut env, &json)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetEntityHealthBarColor<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    entity_id: JString<'local>,
+    color_hex: JString<'local>,
+) -> JString<'local> {
+    let eid = read_str(&mut env, &entity_id);
+    let hex = read_str(&mut env, &color_hex);
+    let json = session().lock().set_entity_healthbar_color(&eid, &hex);
+    to_jstr(&mut env, &json)
+}

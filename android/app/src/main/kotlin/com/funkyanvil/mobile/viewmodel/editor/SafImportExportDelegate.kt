@@ -145,6 +145,42 @@ internal class SafImportExportDelegate(
                         maybeApplyStagedArrowAtlas()
                     }
 
+                    is ImportKind.NoteSplashImage -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedNoteSplashImagePath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        helper.uiState.update { it.copy(stagedNoteSplashImagePath = localPath) }
+                        helper.postBanner("Imagen de Note Splashes cargada. Selecciona también su archivo Atlas (.xml / .json).", isError = false)
+                    }
+
+                    is ImportKind.NoteSplashAtlas -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedNoteSplashAtlasPath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        helper.uiState.update { it.copy(stagedNoteSplashAtlasPath = localPath) }
+                        helper.postBanner("Atlas de Note Splashes cargado. Añade config opcional o pulsa Aplicar Splash.", isError = false)
+                    }
+
+                    is ImportKind.NoteSplashSpritemap -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedNoteSplashSpritemapPath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        helper.uiState.update { it.copy(stagedNoteSplashSpritemapPath = localPath) }
+                        helper.postBanner("Spritemap1.json de Adobe Animate adjuntado.", isError = false)
+                    }
+
+                    is ImportKind.NoteSplashConfig -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedNoteSplashConfigPath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        helper.uiState.update { it.copy(stagedNoteSplashConfigPath = localPath) }
+                        helper.postBanner("Config de Note Splashes adjuntada.", isError = false)
+                    }
+
                     else -> {
                         val rawJson = when (kind) {
                             is ImportKind.Chart -> NativeEngineBridge.nativeImportChart(localPath)
@@ -157,6 +193,7 @@ internal class SafImportExportDelegate(
                             is ImportKind.ArrowSvg -> NativeEngineBridge.nativeImportArrowSvg(kind.direction, localPath)
                             is ImportKind.CharacterIcon -> NativeEngineBridge.nativeImportCharacterIcon(kind.entityId, kind.isLosing, localPath)
                             is ImportKind.HealthBarSvg -> NativeEngineBridge.nativeImportHealthBarSvg(localPath)
+                            is ImportKind.HealthBarFile -> NativeEngineBridge.nativeImportHealthBarFile(localPath)
                             is ImportKind.CountdownImage -> NativeEngineBridge.nativeImportCountdownSpriteImage(kind.slot, localPath)
                             is ImportKind.CountdownXml -> NativeEngineBridge.nativeImportCountdownSpriteXml(kind.slot, localPath)
                             is ImportKind.CountdownAudio -> NativeEngineBridge.nativeImportCountdownAudio(kind.slot, localPath)
@@ -190,13 +227,17 @@ internal class SafImportExportDelegate(
                             }
                             is ImportKind.ModPackage,
                             is ImportKind.ArrowAtlasPng,
-                            is ImportKind.ArrowAtlasXml -> error("handled above")
+                            is ImportKind.ArrowAtlasXml,
+                            is ImportKind.NoteSplashImage,
+                            is ImportKind.NoteSplashAtlas,
+                            is ImportKind.NoteSplashSpritemap,
+                            is ImportKind.NoteSplashConfig -> error("handled above")
                         }
 
                         helper.applyActionJson(rawJson)
                         when (kind) {
                             is ImportKind.ArrowSvg -> helper.reloadArrowBitmaps()
-                            is ImportKind.HealthBarSvg -> helper.reloadHealthBarBitmap()
+                            is ImportKind.HealthBarSvg, is ImportKind.HealthBarFile -> helper.reloadHealthBarBitmap()
                             is ImportKind.CharacterIcon -> helper.reloadCustomIcons(helper.uiState.value.snapshot.stageEntities)
                             is ImportKind.CountdownImage, is ImportKind.CountdownXml -> {
                                 helper.reloadCountdownBitmaps(helper.uiState.value.snapshot.countdownSlots)
@@ -241,10 +282,50 @@ internal class SafImportExportDelegate(
         }
     }
 
+    fun applyNoteSplashImport() {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            val st = helper.uiState.value
+            val imgPath = st.stagedNoteSplashImagePath
+            val atlasPath = st.stagedNoteSplashAtlasPath
+            if (imgPath.isNullOrBlank() || atlasPath.isNullOrBlank() || !File(imgPath).isFile || !File(atlasPath).isFile) {
+                helper.postBanner("Selecciona primero la imagen y el archivo atlas (.xml/.json) de splashes.", isError = true)
+                return@launch
+            }
+            helper.setBusy(true)
+            try {
+                val spritemapPath = st.stagedNoteSplashSpritemapPath?.takeIf { File(it).isFile }.orEmpty()
+                val configPath = st.stagedNoteSplashConfigPath?.takeIf { File(it).isFile }.orEmpty()
+                val rawJson = NativeEngineBridge.nativeImportNoteSplash(imgPath, atlasPath, spritemapPath, configPath)
+                helper.applyActionJson(rawJson)
+                helper.reloadNoteSplashBitmap()
+                helper.refreshProjectsInternal()
+            } finally {
+                clearStagedNoteSplash()
+                helper.setBusy(false)
+            }
+        }
+    }
+
     fun clearStagedArrowAtlas() {
         val st = helper.uiState.value
         st.stagedArrowAtlasPngPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
         st.stagedArrowAtlasXmlPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
         helper.uiState.update { it.copy(stagedArrowAtlasPngPath = null, stagedArrowAtlasXmlPath = null) }
+    }
+
+    fun clearStagedNoteSplash() {
+        val st = helper.uiState.value
+        st.stagedNoteSplashImagePath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        st.stagedNoteSplashAtlasPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        st.stagedNoteSplashSpritemapPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        st.stagedNoteSplashConfigPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        helper.uiState.update {
+            it.copy(
+                stagedNoteSplashImagePath = null,
+                stagedNoteSplashAtlasPath = null,
+                stagedNoteSplashSpritemapPath = null,
+                stagedNoteSplashConfigPath = null
+            )
+        }
     }
 }

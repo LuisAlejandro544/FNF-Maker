@@ -41,8 +41,10 @@ import kotlinx.coroutines.delay
 import com.funkyanvil.mobile.CountdownStepSnapshot
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.GameplayFrameState
+import com.funkyanvil.mobile.HealthBarConfigSnapshot
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
+import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.StageEntitySnapshot
 import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCanvas2dVideoHost
@@ -79,8 +81,11 @@ fun GameplayScreen(
     receptorBitmaps: Map<Int, ImageBitmap>,
     hurtArrowXBitmap: ImageBitmap?,
     healthBarBitmap: ImageBitmap?,
+    healthBarConfig: HealthBarConfigSnapshot = HealthBarConfigSnapshot(),
     ratingBitmaps: Map<Int, ImageBitmap>,
     noteSplashBitmap: ImageBitmap?,
+    noteSplash: NoteSplashSnapshot = NoteSplashSnapshot(),
+    customSplashBitmap: LoadedEntityBitmap? = null,
     countdownSlots: List<CountdownStepSnapshot>,
     countdownBitmaps: Map<Int, LoadedEntityBitmap>,
     fallbackPlayerId: String?,
@@ -265,6 +270,8 @@ fun GameplayScreen(
                 hurtArrowXBitmap = hurtArrowXBitmap,
                 ratingBitmaps = ratingBitmaps,
                 noteSplashBitmap = noteSplashBitmap,
+                noteSplash = noteSplash,
+                customSplashBitmap = customSplashBitmap,
                 compiledBitmapsByIndex = compiledBitmapsByIndex,
                 ratingPool = ratingPool,
                 splashPool = splashPool,
@@ -331,6 +338,7 @@ fun GameplayScreen(
                 if (frameState.splashEventId != splashPool.lastEventId) {
                     splashPool.lastEventId = frameState.splashEventId
                     val slot = splashPool.slots[splashPool.cursor and 7]
+                    slot.variantIndex = splashPool.cursor
                     splashPool.cursor += 1
                     slot.active = true
                     slot.lane = frameState.splashLane.coerceIn(0, 3)
@@ -399,6 +407,8 @@ fun GameplayScreen(
                     receptorBitmaps = receptorBitmaps,
                     hurtArrowXBitmap = hurtArrowXBitmap,
                     noteSplashBitmap = noteSplashBitmap,
+                    noteSplash = noteSplash,
+                    customSplashBitmap = customSplashBitmap,
                     splashPool = splashPool,
                     lanePalettes = lanePalettes,
                     dynamicTextPaint = dynamicTextPaint
@@ -417,6 +427,7 @@ fun GameplayScreen(
                 frameState = frameState,
                 hud = hud,
                 healthBarBitmap = healthBarBitmap,
+                healthBarConfig = healthBarConfig,
                 fallbackPlayerId = fallbackPlayerId,
                 fallbackOpponentId = fallbackOpponentId,
                 entityNormalIcons = entityNormalIcons,

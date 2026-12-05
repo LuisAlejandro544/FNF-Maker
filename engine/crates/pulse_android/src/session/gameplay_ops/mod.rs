@@ -185,6 +185,12 @@ impl EngineSession {
                     .insert(id.clone(), path.to_string_lossy().into_owned());
             }
         }
+        if self.compiled_splash_path.is_none() && bundle.compiled_splash_path.is_some() {
+            self.compiled_splash_path = bundle.compiled_splash_path.clone();
+        }
+        if self.compiled_health_bar_path.is_none() && bundle.compiled_health_bar_path.is_some() {
+            self.compiled_health_bar_path = bundle.compiled_health_bar_path.clone();
+        }
         if self.last_timeline_windows.is_empty() && !bundle.timeline_windows.is_empty() {
             self.last_timeline_windows = bundle.timeline_windows.clone();
         }
@@ -260,6 +266,29 @@ impl EngineSession {
             self.audio_engine.mixer.play();
         }
 
+        let init_opp_rgb = bundle
+            .active_entities
+            .iter()
+            .find(|e| e.id == active_opponent_id)
+            .and_then(|e| e.healthbar_color);
+        let init_plr_rgb = bundle
+            .active_entities
+            .iter()
+            .find(|e| e.id == active_player_id)
+            .and_then(|e| e.healthbar_color);
+        let init_opp_argb = pulse_core::rgb_to_argb_u32(
+            self.project
+                .opponent_healthbar_color_override
+                .or(init_opp_rgb)
+                .unwrap_or([225, 29, 72]),
+        );
+        let init_plr_argb = pulse_core::rgb_to_argb_u32(
+            self.project
+                .player_healthbar_color_override
+                .or(init_plr_rgb)
+                .unwrap_or([34, 197, 94]),
+        );
+
         sync_script_host_state(
             &runtime.state,
             &self.project.stage,
@@ -284,6 +313,12 @@ impl EngineSession {
             true,
             1.0,
             1.0,
+            true,
+            1.0,
+            0.0,
+            0.0,
+            Some(init_opp_argb),
+            Some(init_plr_argb),
             true,
             1.0,
             0.0,
@@ -331,6 +366,16 @@ impl EngineSession {
             hud_visible: true,
             hud_opacity: 1.0,
             hud_zoom: 1.0,
+            health_bar_visible: true,
+            health_bar_alpha: 1.0,
+            health_bar_offset_x: 0.0,
+            health_bar_offset_y: 0.0,
+            script_health_bar_opp_color: None,
+            script_health_bar_plr_color: None,
+            project_opp_health_bar_color_override: self.project.opponent_healthbar_color_override,
+            project_plr_health_bar_color_override: self.project.player_healthbar_color_override,
+            health_bar_revision: 1,
+            last_binary_health_bar_revision: 0,
             arrows_visible: true,
             arrows_opacity: 1.0,
             screen_blackout_alpha: 0.0,
@@ -1181,6 +1226,70 @@ mod tests {
         gp.outro_video_played = true;
         let after_outro = session.finish_active_video();
         assert!(after_outro.contains("\"finished\":true"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn health_bar_script_commands_encode_binary_packet_and_switch_character_color() {
+        let tmp = std::env::temp_dir().join("beatforge_hb_packet_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+
+        if let Some(opp) = session
+            .project
+            .stage
+            .entities
+            .iter_mut()
+            .find(|e| e.role == EntityRole::Opponent)
+        {
+            opp.healthbar_color = Some([175, 102, 206]);
+        }
+
+        let _ = session.upsert_script(
+            Some("hb_ctrl"),
+            "Barra Personalizada",
+            pulse_core::ScriptLanguage::Lua,
+            r#"
+function onCreate()
+    setHealthBarColors("#FF1122", "#33FF44")
+    setHealthBarVisible(false)
+    setHealthBarAlpha(0.75)
+    setHealthBarOffset(18, -24)
+end
+"#,
+            true,
+        );
+
+        let step0 = session.start_gameplay();
+        assert!(step0.contains("\"healthBarVisible\":false"));
+        let gp = session.gameplay.as_ref().unwrap();
+        assert!(!gp.health_bar_visible);
+        assert!((gp.health_bar_alpha - 0.75).abs() < 0.001);
+        assert!((gp.health_bar_offset_x - 18.0).abs() < 0.01);
+        assert!((gp.health_bar_offset_y + 24.0).abs() < 0.01);
+        assert_eq!(gp.effective_health_bar_colors(), (0xFFFF_1122, 0xFF33_FF44));
+
+        let mut buf = vec![0u8; 32 * 1024];
+        let n = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(n > BINARY_HEADER_SIZE as i32);
+        let masks = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_ne!(masks & (1 << 22), 0);
+
+        let hb_off = (n as usize) - 21;
+        assert_eq!(buf[hb_off] & 1, 0);
+        assert_eq!(buf[hb_off] & (1 << 1), 1 << 1);
+        assert_eq!(buf[hb_off] & (1 << 2), 1 << 2);
+        let opp_argb = u32::from_le_bytes(buf[hb_off + 13..hb_off + 17].try_into().unwrap());
+        let plr_argb = u32::from_le_bytes(buf[hb_off + 17..hb_off + 21].try_into().unwrap());
+        assert_eq!(opp_argb, 0xFFFF_1122);
+        assert_eq!(plr_argb, 0xFF33_FF44);
+
+        let gp_mut = session.gameplay.as_mut().unwrap();
+        gp_mut.script_health_bar_opp_color = None;
+        gp_mut.script_health_bar_plr_color = None;
+        let (fallback_opp, _) = gp_mut.effective_health_bar_colors();
+        assert_eq!(fallback_opp, 0xFFAF_66CE);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

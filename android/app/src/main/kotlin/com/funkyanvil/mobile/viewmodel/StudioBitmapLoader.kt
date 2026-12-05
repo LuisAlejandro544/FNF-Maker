@@ -22,6 +22,7 @@ import com.funkyanvil.mobile.DeviceTier
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.NativeEngineBridge
+import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.SparrowFrameInfo
 import com.funkyanvil.mobile.StageEntitySnapshot
 import kotlinx.coroutines.Dispatchers
@@ -163,8 +164,36 @@ internal class StudioBitmapLoader {
         return decodePngBytes(NativeEngineBridge.nativeGetHurtArrowPngBytes())
     }
 
-    fun loadHealthBarBitmap(): ImageBitmap? {
+    fun loadHealthBarBitmap(compiledPath: String? = null): ImageBitmap? {
+        if (!compiledPath.isNullOrBlank()) {
+            val file = File(compiledPath)
+            if (file.isFile) {
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inScaled = false
+                }
+                BitmapFactory.decodeFile(compiledPath, opts)?.let { return it.asImageBitmap() }
+            }
+        }
         return decodePngBytes(NativeEngineBridge.nativeGetHealthBarPngBytes())
+    }
+
+    fun loadCustomSplashBitmap(
+        splash: NoteSplashSnapshot,
+        tier: DeviceTier,
+        compiledSplashPath: String? = null
+    ): LoadedEntityBitmap? {
+        if (!splash.hasCustomAtlas) return null
+        val loadPath = compiledSplashPath?.takeIf { File(it).isFile }
+            ?: splash.imagePath?.takeIf { File(it).isFile }
+            ?: return null
+        val origPath = splash.imagePath?.takeIf { File(it).isFile } ?: loadPath
+        val cap = if (tier == DeviceTier.LowRam32Bit) 2560 else 4096
+        return decodeEntityBitmapWithOrigDims(
+            loadPath = loadPath,
+            origPath = origPath,
+            maxDecodeSide = cap
+        )
     }
 
     fun loadHudSvgAssets(): HudSvgAssets {

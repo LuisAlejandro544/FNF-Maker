@@ -78,6 +78,10 @@ internal class EditorStateHelper(
             nextSnap.countdownSlots,
             uiState.value.selectedTier
         )
+        val customSplash = bitmapLoader.loadCustomSplashBitmap(
+            nextSnap.noteSplash,
+            uiState.value.selectedTier
+        )
         if (uiState.value.isLoadingProject) {
             updateLoadingOverlay(0.92f, "Ajustando gráficos para tu teléfono...")
         }
@@ -101,6 +105,7 @@ internal class EditorStateHelper(
                 healthBarBitmap = hudAssets.healthBar,
                 ratingBitmaps = hudAssets.ratings,
                 noteSplashBitmap = hudAssets.noteSplash,
+                customSplashBitmap = customSplash,
                 countdownBitmaps = cdBmps,
                 defaultPlayerNormalIcon = hudAssets.playerNormal,
                 defaultPlayerLosingIcon = hudAssets.playerLosing,
@@ -172,5 +177,11 @@ internal class EditorStateHelper(
     fun reloadCountdownBitmaps(slots: List<CountdownStepSnapshot>) {
         val map = bitmapLoader.loadCountdownBitmaps(slots, uiState.value.selectedTier)
         uiState.update { it.copy(countdownBitmaps = map) }
+    }
+
+    fun reloadNoteSplashBitmap() {
+        val st = uiState.value
+        val customSplash = bitmapLoader.loadCustomSplashBitmap(st.snapshot.noteSplash, st.selectedTier)
+        uiState.update { it.copy(customSplashBitmap = customSplash) }
     }
 }

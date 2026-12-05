@@ -6,9 +6,15 @@
 
 use crate::session::{ActionResultJson, EngineSession, friendly_import_name, parse_lang_key};
 use image::ImageFormat;
+use pulse_core::astc_loader::{
+    is_astc_path, load_sprite_image, read_sprite_dimensions, save_lossless_webp,
+};
 use pulse_core::project::{CAMERA_SCRIPT_ID, CAMERA_SCRIPT_NAME, parse_camera_config_from_lua};
+use pulse_core::splash_skin::{NoteSplashConfig, parse_and_build_note_splash_with_sheet};
 use pulse_core::svg_skin::{
-    ArrowSkinSet, default_hurt_arrow_x_svg, import_arrow_sparrow_atlas, rasterize_svg_str,
+    ArrowSkinSet, default_health_bar_fill_insets, default_hurt_arrow_x_svg,
+    detect_health_bar_fill_insets, format_rgb_hex, import_arrow_sparrow_atlas, parse_color_to_rgb,
+    rasterize_svg_str,
 };
 use pulse_core::{NoteDirection, ScriptAsset, ScriptLanguage, StageCameraConfig};
 use pulse_scripting::validate_script_syntax;
@@ -238,30 +244,171 @@ impl EngineSession {
         encode_raster_png(raster.width, raster.height, raster.rgba)
     }
 
-    pub fn import_health_bar_svg(&mut self, path: PathBuf) -> String {
-        match std::fs::read_to_string(&path) {
-            Ok(svg_text) => {
-                if let Err(e) = pulse_core::svg_skin::rasterize_svg_rect(&svg_text, 600, 36) {
-                    return self.err_response(format!("SVG de barra de vida inválido: {}", e));
-                }
-                let display_name = friendly_import_name(&path);
-                self.project.health_bar_svg_path = Some(PathBuf::from(display_name));
-                self.project.health_bar_svg_source = Some(svg_text);
-                self.save_active_project_now();
-                self.ok_response("Barra de vida SVG personalizada aplicada")
-            }
-            Err(e) => self.err_response(format!("No se pudo leer SVG de barra: {}", e)),
+    /// Importa una barra de vida personalizada en formato vectorial `.svg` o raster (`.png`, `.webp`, `.astc`),
+    /// detectando automáticamente la cavidad transparente interior donde van los colores de Rival y Player.
+    pub fn import_health_bar_file(&mut self, path: PathBuf) -> String {
+        if !path.is_file() {
+            return self.err_response("Archivo de barra de vida no encontrado");
         }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let display_name = friendly_import_name(&path);
+
+        let treat_as_svg = if ext == "svg" {
+            true
+        } else if ext.is_empty() {
+            std::fs::read_to_string(&path)
+                .map(|s| s.trim_start().starts_with('<'))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+
+        if treat_as_svg {
+            return match std::fs::read_to_string(&path) {
+                Ok(svg_text) => {
+                    if let Err(e) = pulse_core::svg_skin::rasterize_svg_rect(&svg_text, 600, 36) {
+                        return self.err_response(format!("SVG de barra de vida inválido: {}", e));
+                    }
+                    let old_img = self.project.health_bar_image_path.take();
+                    let old_raw = self.project.health_bar_raw_image_path.take();
+                    self.project.health_bar_svg_path = Some(PathBuf::from(display_name));
+                    self.project.health_bar_svg_source = Some(svg_text);
+                    self.project.health_bar_fill_insets = default_health_bar_fill_insets();
+                    self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
+                    if old_img.as_deref() != old_raw.as_deref() {
+                        self.remove_managed_asset_if_unreferenced(old_img.as_deref());
+                    }
+                    self.invalidate_compiled_bundle();
+                    self.save_active_project_now();
+                    self.ok_response("Barra de vida SVG personalizada aplicada")
+                }
+                Err(e) => self.err_response(format!("No se pudo leer SVG de barra: {}", e)),
+            };
+        }
+
+        let is_astc = is_astc_path(&path);
+        if !is_astc && read_sprite_dimensions(&path).is_none() {
+            return self.err_response("Formato de barra de vida no soportado (usa PNG, WebP, ASTC o SVG)");
+        }
+        let decoded = match load_sprite_image(&path) {
+            Ok(img) => img,
+            Err(e) => return self.err_response(format!("No se pudo decodificar barra de vida: {}", e)),
+        };
+        let insets = detect_health_bar_fill_insets(&decoded);
+        let (w, h) = (decoded.width(), decoded.height());
+
+        let adopted_raw = match self.adopt_permanent_asset(&path, "hud", "health_bar_frame") {
+            Ok(p) => p,
+            Err(e) => return self.err_response(e),
+        };
+        let display_img_path = if is_astc {
+            let dec_dir = self.project_textures_dir().join("decoded_textures");
+            let _ = std::fs::create_dir_all(&dec_dir);
+            let out_webp = dec_dir.join("health_bar_frame.webp");
+            if let Err(e) = save_lossless_webp(&decoded, &out_webp) {
+                let _ = std::fs::remove_file(&adopted_raw);
+                return self.err_response(format!("Error guardando barra ASTC->WebP: {}", e));
+            }
+            out_webp
+        } else {
+            adopted_raw.clone()
+        };
+
+        let old_img = self.project.health_bar_image_path.take();
+        let old_raw = self.project.health_bar_raw_image_path.take();
+        self.project.health_bar_svg_path = Some(PathBuf::from(&display_name));
+        self.project.health_bar_svg_source = None;
+        self.project.health_bar_raw_image_path = Some(adopted_raw);
+        self.project.health_bar_image_path = Some(display_img_path);
+        self.project.health_bar_fill_insets = insets;
+
+        self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
+        if old_img.as_deref() != old_raw.as_deref() {
+            self.remove_managed_asset_if_unreferenced(old_img.as_deref());
+        }
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response(format!(
+            "Barra de vida personalizada '{}' aplicada ({}x{} px)",
+            display_name, w, h
+        ))
+    }
+
+    pub fn import_health_bar_svg(&mut self, path: PathBuf) -> String {
+        self.import_health_bar_file(path)
     }
 
     pub fn restore_default_health_bar_svg(&mut self) -> String {
         self.project.health_bar_svg_path = None;
         self.project.health_bar_svg_source = None;
+        let old_img = self.project.health_bar_image_path.take();
+        let old_raw = self.project.health_bar_raw_image_path.take();
+        self.project.health_bar_fill_insets = default_health_bar_fill_insets();
+        self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
+        if old_img.as_deref() != old_raw.as_deref() {
+            self.remove_managed_asset_if_unreferenced(old_img.as_deref());
+        }
+        self.invalidate_compiled_bundle();
         self.save_active_project_now();
         self.ok_response("Barra de vida SVG estilo FNF restaurada")
     }
 
+    /// Ajusta o limpia (`auto`/vacío) los colores override globales de Rival y Player en la barra de vida.
+    pub fn set_healthbar_color_overrides(&mut self, opp_hex: &str, plr_hex: &str) -> String {
+        let parse_opt = |raw: &str| -> Result<Option<[u8; 3]>, String> {
+            let t = raw.trim();
+            if t.is_empty()
+                || t.eq_ignore_ascii_case("auto")
+                || t.eq_ignore_ascii_case("default")
+                || t.eq_ignore_ascii_case("nil")
+                || t.eq_ignore_ascii_case("null")
+            {
+                Ok(None)
+            } else {
+                parse_color_to_rgb(t)
+                    .map(Some)
+                    .ok_or_else(|| format!("Color de barra inválido: '{}'", t))
+            }
+        };
+
+        let opp_rgb = match parse_opt(opp_hex) {
+            Ok(v) => v,
+            Err(e) => return self.err_response(e),
+        };
+        let plr_rgb = match parse_opt(plr_hex) {
+            Ok(v) => v,
+            Err(e) => return self.err_response(e),
+        };
+
+        self.project.opponent_healthbar_color_override = opp_rgb;
+        self.project.player_healthbar_color_override = plr_rgb;
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+
+        let opp_str = opp_rgb.map(format_rgb_hex).unwrap_or_else(|| "Auto".to_string());
+        let plr_str = plr_rgb.map(format_rgb_hex).unwrap_or_else(|| "Auto".to_string());
+        self.ok_response(format!(
+            "Colores de barra actualizados (Rival: {} · Player: {})",
+            opp_str, plr_str
+        ))
+    }
+
     pub fn rasterize_health_bar_png_bytes(&self) -> Vec<u8> {
+        if let Some(img_path) = self.project.health_bar_image_path.as_ref() {
+            if let Ok(dyn_img) = load_sprite_image(img_path) {
+                let mut png_bytes = Vec::new();
+                if dyn_img
+                    .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
+                    .is_ok()
+                {
+                    return png_bytes;
+                }
+            }
+        }
         let svg: &str = match self.project.health_bar_svg_source.as_deref() {
             Some(custom) => custom,
             None => pulse_core::svg_skin::default_health_bar_frame_svg(),
@@ -301,6 +448,183 @@ impl EngineSession {
             return Vec::new();
         };
         encode_raster_png(raster.width, raster.height, raster.rgba)
+    }
+
+    /// Importa una hoja personalizada de Note Splashes compatible con **Psych Engine**,
+    /// **Codename Engine** (`<splashes>`) y **V-Slice** (`notestyles/*.json` + Sparrow/Animate).
+    pub fn import_note_splash(
+        &mut self,
+        image_path: PathBuf,
+        atlas_path: PathBuf,
+        spritemap_path_opt: Option<PathBuf>,
+        config_path_opt: Option<PathBuf>,
+    ) -> String {
+        if !image_path.is_file() {
+            return self.err_response("Archivo de textura de splashes no encontrado");
+        }
+        if !atlas_path.is_file() {
+            return self.err_response("Archivo XML/JSON atlas de splashes no encontrado");
+        }
+        let atlas_text = match std::fs::read_to_string(&atlas_path) {
+            Ok(s) => s,
+            Err(e) => return self.err_response(format!("No se pudo leer atlas de splashes: {}", e)),
+        };
+        let spritemap_text = if let Some(sm_path) = spritemap_path_opt.as_ref().filter(|p| p.is_file()) {
+            match std::fs::read_to_string(sm_path) {
+                Ok(s) => Some(s),
+                Err(e) => return self.err_response(format!("No se pudo leer spritemap1.json: {}", e)),
+            }
+        } else {
+            None
+        };
+        let config_text = if let Some(cfg_path) = config_path_opt.as_ref().filter(|p| p.is_file()) {
+            match std::fs::read_to_string(cfg_path) {
+                Ok(s) => Some(s),
+                Err(e) => return self.err_response(format!("No se pudo leer config de splashes: {}", e)),
+            }
+        } else {
+            None
+        };
+
+        let is_astc = is_astc_path(&image_path);
+        if !is_astc && read_sprite_dimensions(&image_path).is_none() {
+            return self.err_response("Imagen de Note Splashes inválida o corrupta");
+        }
+        let sheet = match load_sprite_image(&image_path) {
+            Ok(img) => img,
+            Err(e) => return self.err_response(format!("Error decodificando hoja de splashes: {}", e)),
+        };
+
+        let skin_name = friendly_import_name(&image_path);
+        let (mut parsed_cfg, baked_sheet_opt) = match parse_and_build_note_splash_with_sheet(
+            &sheet,
+            &atlas_text,
+            spritemap_text.as_deref(),
+            &skin_name,
+            config_text.as_deref(),
+        ) {
+            Ok(res) => res,
+            Err(e) => return self.err_response(e),
+        };
+
+        let adopted_raw = match self.adopt_permanent_asset(&image_path, "splashes", "note_splashes") {
+            Ok(p) => p,
+            Err(e) => return self.err_response(e),
+        };
+        let display_img_path = if let Some(baked_sheet) = baked_sheet_opt.as_ref() {
+            let dec_dir = self.project_textures_dir().join("decoded_textures");
+            let _ = std::fs::create_dir_all(&dec_dir);
+            let out_webp = dec_dir.join("note_splashes_baked.webp");
+            if let Err(e) = save_lossless_webp(baked_sheet, &out_webp) {
+                let _ = std::fs::remove_file(&adopted_raw);
+                return self.err_response(format!("Error guardando splashes Animate WebP: {}", e));
+            }
+            out_webp
+        } else if is_astc {
+            let dec_dir = self.project_textures_dir().join("decoded_textures");
+            let _ = std::fs::create_dir_all(&dec_dir);
+            let out_webp = dec_dir.join("note_splashes.webp");
+            if let Err(e) = save_lossless_webp(&sheet, &out_webp) {
+                let _ = std::fs::remove_file(&adopted_raw);
+                return self.err_response(format!("Error guardando splashes ASTC->WebP: {}", e));
+            }
+            out_webp
+        } else {
+            adopted_raw.clone()
+        };
+
+        parsed_cfg.raw_image_path = Some(adopted_raw);
+        parsed_cfg.image_path = Some(display_img_path);
+        parsed_cfg.xml_path = Some(PathBuf::from(friendly_import_name(&atlas_path)));
+        parsed_cfg.animate_json_path = spritemap_path_opt
+            .as_ref()
+            .filter(|p| p.is_file())
+            .map(|p| PathBuf::from(friendly_import_name(p)));
+        parsed_cfg.config_path = config_path_opt
+            .as_ref()
+            .filter(|p| p.is_file())
+            .map(|p| PathBuf::from(friendly_import_name(p)));
+
+        let old_img = self.project.note_splash.image_path.take();
+        let old_raw = self.project.note_splash.raw_image_path.take();
+        let variants_count = parsed_cfg.total_variants();
+        let frames_count = parsed_cfg.total_frames();
+        let format_label = parsed_cfg.format_label.clone();
+        let tint_mode = if parsed_cfg.tint_by_lane {
+            "tintado por carril"
+        } else {
+            "color propio"
+        };
+
+        self.project.note_splash = parsed_cfg;
+        self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
+        if old_img.as_deref() != old_raw.as_deref() {
+            self.remove_managed_asset_if_unreferenced(old_img.as_deref());
+        }
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response(format!(
+            "Note Splashes '{}' importados ({} · {} variantes · {} frames · {})",
+            skin_name, format_label, variants_count, frames_count, tint_mode
+        ))
+    }
+
+    /// Ajusta en vivo los parámetros de animación y visibilidad del Note Splash activo.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_note_splash_settings(
+        &mut self,
+        enabled: bool,
+        fps: f32,
+        scale: f32,
+        alpha: f32,
+        offset_x: f32,
+        offset_y: f32,
+        tint_by_lane: bool,
+        antialiasing: bool,
+    ) -> String {
+        let cfg = &mut self.project.note_splash;
+        cfg.enabled = enabled;
+        if fps.is_finite() {
+            let clamped = fps.clamp(4.0, 120.0);
+            cfg.fps = clamped;
+            for lane_list in &mut cfg.lane_variants {
+                for variant in lane_list {
+                    variant.fps = clamped;
+                }
+            }
+        }
+        if scale.is_finite() {
+            cfg.scale = scale.clamp(0.1, 4.0);
+        }
+        if alpha.is_finite() {
+            cfg.alpha = alpha.clamp(0.05, 1.0);
+        }
+        if offset_x.is_finite() {
+            cfg.offset_x = offset_x.clamp(-300.0, 300.0);
+        }
+        if offset_y.is_finite() {
+            cfg.offset_y = offset_y.clamp(-300.0, 300.0);
+        }
+        cfg.tint_by_lane = tint_by_lane;
+        cfg.antialiasing = antialiasing;
+
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response("Ajustes de Note Splashes actualizados")
+    }
+
+    /// Restaura los Note Splashes vectoriales integrados de FunkyAnvil eliminando la hoja personalizada.
+    pub fn clear_note_splash(&mut self) -> String {
+        let old_img = self.project.note_splash.image_path.take();
+        let old_raw = self.project.note_splash.raw_image_path.take();
+        self.project.note_splash = NoteSplashConfig::bundled_default();
+        self.remove_managed_asset_if_unreferenced(old_raw.as_deref());
+        if old_img.as_deref() != old_raw.as_deref() {
+            self.remove_managed_asset_if_unreferenced(old_img.as_deref());
+        }
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response("Note Splashes vectoriales restaurados")
     }
 }
 

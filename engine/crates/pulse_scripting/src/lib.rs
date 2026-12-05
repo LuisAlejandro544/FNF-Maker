@@ -539,4 +539,70 @@ function onCreate() {
         )));
         assert!(cmds.iter().any(|c| matches!(c, ScriptCommand::ClearCameraVignette { .. })));
     }
+
+    #[test]
+    fn lua_and_ts_health_bar_bindings_emit_expected_commands() {
+        let lua_asset = ScriptAsset {
+            id: "hb_lua".to_string(),
+            name: "hb_test.lua".to_string(),
+            language: ScriptLanguage::Lua,
+            enabled: true,
+            source_code: r##"
+function onCreate()
+    setHealthBarColors("#AF66CE", {49, 176, 209})
+    setHealthBarVisible(false)
+    setHealthBarOffset(18, -12)
+    tweenHealthBarOffset("hb_tw", 0, 10, 0.5, "quadOut")
+end
+"##
+            .to_string(),
+            precompiled_bytecode: None,
+            precompiled_js: None,
+        };
+        let ts_asset = ScriptAsset {
+            id: "hb_ts".to_string(),
+            name: "hb_test.ts".to_string(),
+            language: ScriptLanguage::TypeScript,
+            enabled: true,
+            source_code: r##"
+function onCreate(): void {
+    setHealthBarColors([225, 29, 72], "#22C55E");
+    setHealthBarAlpha(0.75);
+    setHealthBarVisible(true);
+    setHealthBarOffset(-10, 6);
+}
+"##
+            .to_string(),
+            precompiled_bytecode: None,
+            precompiled_js: None,
+        };
+        let (mut rt, errs) = ModScriptRuntime::load_from_scripts(&[lua_asset, ts_asset]);
+        assert!(errs.is_empty(), "errores inesperados: {:?}", errs);
+        rt.call_on_create();
+        let cmds = rt.drain_commands();
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::SetHealthBarColors {
+                opponent_argb: Some(0xFFAF_66CE),
+                player_argb: Some(0xFF31_B0D1)
+            }
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::SetHealthBarColors {
+                opponent_argb: Some(0xFFE1_1D48),
+                player_argb: Some(0xFF22_C55E)
+            }
+        )));
+        assert!(cmds.iter().any(|c| matches!(c, ScriptCommand::SetHealthBarVisible(false))));
+        assert!(cmds.iter().any(|c| matches!(c, ScriptCommand::SetHealthBarVisible(true))));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::SetHealthBarOffset { x, y } if (*x - 18.0).abs() < 0.01 && (*y + 12.0).abs() < 0.01
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::TweenHealthBarOffset { tag, .. } if tag == "hb_tw"
+        )));
+    }
 }

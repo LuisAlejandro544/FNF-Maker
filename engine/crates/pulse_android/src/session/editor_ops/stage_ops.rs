@@ -145,6 +145,43 @@ impl EngineSession {
         self.ok_response("Orden Z actualizado")
     }
 
+    /// Ajusta o limpia (`auto`/`default`/vacío) el color de barra de vida propio de un personaje del escenario.
+    pub fn set_entity_healthbar_color(&mut self, entity_id: &str, color_hex: &str) -> String {
+        let trimmed = color_hex.trim();
+        let parsed = if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("auto")
+            || trimmed.eq_ignore_ascii_case("default")
+            || trimmed.eq_ignore_ascii_case("nil")
+            || trimmed.eq_ignore_ascii_case("null")
+        {
+            None
+        } else {
+            let Some(rgb) = pulse_core::parse_color_to_rgb(trimmed) else {
+                return self.err_response("Color hexadecimal o RGB inválido para el personaje");
+            };
+            Some(rgb)
+        };
+
+        let Some(ent) = self.project.stage.find_mut(entity_id) else {
+            return self.err_response("Personaje u objeto de escenario no encontrado");
+        };
+        ent.healthbar_color = parsed;
+        let name = ent.display_name.clone();
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        match parsed {
+            Some(rgb) => self.ok_response(format!(
+                "Color de barra de '{}' ajustado a {}",
+                name,
+                pulse_core::format_rgb_hex(rgb)
+            )),
+            None => self.ok_response(format!(
+                "Color de barra de '{}' restaurado al predeterminado",
+                name
+            )),
+        }
+    }
+
     /// Importa un archivo de escenario (`stages/*.json` o `stages/*.xml`) para ubicar
     /// automáticamente al Player, Enemigo, Cabina/Decoración, zoom inicial y props declarados.
     pub fn import_stage_config(&mut self, path: PathBuf) -> String {

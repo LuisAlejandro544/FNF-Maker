@@ -140,6 +140,7 @@ internal fun resolveLivePlayerAnchor(
 internal class SplashSlot {
     var active: Boolean = false
     var lane: Int = 0
+    var variantIndex: Int = 0
     var startNano: Long = 0L
     var angleOffset: Float = 0f
 }

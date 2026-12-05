@@ -112,6 +112,64 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
                     }
                 }
             }
+            ScriptCommand::SetHealthBarColors {
+                opponent_argb,
+                player_argb,
+            } => {
+                session.script_health_bar_opp_color = opponent_argb;
+                session.script_health_bar_plr_color = player_argb;
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+            }
+            ScriptCommand::SetHealthBarVisible(visible) => {
+                session.health_bar_visible = visible;
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+            }
+            ScriptCommand::SetHealthBarAlpha(alpha) => {
+                if alpha.is_finite() {
+                    session.health_bar_alpha = alpha.clamp(0.0, 1.0);
+                    session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+                }
+            }
+            ScriptCommand::SetHealthBarOffset { x, y } => {
+                if x.is_finite() {
+                    session.health_bar_offset_x = x.clamp(-1280.0, 1280.0);
+                }
+                if y.is_finite() {
+                    session.health_bar_offset_y = y.clamp(-720.0, 720.0);
+                }
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+            }
+            ScriptCommand::TweenHealthBarOffset {
+                tag,
+                x,
+                y,
+                duration_sec,
+                ease,
+            } => {
+                let tag_y = format!("{}__y", tag);
+                session
+                    .active_tweens
+                    .retain(|t| t.tag != tag && t.tag != tag_y);
+                let dur = duration_sec.max(0.001);
+                session.active_tweens.push(ActiveTweenState {
+                    tag,
+                    target: TweenTarget::HealthBarOffsetX,
+                    start_val: session.health_bar_offset_x,
+                    end_val: x.clamp(-1280.0, 1280.0),
+                    elapsed_sec: 0.0,
+                    duration_sec: dur,
+                    ease: ease.clone(),
+                });
+                session.active_tweens.push(ActiveTweenState {
+                    tag: tag_y,
+                    target: TweenTarget::HealthBarOffsetY,
+                    start_val: session.health_bar_offset_y,
+                    end_val: y.clamp(-720.0, 720.0),
+                    elapsed_sec: 0.0,
+                    duration_sec: dur,
+                    ease,
+                });
+            }
             ScriptCommand::SetScreenBlackout(alpha) => {
                 if alpha.is_finite() {
                     session.screen_blackout_alpha = alpha.clamp(0.0, 1.0);
@@ -474,6 +532,7 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
                         }
                     }
                 }
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
             }
             ScriptCommand::SetActiveCharacter {
                 role,
@@ -516,6 +575,7 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
                         }
                     }
                 }
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
             }
             ScriptCommand::PreloadVideo(clip_id) => {
                 if let Some(clip) = videos.find_clip(&clip_id) {

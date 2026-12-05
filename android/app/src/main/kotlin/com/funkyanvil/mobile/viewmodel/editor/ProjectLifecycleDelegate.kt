@@ -35,6 +35,7 @@ internal class ProjectLifecycleDelegate(
             val hurtX = helper.bitmapLoader.loadHurtArrowXBitmap()
             val hudAssets = helper.bitmapLoader.loadHudSvgAssets()
             val cdBmps = helper.bitmapLoader.loadCountdownBitmaps(snap.countdownSlots, helper.uiState.value.selectedTier)
+            val customSplash = helper.bitmapLoader.loadCustomSplashBitmap(snap.noteSplash, helper.uiState.value.selectedTier)
             val gfxCaps = VulkanProbeBridge.probeCombinedCapabilities(helper.app)
 
             helper.uiState.update { state ->
@@ -53,6 +54,7 @@ internal class ProjectLifecycleDelegate(
                     healthBarBitmap = hudAssets.healthBar,
                     ratingBitmaps = hudAssets.ratings,
                     noteSplashBitmap = hudAssets.noteSplash,
+                    customSplashBitmap = customSplash,
                     countdownBitmaps = cdBmps,
                     defaultPlayerNormalIcon = hudAssets.playerNormal,
                     defaultPlayerLosingIcon = hudAssets.playerLosing,

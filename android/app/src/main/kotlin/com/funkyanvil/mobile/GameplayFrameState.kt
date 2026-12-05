@@ -43,6 +43,12 @@ data class GameplayHudState(
     val hudVisible: Boolean = true,
     val hudOpacity: Float = 1f,
     val hudZoom: Float = 1f,
+    val healthBarVisible: Boolean = true,
+    val healthBarAlpha: Float = 1f,
+    val healthBarOffsetX: Float = 0f,
+    val healthBarOffsetY: Float = 0f,
+    val opponentHealthBarColorArgb: Int = 0xFFE11D48.toInt(),
+    val playerHealthBarColorArgb: Int = 0xFF22C55E.toInt(),
     val arrowsVisible: Boolean = true,
     val arrowsOpacity: Float = 1f,
     val activePlayerIdx: Int = -1,
@@ -170,6 +176,12 @@ class GameplayFrameState {
     var hudVisible: Boolean = true
     var hudOpacity: Float = 1f
     var hudZoom: Float = 1f
+    var healthBarVisible: Boolean = true
+    var healthBarAlpha: Float = 1f
+    var healthBarOffsetX: Float = 0f
+    var healthBarOffsetY: Float = 0f
+    var opponentHealthBarColorArgb: Int = 0xFFE11D48.toInt()
+    var playerHealthBarColorArgb: Int = 0xFF22C55E.toInt()
     var arrowsVisible: Boolean = true
     var arrowsOpacity: Float = 1f
     var screenBlackoutAlpha: Float = 0f
@@ -250,6 +262,12 @@ class GameplayFrameState {
             hudVisible = true
             hudOpacity = 1f
             hudZoom = 1f
+            healthBarVisible = true
+            healthBarAlpha = 1f
+            healthBarOffsetX = 0f
+            healthBarOffsetY = 0f
+            opponentHealthBarColorArgb = 0xFFE11D48.toInt()
+            playerHealthBarColorArgb = 0xFF22C55E.toInt()
             arrowsVisible = true
             arrowsOpacity = 1f
             screenBlackoutAlpha = 0f
@@ -323,6 +341,12 @@ class GameplayFrameState {
         hudVisible = step.hudVisible
         hudOpacity = step.hudOpacity
         hudZoom = step.hudZoom
+        healthBarVisible = step.healthBarVisible
+        healthBarAlpha = step.healthBarAlpha
+        healthBarOffsetX = step.healthBarOffsetX
+        healthBarOffsetY = step.healthBarOffsetY
+        opponentHealthBarColorArgb = step.opponentHealthBarColorArgb.toInt()
+        playerHealthBarColorArgb = step.playerHealthBarColorArgb.toInt()
         arrowsVisible = step.arrowsVisible
         arrowsOpacity = step.arrowsOpacity
         screenBlackoutAlpha = step.screenBlackoutAlpha
@@ -478,6 +502,12 @@ class GameplayFrameState {
             hudVisible = step.hudVisible,
             hudOpacity = step.hudOpacity,
             hudZoom = step.hudZoom,
+            healthBarVisible = step.healthBarVisible,
+            healthBarAlpha = step.healthBarAlpha,
+            healthBarOffsetX = step.healthBarOffsetX,
+            healthBarOffsetY = step.healthBarOffsetY,
+            opponentHealthBarColorArgb = step.opponentHealthBarColorArgb.toInt(),
+            playerHealthBarColorArgb = step.playerHealthBarColorArgb.toInt(),
             arrowsVisible = step.arrowsVisible,
             arrowsOpacity = step.arrowsOpacity,
             activePlayerIdx = step.activePlayerIdx,
@@ -579,6 +609,7 @@ class GameplayFrameState {
         opponentHoldingLanesMask = (masks ushr 8) and 0xFF
         lastRatingCode = (masks ushr 16) and 0xF
         splashLane = (masks ushr 20) and 0xF
+        val hasHbPacket = (masks and (1 shl 22)) != 0
         val hasVideoPacket = (masks and (1 shl 24)) != 0
         videoActive = (masks and (1 shl 25)) != 0
         videoPhase = (masks ushr 26) and 0x3
@@ -719,6 +750,16 @@ class GameplayFrameState {
             preloadVideoId = readUtf16LenStr(buf)
         }
 
+        if (hasHbPacket && buf.remaining() >= 21) {
+            val hbFlags = buf.get().toInt() and 0xFF
+            healthBarVisible = (hbFlags and 1) != 0
+            healthBarAlpha = buf.float.coerceIn(0f, 1f)
+            healthBarOffsetX = buf.float
+            healthBarOffsetY = buf.float
+            opponentHealthBarColorArgb = buf.int
+            playerHealthBarColorArgb = buf.int
+        }
+
         val prev = hudState
         val quantizedHealth = (healthVal * 200f).toInt()
         val prevHealth = (prev.health * 200f).toInt()
@@ -730,6 +771,12 @@ class GameplayFrameState {
         val prevHudZoom = (prev.hudZoom * 100f).toInt()
         val quantizedArrowsOp = (arrowsOpacity * 50f).toInt()
         val prevArrowsOp = (prev.arrowsOpacity * 50f).toInt()
+        val quantizedHbAlpha = (healthBarAlpha * 50f).toInt()
+        val prevHbAlpha = (prev.healthBarAlpha * 50f).toInt()
+        val quantizedHbOffX = (healthBarOffsetX * 4f).toInt()
+        val prevHbOffX = (prev.healthBarOffsetX * 4f).toInt()
+        val quantizedHbOffY = (healthBarOffsetY * 4f).toInt()
+        val prevHbOffY = (prev.healthBarOffsetY * 4f).toInt()
         val countdownAnimating = cdStage in 0..2 && !paused && !finished && !gameOver
 
         val prevVid = prev.video
@@ -746,6 +793,7 @@ class GameplayFrameState {
             prevVid.preloadNonce != preloadVideoNonce
 
         val hudNeedsUpdate = hasHudStrings ||
+            hasHbPacket ||
             videoHudChanged ||
             prev.active != active ||
             prev.downscroll != downscroll ||
@@ -762,6 +810,12 @@ class GameplayFrameState {
             prev.misses != missesVal ||
             prev.hits != hitsVal ||
             prev.hudVisible != hudVisible ||
+            prev.healthBarVisible != healthBarVisible ||
+            prevHbAlpha != quantizedHbAlpha ||
+            prevHbOffX != quantizedHbOffX ||
+            prevHbOffY != quantizedHbOffY ||
+            prev.opponentHealthBarColorArgb != opponentHealthBarColorArgb ||
+            prev.playerHealthBarColorArgb != playerHealthBarColorArgb ||
             prev.arrowsVisible != arrowsVisible ||
             prev.activePlayerIdx != activePlayerIdx ||
             prev.activeOpponentIdx != activeOpponentIdx ||
@@ -822,6 +876,12 @@ class GameplayFrameState {
                 hudVisible = hudVisible,
                 hudOpacity = hudOpVal,
                 hudZoom = hudZoomVal,
+                healthBarVisible = healthBarVisible,
+                healthBarAlpha = healthBarAlpha,
+                healthBarOffsetX = healthBarOffsetX,
+                healthBarOffsetY = healthBarOffsetY,
+                opponentHealthBarColorArgb = opponentHealthBarColorArgb,
+                playerHealthBarColorArgb = playerHealthBarColorArgb,
                 arrowsVisible = arrowsVisible,
                 arrowsOpacity = arrowsOpacity,
                 activePlayerIdx = activePlayerIdx,

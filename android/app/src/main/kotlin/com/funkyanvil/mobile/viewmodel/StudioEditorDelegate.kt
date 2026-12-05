@@ -59,6 +59,10 @@ internal class StudioEditorDelegate(
 
     fun clearStagedArrowAtlas() = safImportExport.clearStagedArrowAtlas()
 
+    fun applyNoteSplashImport() = safImportExport.applyNoteSplashImport()
+
+    fun clearStagedNoteSplash() = safImportExport.clearStagedNoteSplash()
+
     fun flushSave() = projectLifecycle.flushSave()
 
     fun refreshProjects() = projectLifecycle.refreshProjects()
@@ -97,6 +101,27 @@ internal class StudioEditorDelegate(
     fun clearCharacterIcons(entityId: String) = stageAssets.clearCharacterIcons(entityId)
 
     fun restoreDefaultHealthBarSvg() = stageAssets.restoreDefaultHealthBarSvg()
+
+    fun setHealthBarColorOverrides(opponentHex: String, playerHex: String) =
+        stageAssets.setHealthBarColorOverrides(opponentHex, playerHex)
+
+    fun setEntityHealthBarColor(entityId: String, colorHex: String) =
+        stageAssets.setEntityHealthBarColor(entityId, colorHex)
+
+    fun updateNoteSplashSettings(
+        enabled: Boolean,
+        fps: Float,
+        scale: Float,
+        alpha: Float,
+        offsetX: Float,
+        offsetY: Float,
+        tintByLane: Boolean,
+        antialiasing: Boolean
+    ) = stageAssets.updateNoteSplashSettings(
+        enabled, fps, scale, alpha, offsetX, offsetY, tintByLane, antialiasing
+    )
+
+    fun clearNoteSplash() = stageAssets.clearNoteSplash()
 
     fun restoreDefaultArrowSvg() = stageAssets.restoreDefaultArrowSvg()
 

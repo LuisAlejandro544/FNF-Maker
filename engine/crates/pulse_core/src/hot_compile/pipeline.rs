@@ -7,7 +7,7 @@ use super::analysis::{
     EntityLifecycleWindow, collect_script_referenced_ids, compute_project_max_camera_zoom,
     compute_timeline_asset_lifecycle, is_permanently_invisible,
 };
-use super::aux_textures::compile_countdown_and_icons_with_manifest_progress;
+use super::aux_textures::compile_countdown_icons_and_hud_with_manifest_progress;
 use super::entity_compile::{
     CompileCounters, CompiledTexOutcome, EntityCompileContext, cleanup_orphan_compiled_assets,
     compile_single_entity_texture,
@@ -287,19 +287,21 @@ where
         }
     }
 
-    on_progress(0.60, "Optimizando cuenta regresiva e íconos...");
-    let aux_result = compile_countdown_and_icons_with_manifest_progress(
+    on_progress(0.60, "Optimizando cuenta regresiva, íconos y splashes...");
+    let aux_result = compile_countdown_icons_and_hud_with_manifest_progress(
         project,
         &active_entities,
         tier,
         out_dir,
         &manifest.countdown,
         &manifest.icons,
+        manifest.splash.as_ref(),
+        manifest.health_bar.as_ref(),
         |done, total| {
             let pct = 0.60 + 0.07 * ((done as f32) / (total.max(1) as f32));
             on_progress(
                 pct,
-                &format!("Optimizando cuenta regresiva e íconos ({}/{})...", done, total),
+                &format!("Optimizando recursos HUD y splashes ({}/{})...", done, total),
             );
         },
     );
@@ -313,6 +315,8 @@ where
     manifest.textures = next_cached_textures;
     manifest.countdown = aux_result.next_cached_countdown;
     manifest.icons = aux_result.next_cached_icons;
+    manifest.splash = aux_result.next_cached_splash;
+    manifest.health_bar = aux_result.next_cached_health_bar;
 
     on_progress(0.68, "Preparando estilo de flechas...");
     let arrow_textures = rasterize_arrow_skin(&project.arrow_skin).unwrap_or_default();
@@ -363,6 +367,8 @@ where
         compiled_countdown_paths: aux_result.countdown_paths,
         compiled_icon_normal_paths: aux_result.icon_normal_paths,
         compiled_icon_losing_paths: aux_result.icon_losing_paths,
+        compiled_splash_path: aux_result.splash_path,
+        compiled_health_bar_path: aux_result.health_bar_path,
         timeline_windows,
         optimized_scripts,
         arrow_textures,

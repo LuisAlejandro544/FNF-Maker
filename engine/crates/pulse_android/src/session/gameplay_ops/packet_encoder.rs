@@ -200,6 +200,46 @@ impl EngineSession {
         let Some(sim) =
             self.step_gameplay_internal(dt_sec, lane_pressed_mask, lane_just_pressed_mask)
         else {
+            let opp_ent_rgb = self
+                .project
+                .stage
+                .entities
+                .iter()
+                .find(|e| e.role == EntityRole::Opponent && e.visible)
+                .or_else(|| {
+                    self.project
+                        .stage
+                        .entities
+                        .iter()
+                        .find(|e| e.role == EntityRole::Opponent)
+                })
+                .and_then(|e| e.healthbar_color);
+            let plr_ent_rgb = self
+                .project
+                .stage
+                .entities
+                .iter()
+                .find(|e| e.role == EntityRole::Player && e.visible)
+                .or_else(|| {
+                    self.project
+                        .stage
+                        .entities
+                        .iter()
+                        .find(|e| e.role == EntityRole::Player)
+                })
+                .and_then(|e| e.healthbar_color);
+            let eff_opp_argb = pulse_core::rgb_to_argb_u32(
+                self.project
+                    .opponent_healthbar_color_override
+                    .or(opp_ent_rgb)
+                    .unwrap_or([225, 29, 72]),
+            );
+            let eff_plr_argb = pulse_core::rgb_to_argb_u32(
+                self.project
+                    .player_healthbar_color_override
+                    .or(plr_ent_rgb)
+                    .unwrap_or([34, 197, 94]),
+            );
             return serde_json::to_string(&GameplayStepJson {
                 active: false,
                 song_pos_ms: 0.0,
@@ -235,6 +275,12 @@ impl EngineSession {
                 hud_visible: true,
                 hud_opacity: 1.0,
                 hud_zoom: 1.0,
+                health_bar_visible: true,
+                health_bar_alpha: 1.0,
+                health_bar_offset_x: 0.0,
+                health_bar_offset_y: 0.0,
+                opponent_health_bar_color_argb: eff_opp_argb,
+                player_health_bar_color_argb: eff_plr_argb,
                 arrows_visible: true,
                 arrows_opacity: 1.0,
                 screen_blackout_alpha: 0.0,
@@ -414,6 +460,7 @@ impl EngineSession {
             preload_path: session.preload_video_path.clone(),
         };
 
+        let (eff_opp_argb, eff_plr_argb) = session.effective_health_bar_colors();
         let step_dto = GameplayStepJson {
             active: true,
             song_pos_ms: sim.song_pos_ms,
@@ -449,6 +496,12 @@ impl EngineSession {
             hud_visible: session.hud_visible,
             hud_opacity: session.hud_opacity,
             hud_zoom: session.hud_zoom,
+            health_bar_visible: session.health_bar_visible,
+            health_bar_alpha: session.health_bar_alpha,
+            health_bar_offset_x: session.health_bar_offset_x,
+            health_bar_offset_y: session.health_bar_offset_y,
+            opponent_health_bar_color_argb: eff_opp_argb,
+            player_health_bar_color_argb: eff_plr_argb,
             arrows_visible: session.arrows_visible,
             arrows_opacity: session.arrows_opacity,
             screen_blackout_alpha: session.screen_blackout_alpha,
@@ -728,13 +781,18 @@ impl EngineSession {
             0
         };
 
+        let has_hb_packet = session.health_bar_revision != session.last_binary_health_bar_revision
+            || has_hud_strings;
+        let hb_bytes: usize = if has_hb_packet { 21 } else { 0 };
+
         let total_bytes = BINARY_HEADER_SIZE
             + entity_count * BINARY_ENTITY_SIZE
             + note_count * BINARY_NOTE_SIZE
             + strum_count * BINARY_STRUM_SIZE
             + dynamic_bytes
             + hud_bytes
-            + video_bytes;
+            + video_bytes
+            + hb_bytes;
 
         if total_bytes > out_buf.len() {
             return -(total_bytes as i32);
@@ -791,6 +849,9 @@ impl EngineSession {
             | ((sim.opp_holding_mask as u32) << 8)
             | (((session.last_rating_code as u32) & 0xF) << 16)
             | (((session.splash_lane as u32) & 0xF) << 20);
+        if has_hb_packet {
+            masks |= 1 << 22;
+        }
         if has_video_packet {
             masks |= 1 << 24;
         }
@@ -985,6 +1046,27 @@ impl EngineSession {
             w.write_str_u16(s_ppath);
             w.write_str_u16(s_pid);
             session.last_binary_video_revision = session.video_revision;
+        }
+
+        if has_hb_packet {
+            let (opp_argb, plr_argb) = session.effective_health_bar_colors();
+            let mut hb_flags: u8 = 0;
+            if session.health_bar_visible {
+                hb_flags |= 1 << 0;
+            }
+            if session.script_health_bar_opp_color.is_some() {
+                hb_flags |= 1 << 1;
+            }
+            if session.script_health_bar_plr_color.is_some() {
+                hb_flags |= 1 << 2;
+            }
+            w.write_u8(hb_flags);
+            w.write_f32(session.health_bar_alpha);
+            w.write_f32(session.health_bar_offset_x);
+            w.write_f32(session.health_bar_offset_y);
+            w.write_u32(opp_argb);
+            w.write_u32(plr_argb);
+            session.last_binary_health_bar_revision = session.health_bar_revision;
         }
 
         debug_assert_eq!(w.pos, total_bytes);

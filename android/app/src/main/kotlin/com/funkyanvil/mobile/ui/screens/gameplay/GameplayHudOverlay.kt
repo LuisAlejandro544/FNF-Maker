@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +82,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.funkyanvil.mobile.CountdownStepSnapshot
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.GameplayHudState
+import com.funkyanvil.mobile.HealthBarConfigSnapshot
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
 import com.funkyanvil.mobile.ui.theme.StudioColors
@@ -104,6 +106,7 @@ internal fun BoxScope.GameplayHealthBarAndStats(
     frameState: GameplayFrameState,
     hud: GameplayHudState,
     healthBarBitmap: ImageBitmap?,
+    healthBarConfig: HealthBarConfigSnapshot = HealthBarConfigSnapshot(),
     fallbackPlayerId: String?,
     fallbackOpponentId: String?,
     entityNormalIcons: Map<String, ImageBitmap>,
@@ -127,105 +130,160 @@ internal fun BoxScope.GameplayHealthBarAndStats(
             .alpha(hud.hudOpacity.coerceIn(0f, 1f)),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Canvas dedicado 60 FPS para la barra rojo/verde + marco SVG + íconos dinámicos con latido BPM
-        Canvas(
-            modifier = Modifier
-                .width(340.dp)
-                .height(54.dp)
-        ) {
-            if (frameState.drawTick < 0L) return@Canvas
-            val barW = size.width * 0.84f
-            val barH = 14.dp.toPx()
-            val barLeft = (size.width - barW) / 2f
-            val barTop = (size.height - barH) / 2f + 2.dp.toPx()
+        if (hud.healthBarVisible && hud.healthBarAlpha > 0.004f) {
+            // Canvas dedicado 60 FPS para la barra dinámica + marco PNG/SVG proporcional + íconos reactivos al BPM
+            Canvas(
+                modifier = Modifier
+                    .width(340.dp)
+                    .height(54.dp)
+                    .graphicsLayer {
+                        clip = false
+                        val virtualScale = 340.dp.toPx() / 601f
+                        translationX = hud.healthBarOffsetX * virtualScale
+                        translationY = hud.healthBarOffsetY * virtualScale
+                        alpha = hud.healthBarAlpha.coerceIn(0f, 1f)
+                    }
+            ) {
+                if (frameState.drawTick < 0L) return@Canvas
 
-            val clampedHealth = frameState.health.coerceIn(0f, 1f)
-            val dividerRatio = 1f - clampedHealth
-            val splitX = barLeft + barW * dividerRatio
+                val insets = healthBarConfig.fillInsets
+                val insetL = (insets.getOrNull(0) ?: 0.014f).coerceIn(0f, 0.45f)
+                val insetT = (insets.getOrNull(1) ?: 0.22f).coerceIn(0f, 0.45f)
+                val insetR = (insets.getOrNull(2) ?: 0.014f).coerceIn(0f, 0.45f)
+                val insetB = (insets.getOrNull(3) ?: 0.22f).coerceIn(0f, 0.45f)
 
-            if (dividerRatio > 0.002f) {
-                drawRect(
-                    color = Color(0xFFE11D48),
-                    topLeft = Offset(barLeft, barTop),
-                    size = Size(barW * dividerRatio, barH)
-                )
-            }
-            if (dividerRatio < 0.998f) {
-                drawRect(
-                    color = Color(0xFF22C55E),
-                    topLeft = Offset(splitX, barTop),
-                    size = Size(barW * (1f - dividerRatio), barH)
-                )
-            }
+                val frameW: Float
+                val frameH: Float
+                val frameLeft: Float
+                val frameTop: Float
+                val barLeft: Float
+                val barTop: Float
+                val barW: Float
+                val barH: Float
 
-            if (healthBarBitmap != null) {
-                val padX = 7.dp.toPx()
-                val padY = 5.dp.toPx()
-                drawImage(
-                    image = healthBarBitmap,
-                    dstOffset = IntOffset((barLeft - padX).roundToInt(), (barTop - padY).roundToInt()),
-                    dstSize = IntSize(
-                        (barW + padX * 2f).roundToInt().coerceAtLeast(4),
-                        (barH + padY * 2f).roundToInt().coerceAtLeast(4)
-                    ),
-                    filterQuality = FilterQuality.High
-                )
-            } else {
-                drawRect(
-                    color = Color.Black,
-                    topLeft = Offset(barLeft, barTop),
-                    size = Size(barW, barH),
-                    style = Stroke(width = 3.dp.toPx())
-                )
-            }
+                if (healthBarBitmap != null) {
+                    val aspect = (healthBarBitmap.width.toFloat() / healthBarBitmap.height.coerceAtLeast(1).toFloat())
+                        .coerceIn(2f, 40f)
+                    val maxFrameW = size.width * 0.90f
+                    val maxFrameH = 40.dp.toPx()
+                    var fw = maxFrameW
+                    var fh = fw / aspect
+                    if (fh > maxFrameH) {
+                        fh = maxFrameH
+                        fw = fh * aspect
+                    } else if (fh < 16.dp.toPx()) {
+                        fh = 16.dp.toPx()
+                        fw = min(maxFrameW, fh * aspect)
+                    }
+                    frameW = fw
+                    frameH = fh
+                    frameLeft = (size.width - frameW) * 0.5f
+                    frameTop = (size.height - frameH) * 0.5f + 2.dp.toPx()
+                    barLeft = frameLeft + frameW * insetL
+                    barTop = frameTop + frameH * insetT
+                    barW = (frameW * (1f - insetL - insetR)).coerceAtLeast(12f)
+                    barH = (frameH * (1f - insetT - insetB)).coerceAtLeast(4f)
+                } else {
+                    barW = size.width * 0.84f
+                    barH = 14.dp.toPx()
+                    barLeft = (size.width - barW) * 0.5f
+                    barTop = (size.height - barH) * 0.5f + 2.dp.toPx()
+                    frameW = barW
+                    frameH = barH
+                    frameLeft = barLeft
+                    frameTop = barTop
+                }
 
-            val activePlayerId = frameState.entityIdsByIndex.getOrNull(frameState.activePlayerIdx)
-                ?: fallbackPlayerId
-            val activeOpponentId = frameState.entityIdsByIndex.getOrNull(frameState.activeOpponentIdx)
-                ?: fallbackOpponentId
+                val clampedHealth = frameState.health.coerceIn(0f, 1f)
+                val dividerRatio = 1f - clampedHealth
+                val splitX = barLeft + barW * dividerRatio
+                val oppColor = Color(hud.opponentHealthBarColorArgb)
+                val plrColor = Color(hud.playerHealthBarColorArgb)
 
-            val plrNormal = activePlayerId?.let { entityNormalIcons[it] } ?: defaultPlayerNormalIcon
-            val plrLosing = activePlayerId?.let { entityLosingIcons[it] } ?: defaultPlayerLosingIcon
-            val oppNormal = activeOpponentId?.let { entityNormalIcons[it] } ?: defaultOpponentNormalIcon
-            val oppLosing = activeOpponentId?.let { entityLosingIcons[it] } ?: defaultOpponentLosingIcon
+                if (dividerRatio > 0.002f) {
+                    drawRect(
+                        color = oppColor,
+                        topLeft = Offset(barLeft, barTop),
+                        size = Size(barW * dividerRatio, barH)
+                    )
+                }
+                if (dividerRatio < 0.998f) {
+                    drawRect(
+                        color = plrColor,
+                        topLeft = Offset(splitX, barTop),
+                        size = Size(barW * (1f - dividerRatio), barH)
+                    )
+                }
 
-            val beatImpact = (1f - frameState.beatPhase).coerceIn(0f, 1f)
-            val iconSize = 42.dp.toPx() * (1f + 0.14f * beatImpact * beatImpact)
-            val iconCy = barTop + barH * 0.5f
-
-            val oppBmp = if (clampedHealth > 0.80f) {
-                oppLosing ?: oppNormal
-            } else {
-                oppNormal
-            }
-            if (oppBmp != null) {
-                val oppCx = (splitX - iconSize * 0.48f).coerceIn(iconSize * 0.45f, size.width - iconSize * 0.9f)
-                drawImage(
-                    image = oppBmp,
-                    dstOffset = IntOffset((oppCx - iconSize / 2f).roundToInt(), (iconCy - iconSize / 2f).roundToInt()),
-                    dstSize = IntSize(iconSize.roundToInt().coerceAtLeast(2), iconSize.roundToInt().coerceAtLeast(2)),
-                    filterQuality = FilterQuality.High
-                )
-            }
-
-            val plrBmp = if (clampedHealth < 0.20f) {
-                plrLosing ?: plrNormal
-            } else {
-                plrNormal
-            }
-            if (plrBmp != null) {
-                val plrCx = (splitX + iconSize * 0.48f).coerceIn(iconSize * 0.9f, size.width - iconSize * 0.45f)
-                withTransform({
-                    scale(scaleX = -1f, scaleY = 1f, pivot = Offset(plrCx, iconCy))
-                }) {
+                if (healthBarBitmap != null) {
                     drawImage(
-                        image = plrBmp,
-                        dstOffset = IntOffset((plrCx - iconSize / 2f).roundToInt(), (iconCy - iconSize / 2f).roundToInt()),
+                        image = healthBarBitmap,
+                        dstOffset = IntOffset(frameLeft.roundToInt(), frameTop.roundToInt()),
+                        dstSize = IntSize(
+                            frameW.roundToInt().coerceAtLeast(4),
+                            frameH.roundToInt().coerceAtLeast(4)
+                        ),
+                        filterQuality = FilterQuality.High
+                    )
+                } else {
+                    drawRect(
+                        color = Color.Black,
+                        topLeft = Offset(barLeft, barTop),
+                        size = Size(barW, barH),
+                        style = Stroke(width = 3.dp.toPx())
+                    )
+                }
+
+                val activePlayerId = frameState.entityIdsByIndex.getOrNull(frameState.activePlayerIdx)
+                    ?: fallbackPlayerId
+                val activeOpponentId = frameState.entityIdsByIndex.getOrNull(frameState.activeOpponentIdx)
+                    ?: fallbackOpponentId
+
+                val plrNormal = activePlayerId?.let { entityNormalIcons[it] } ?: defaultPlayerNormalIcon
+                val plrLosing = activePlayerId?.let { entityLosingIcons[it] } ?: defaultPlayerLosingIcon
+                val oppNormal = activeOpponentId?.let { entityNormalIcons[it] } ?: defaultOpponentNormalIcon
+                val oppLosing = activeOpponentId?.let { entityLosingIcons[it] } ?: defaultOpponentLosingIcon
+
+                val beatImpact = (1f - frameState.beatPhase).coerceIn(0f, 1f)
+                val iconSize = 42.dp.toPx() * (1f + 0.14f * beatImpact * beatImpact)
+                val iconCy = barTop + barH * 0.5f
+
+                val oppBmp = if (clampedHealth > 0.80f) {
+                    oppLosing ?: oppNormal
+                } else {
+                    oppNormal
+                }
+                if (oppBmp != null) {
+                    val oppCx = (splitX - iconSize * 0.48f).coerceIn(iconSize * 0.45f, size.width - iconSize * 0.9f)
+                    drawImage(
+                        image = oppBmp,
+                        dstOffset = IntOffset((oppCx - iconSize / 2f).roundToInt(), (iconCy - iconSize / 2f).roundToInt()),
                         dstSize = IntSize(iconSize.roundToInt().coerceAtLeast(2), iconSize.roundToInt().coerceAtLeast(2)),
                         filterQuality = FilterQuality.High
                     )
                 }
+
+                val plrBmp = if (clampedHealth < 0.20f) {
+                    plrLosing ?: plrNormal
+                } else {
+                    plrNormal
+                }
+                if (plrBmp != null) {
+                    val plrCx = (splitX + iconSize * 0.48f).coerceIn(iconSize * 0.9f, size.width - iconSize * 0.45f)
+                    withTransform({
+                        scale(scaleX = -1f, scaleY = 1f, pivot = Offset(plrCx, iconCy))
+                    }) {
+                        drawImage(
+                            image = plrBmp,
+                            dstOffset = IntOffset((plrCx - iconSize / 2f).roundToInt(), (iconCy - iconSize / 2f).roundToInt()),
+                            dstSize = IntSize(iconSize.roundToInt().coerceAtLeast(2), iconSize.roundToInt().coerceAtLeast(2)),
+                            filterQuality = FilterQuality.High
+                        )
+                    }
+                }
             }
+        } else {
+            Spacer(Modifier.height(54.dp))
         }
 
         val accText = String.format(Locale.US, "%.1f", hud.accuracyPct.coerceIn(0f, 100f))

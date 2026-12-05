@@ -76,11 +76,11 @@ private val MOD_GUIDE_ENTRIES = listOf(
         note = "Ubica automáticamente al Player, Enemigo, Cabina/Decoración, zoom inicial de cámara y props del fondo."
     ),
     ModFileGuideEntry(
-        title = "5. Íconos de Barra de Vida y Barra SVG",
+        title = "5. Barra de Vida (.png / .svg), Colores e Íconos",
         accent = StudioColors.AccentPurple,
-        whereInStudio = "Pestaña Sprites -> Botón Íconos / Vida",
-        whereInModFolders = "images/icons/  (archivo doble icon-<nombre>.png o íconos individuales normal/perdiendo)",
-        note = "Se muestran sobre la barra de vida durante gameplay."
+        whereInStudio = "Pestaña Sprites -> Botón Íconos / Vida -> Subir .png/.svg y Colores Rival/Jugador",
+        whereInModFolders = "images/icons/icon-<nombre>.png, images/healthBar.png (o .svg) y `healthbar_colors` en characters/<personaje>.json/.xml",
+        note = "Detecta automáticamente el hueco interior de barras PNG personalizadas, respeta su proporción e integra comandos Lua/TS como setHealthBarColors y setHealthBarOffset."
     ),
     ModFileGuideEntry(
         title = "6. Pistas de Audio (1 a 3 canales)",
@@ -130,6 +130,13 @@ private val MOD_GUIDE_ENTRIES = listOf(
         whereInStudio = "Pestaña Chart -> Botón Videos .mp4 (Intro/Clips/Outro) y pestaña Video al pulsar '#' en cualquier paso",
         whereInModFolders = "videos/<clip>.mp4, mods/videos/ o songs/<cancion>/ (Intro antes de empezar, clips en 0:00 o cualquier paso, y Outro al terminar)",
         note = "Soporta reproducción por hardware GPU/OpenGL ES, precarga anticipada, mezcla o pausa de canción, botón Saltar y control desde Lua/TypeScript (`playVideo`, `stopVideo`)."
+    ),
+    ModFileGuideEntry(
+        title = "13. Note Splashes Animados (Psych / Codename / V-Slice / Animate)",
+        accent = StudioColors.AccentAmber,
+        whereInStudio = "Barra lateral -> Skin -> Sección Note Splashes Animados (Hoja + Atlas/Spritemap + Config)",
+        whereInModFolders = "Psych: images/noteSplashes.png+.xml/.json · Codename: images/game/splashes/*.png+.xml + data/splashes/*.xml · V-Slice: notestyles/*.json + Sparrow/Animate (spritemap1.json + Animation.json)",
+        note = "Detecta si la textura ya trae color o es en escala de grises para aplicar tinte por carril, y permite ajustar FPS, escala, opacidad, offset X/Y y antialiasing."
     )
 )
 

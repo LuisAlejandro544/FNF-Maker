@@ -610,6 +610,201 @@ pub fn import_arrow_sparrow_atlas(
     Ok(skin)
 }
 
+/// Márgenes normalizados `[left, top, right, bottom]` del área interior rellenable para el SVG integrado `600x36`.
+#[inline]
+pub fn default_health_bar_fill_insets() -> [f32; 4] {
+    [9.0 / 600.0, 8.0 / 36.0, 9.0 / 600.0, 8.0 / 36.0]
+}
+
+/// Analiza una imagen raster de barra de vida (`.png`, `.webp`, `.astc`) y calcula los márgenes
+/// normalizados `[left, top, right, bottom]` de su cavidad interior transparente donde van
+/// los colores de Rival y Player. Si la barra es sólida sin hueco central, usa proporciones seguras.
+pub fn detect_health_bar_fill_insets(img: &DynamicImage) -> [f32; 4] {
+    let w = img.width();
+    let h = img.height();
+    if w < 12 || h < 6 {
+        return default_health_bar_fill_insets();
+    }
+
+    let rgba = img.to_rgba8();
+    let mut min_x = w;
+    let mut min_y = h;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+
+    for y in 0..h {
+        for x in 0..w {
+            if rgba.get_pixel(x, y)[3] >= 36 {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+
+    if min_x >= max_x || min_y >= max_y {
+        return default_health_bar_fill_insets();
+    }
+
+    let mid_y = (min_y + max_y) / 2;
+    let mut in_left: Option<u32> = None;
+    let mut in_right: Option<u32> = None;
+
+    // Caminamos desde el borde izquierdo hasta cruzar el marco sólido y entrar al hueco transparente.
+    let mut crossed_left_border = false;
+    for x in min_x..=max_x {
+        let alpha = rgba.get_pixel(x, mid_y)[3];
+        if alpha >= 64 {
+            crossed_left_border = true;
+        } else if crossed_left_border {
+            in_left = Some(x);
+            break;
+        }
+    }
+
+    let mut crossed_right_border = false;
+    for x in (min_x..=max_x).rev() {
+        let alpha = rgba.get_pixel(x, mid_y)[3];
+        if alpha >= 64 {
+            crossed_right_border = true;
+        } else if crossed_right_border {
+            in_right = Some(x);
+            break;
+        }
+    }
+
+    if let (Some(il), Some(ir)) = (in_left, in_right) {
+        if ir > il + 4 {
+            let mid_x = (il + ir) / 2;
+            let mut in_top = min_y;
+            let mut crossed_top = false;
+            for y in min_y..=mid_y {
+                let alpha = rgba.get_pixel(mid_x, y)[3];
+                if alpha >= 64 {
+                    crossed_top = true;
+                } else if crossed_top {
+                    in_top = y;
+                    break;
+                }
+            }
+            let mut in_bottom = max_y;
+            let mut crossed_bottom = false;
+            for y in (mid_y..=max_y).rev() {
+                let alpha = rgba.get_pixel(mid_x, y)[3];
+                if alpha >= 64 {
+                    crossed_bottom = true;
+                } else if crossed_bottom {
+                    in_bottom = y;
+                    break;
+                }
+            }
+            if in_bottom > in_top + 2 {
+                let wf = w as f32;
+                let hf = h as f32;
+                let l = ((il as f32) / wf).clamp(0.0, 0.35);
+                let t = ((in_top as f32) / hf).clamp(0.0, 0.42);
+                let r = (((w.saturating_sub(1 + ir)) as f32) / wf).clamp(0.0, 0.35);
+                let b = (((h.saturating_sub(1 + in_bottom)) as f32) / hf).clamp(0.0, 0.42);
+                if (l + r) < 0.70 && (t + b) < 0.82 {
+                    return [l, t, r, b];
+                }
+            }
+        }
+    }
+
+    default_health_bar_fill_insets()
+}
+
+/// Parsea un color desde formato `#RRGGBB`, `RRGGBB`, `0xAARRGGBB`, `r,g,b`, `[r,g,b]` o nombre CSS/FNF básico.
+pub fn parse_color_to_rgb(raw: &str) -> Option<[u8; 3]> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let low = trimmed.to_ascii_lowercase();
+    match low.as_str() {
+        "red" | "rojo" => return Some([239, 68, 68]),
+        "crimson" => return Some([225, 29, 72]),
+        "blue" | "azul" => return Some([59, 130, 246]),
+        "cyan" | "cian" | "aqua" => return Some([34, 211, 238]),
+        "green" | "verde" => return Some([34, 197, 94]),
+        "lime" => return Some([132, 204, 22]),
+        "yellow" | "amarillo" => return Some([250, 204, 21]),
+        "gold" => return Some([245, 158, 11]),
+        "orange" | "naranja" => return Some([249, 115, 22]),
+        "purple" | "morado" | "violet" => return Some([168, 85, 247]),
+        "pink" | "rosa" => return Some([244, 114, 182]),
+        "magenta" => return Some([217, 70, 239]),
+        "white" | "blanco" => return Some([248, 250, 252]),
+        "black" | "negro" => return Some([15, 23, 42]),
+        "gray" | "grey" | "gris" => return Some([148, 163, 184]),
+        _ => {}
+    }
+
+    if trimmed.contains(',') {
+        let clean = trimmed.trim_matches(|c| c == '[' || c == ']' || c == '(' || c == ')');
+        let parts: Vec<&str> = clean.split(',').collect();
+        if parts.len() >= 3 {
+            let r = parts[0].trim().parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            let g = parts[1].trim().parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            let b = parts[2].trim().parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            return Some([r, g, b]);
+        }
+    }
+
+    let hex = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .or_else(|| trimmed.strip_prefix('#'))
+        .unwrap_or(trimmed)
+        .trim();
+
+    if hex.len() == 3 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        let mut chars = hex.chars();
+        let r = u8::from_str_radix(&chars.next()?.to_string(), 16).ok()? * 17;
+        let g = u8::from_str_radix(&chars.next()?.to_string(), 16).ok()? * 17;
+        let b = u8::from_str_radix(&chars.next()?.to_string(), 16).ok()? * 17;
+        return Some([r, g, b]);
+    }
+
+    if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+        return Some([r, g, b]);
+    }
+
+    if hex.len() == 8 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        // AARRGGBB (Flixel / Psych) -> tomar RRGGBB de los últimos 6 dígitos hex.
+        let r = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let g = u8::from_str_radix(&hex[4..6], 16).ok()?;
+        let b = u8::from_str_radix(&hex[6..8], 16).ok()?;
+        return Some([r, g, b]);
+    }
+
+    None
+}
+
+#[inline]
+pub fn rgb_to_argb_u32(rgb: [u8; 3]) -> u32 {
+    0xFF00_0000 | ((rgb[0] as u32) << 16) | ((rgb[1] as u32) << 8) | (rgb[2] as u32)
+}
+
+#[inline]
+pub fn argb_u32_to_rgb(argb: u32) -> [u8; 3] {
+    [
+        ((argb >> 16) & 0xFF) as u8,
+        ((argb >> 8) & 0xFF) as u8,
+        (argb & 0xFF) as u8,
+    ]
+}
+
+#[inline]
+pub fn format_rgb_hex(rgb: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -665,5 +860,28 @@ mod tests {
         assert_eq!(skin.custom_arrow_pngs.len(), 4);
         assert_eq!(skin.custom_receptor_pngs.len(), 4);
         assert!(skin.custom_hurt_arrow_png.is_some());
+    }
+
+    #[test]
+    fn detects_hollow_health_bar_fill_insets_and_parses_colors() {
+        let mut bar = image::RgbaImage::from_pixel(200, 40, image::Rgba([0, 0, 0, 0]));
+        for y in 0..40 {
+            for x in 0..200 {
+                if x < 10 || x >= 190 || y < 8 || y >= 32 {
+                    bar.put_pixel(x, y, image::Rgba([15, 15, 20, 255]));
+                }
+            }
+        }
+        let insets = detect_health_bar_fill_insets(&DynamicImage::ImageRgba8(bar));
+        assert!((insets[0] - 0.05).abs() < 0.015);
+        assert!((insets[1] - 0.20).abs() < 0.03);
+        assert!((insets[2] - 0.05).abs() < 0.015);
+        assert!((insets[3] - 0.20).abs() < 0.03);
+
+        assert_eq!(parse_color_to_rgb("#31B0D1"), Some([49, 176, 209]));
+        assert_eq!(parse_color_to_rgb("0xFFAF66CE"), Some([175, 102, 206]));
+        assert_eq!(parse_color_to_rgb("[175, 102, 206]"), Some([175, 102, 206]));
+        assert_eq!(format_rgb_hex([175, 102, 206]), "#AF66CE");
+        assert_eq!(rgb_to_argb_u32([175, 102, 206]), 0xFFAF_66CE);
     }
 }

@@ -240,6 +240,14 @@ internal class StudioGameplayCoordinator(
             val receptors = bitmapLoader.loadReceptorBitmaps()
             val hurtX = bitmapLoader.loadHurtArrowXBitmap()
             val hudAssets = bitmapLoader.loadHudSvgAssets()
+            val compiledHealthBarBmp = snap.lastCompileReport?.compiledHealthBarPath
+                ?.let { bitmapLoader.loadHealthBarBitmap(it) }
+                ?: hudAssets.healthBar
+            val customSplashBmp = bitmapLoader.loadCustomSplashBitmap(
+                splash = snap.noteSplash,
+                tier = tier,
+                compiledSplashPath = snap.lastCompileReport?.compiledSplashPath
+            )
 
             updateFinalLoadProgress(
                 targetPct = 0.978f,
@@ -313,9 +321,10 @@ internal class StudioGameplayCoordinator(
                     arrowBitmaps = arrows,
                     receptorBitmaps = receptors,
                     hurtArrowXBitmap = hurtX,
-                    healthBarBitmap = hudAssets.healthBar,
+                    healthBarBitmap = compiledHealthBarBmp,
                     ratingBitmaps = hudAssets.ratings,
                     noteSplashBitmap = hudAssets.noteSplash,
+                    customSplashBitmap = customSplashBmp,
                     countdownBitmaps = cdBmps,
                     defaultPlayerNormalIcon = hudAssets.playerNormal,
                     defaultPlayerLosingIcon = hudAssets.playerLosing,
@@ -671,12 +680,19 @@ internal class StudioGameplayCoordinator(
                 nextSnap.countdownSlots,
                 uiState.value.selectedTier
             )
+            val restoredSplashBitmap = bitmapLoader.loadCustomSplashBitmap(
+                nextSnap.noteSplash,
+                uiState.value.selectedTier
+            )
+            val restoredHealthBarBitmap = bitmapLoader.loadHealthBarBitmap()
             uiState.update {
                 it.copy(
                     currentScreen = target,
                     snapshot = nextSnap,
                     entityBitmaps = restoredEditorBitmaps,
-                    countdownBitmaps = restoredCountdownBitmaps
+                    countdownBitmaps = restoredCountdownBitmaps,
+                    customSplashBitmap = restoredSplashBitmap,
+                    healthBarBitmap = restoredHealthBarBitmap
                 )
             }
         }

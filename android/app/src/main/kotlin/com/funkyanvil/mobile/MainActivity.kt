@@ -624,8 +624,11 @@ private fun FunkyAnvilRootContent(
                             receptorBitmaps = state.receptorBitmaps,
                             hurtArrowXBitmap = state.hurtArrowXBitmap,
                             healthBarBitmap = state.healthBarBitmap,
+                            healthBarConfig = state.snapshot.healthBar,
                             ratingBitmaps = state.ratingBitmaps,
                             noteSplashBitmap = state.noteSplashBitmap,
+                            noteSplash = state.snapshot.noteSplash,
+                            customSplashBitmap = state.customSplashBitmap,
                             countdownSlots = state.snapshot.countdownSlots,
                             countdownBitmaps = state.countdownBitmaps,
                             fallbackPlayerId = playerEntId,
@@ -716,13 +719,29 @@ private fun FunkyAnvilRootContent(
             stagedXmlPath = state.stagedArrowAtlasXmlPath,
             arrowBitmaps = state.arrowBitmaps,
             hurtArrowXBitmap = state.hurtArrowXBitmap,
+            noteSplash = state.snapshot.noteSplash,
+            stagedSplashImagePath = state.stagedNoteSplashImagePath,
+            stagedSplashAtlasPath = state.stagedNoteSplashAtlasPath,
+            stagedSplashSpritemapPath = state.stagedNoteSplashSpritemapPath,
+            stagedSplashConfigPath = state.stagedNoteSplashConfigPath,
             onImportSvg = { dir -> viewModel.requestImport(ImportKind.ArrowSvg(dir)) },
             onImportArrowAtlasPng = { viewModel.requestImport(ImportKind.ArrowAtlasPng) },
             onImportArrowAtlasXml = { viewModel.requestImport(ImportKind.ArrowAtlasXml) },
             onClearStagedArrowAtlas = { viewModel.clearStagedArrowAtlas() },
             onRestoreDefault = { viewModel.restoreDefaultArrowSvg() },
+            onImportSplashImage = { viewModel.requestImport(ImportKind.NoteSplashImage) },
+            onImportSplashAtlas = { viewModel.requestImport(ImportKind.NoteSplashAtlas) },
+            onImportSplashSpritemap = { viewModel.requestImport(ImportKind.NoteSplashSpritemap) },
+            onImportSplashConfig = { viewModel.requestImport(ImportKind.NoteSplashConfig) },
+            onApplyNoteSplashImport = { viewModel.applyNoteSplashImport() },
+            onClearStagedNoteSplash = { viewModel.clearStagedNoteSplash() },
+            onUpdateNoteSplashSettings = { enabled, fps, scale, alpha, offX, offY, tintByLane, antialiasing ->
+                viewModel.updateNoteSplashSettings(enabled, fps, scale, alpha, offX, offY, tintByLane, antialiasing)
+            },
+            onClearNoteSplash = { viewModel.clearNoteSplash() },
             onDismiss = {
                 viewModel.clearStagedArrowAtlas()
+                viewModel.clearStagedNoteSplash()
                 viewModel.setArrowSkinDialogOpen(false)
             }
         )
@@ -732,6 +751,7 @@ private fun FunkyAnvilRootContent(
         CharacterIconsDialog(
             entities = state.snapshot.stageEntities,
             healthBarSvgPath = state.snapshot.healthBarSvgPath,
+            healthBarConfig = state.snapshot.healthBar,
             healthBarBitmap = state.healthBarBitmap,
             entityNormalIcons = state.entityNormalIcons,
             entityLosingIcons = state.entityLosingIcons,
@@ -742,6 +762,12 @@ private fun FunkyAnvilRootContent(
             onRequestImport = { kind -> viewModel.requestImport(kind) },
             onClearEntityIcons = { entId -> viewModel.clearCharacterIcons(entId) },
             onRestoreDefaultHealthBar = { viewModel.restoreDefaultHealthBarSvg() },
+            onSetHealthBarColorOverrides = { oppHex, plrHex ->
+                viewModel.setHealthBarColorOverrides(oppHex, plrHex)
+            },
+            onSetEntityHealthBarColor = { entId, hex ->
+                viewModel.setEntityHealthBarColor(entId, hex)
+            },
             onDismiss = { viewModel.setCharacterIconsDialogOpen(false) }
         )
     }

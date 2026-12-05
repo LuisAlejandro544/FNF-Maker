@@ -570,6 +570,24 @@ pub(super) fn cleanup_orphan_compiled_assets(
             let _ = std::fs::remove_file(&old_entry.compiled_webp_path);
         }
     }
+    if let Some(old_splash) = &old_manifest.splash {
+        let same_path = aux_result
+            .next_cached_splash
+            .as_ref()
+            .is_some_and(|n| n.compiled_webp_path == old_splash.compiled_webp_path);
+        if !same_path && old_splash.compiled_webp_path.starts_with(dir) {
+            let _ = std::fs::remove_file(&old_splash.compiled_webp_path);
+        }
+    }
+    if let Some(old_hb) = &old_manifest.health_bar {
+        let same_path = aux_result
+            .next_cached_health_bar
+            .as_ref()
+            .is_some_and(|n| n.compiled_webp_path == old_hb.compiled_webp_path);
+        if !same_path && old_hb.compiled_webp_path.starts_with(dir) {
+            let _ = std::fs::remove_file(&old_hb.compiled_webp_path);
+        }
+    }
     if let Ok(entries) = std::fs::read_dir(dir) {
         for ent in entries.flatten() {
             let p = ent.path();
@@ -600,7 +618,15 @@ pub(super) fn cleanup_orphan_compiled_assets(
                     || aux_result
                         .next_cached_icons
                         .values()
-                        .any(|c| c.compiled_webp_path == p);
+                        .any(|c| c.compiled_webp_path == p)
+                    || aux_result
+                        .next_cached_splash
+                        .as_ref()
+                        .is_some_and(|c| c.compiled_webp_path == p)
+                    || aux_result
+                        .next_cached_health_bar
+                        .as_ref()
+                        .is_some_and(|c| c.compiled_webp_path == p);
                 if !keep {
                     let _ = std::fs::remove_file(&p);
                 }

@@ -149,6 +149,12 @@ pub(in crate::session::gameplay_ops) fn sync_script_host_state(
     hud_visible: bool,
     hud_opacity: f32,
     hud_zoom: f32,
+    health_bar_visible: bool,
+    health_bar_alpha: f32,
+    health_bar_offset_x: f32,
+    health_bar_offset_y: f32,
+    health_bar_opp_color: Option<u32>,
+    health_bar_plr_color: Option<u32>,
     arrows_visible: bool,
     arrows_opacity: f32,
     screen_blackout_alpha: f32,
@@ -176,6 +182,12 @@ pub(in crate::session::gameplay_ops) fn sync_script_host_state(
     *state.hud_visible.lock() = hud_visible;
     *state.hud_opacity.lock() = hud_opacity;
     *state.hud_zoom.lock() = hud_zoom;
+    *state.health_bar_visible.lock() = health_bar_visible;
+    *state.health_bar_alpha.lock() = health_bar_alpha;
+    *state.health_bar_offset_x.lock() = health_bar_offset_x;
+    *state.health_bar_offset_y.lock() = health_bar_offset_y;
+    *state.health_bar_opp_color.lock() = health_bar_opp_color;
+    *state.health_bar_plr_color.lock() = health_bar_plr_color;
     *state.arrows_visible.lock() = arrows_visible;
     *state.arrows_opacity.lock() = arrows_opacity;
     *state.screen_blackout_alpha.lock() = screen_blackout_alpha;

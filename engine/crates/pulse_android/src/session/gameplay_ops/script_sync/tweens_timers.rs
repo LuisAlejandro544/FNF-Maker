@@ -163,6 +163,14 @@ pub(in crate::session::gameplay_ops) fn update_active_tweens(
             TweenTarget::CameraVignetteWidth => {
                 stage.vignette_width = val.clamp(0.05, 0.50);
             }
+            TweenTarget::HealthBarOffsetX => {
+                session.health_bar_offset_x = val.clamp(-1280.0, 1280.0);
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+            }
+            TweenTarget::HealthBarOffsetY => {
+                session.health_bar_offset_y = val.clamp(-720.0, 720.0);
+                session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+            }
         }
         if raw_t >= 1.0 {
             completed_tweens.push(tw.tag.clone());

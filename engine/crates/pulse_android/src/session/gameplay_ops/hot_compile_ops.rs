@@ -285,6 +285,8 @@ impl EngineSession {
         self.compiled_countdown_paths = countdown_paths;
         self.compiled_icon_normal_paths = icon_normal_paths;
         self.compiled_icon_losing_paths = icon_losing_paths;
+        self.compiled_splash_path = bundle.compiled_splash_path.clone();
+        self.compiled_health_bar_path = bundle.compiled_health_bar_path.clone();
         self.last_compile_report = Some(bundle.report.clone());
         self.last_timeline_windows = bundle.timeline_windows.clone();
         self.compiled_bundle = Some(bundle);

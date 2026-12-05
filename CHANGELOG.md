@@ -4,9 +4,30 @@ Historial oficial de lanzamientos y novedades de **FunkyAnvil Mobile**.
 
 ---
 
-## v1.1.0 — Video Animaciones .mp4, Descriptores Fieles, Pantallas Anchas 20:9 / 21:9 y Diálogos Opcionales
+## v1.1.0 — Note Splashes Animados, Barra de Vida Personalizable, Video `.mp4`, Pantallas Anchas y Diálogos Opcionales
 
-Nueva versión **v1.1.0** con soporte completo de **video animaciones `.mp4`** (antes de la canción, al inicio `0:00`, en momentos exactos del chart y al terminar la canción), fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y diálogos previos opcionales.
+Nueva versión **v1.1.0** con soporte completo de **Note Splashes animados** compatibles con mods reales, **Barras de Vida Personalizadas** (marcos `.png/.svg`, colores por personaje y comandos nativos en Lua/TS/JS), **video animaciones `.mp4`**, fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y diálogos previos opcionales.
+
+### Note Splashes Animados (Psych, Codename, V-Slice y Adobe Animate)
+- **Compatibilidad automática multi-motor (`splash_skin.rs` + `ArrowSkinDialog`)**:
+  - Importa hojas `.png`/`.webp`/`.astc` junto a su atlas Sparrow **`.xml`**, **TexturePacker `.json`** o **Adobe Animate (`Animation.json` + `spritemap1.json`)** desde **Skins de Flechas (`ArrowSkinDialog`)**.
+  - Lee opcionalmente descriptores nativos de **Psych Engine** (`splashSkins/*.json/.txt`), **Codename Engine** (`data/splashes/*.xml` `<splashes>`) y **V-Slice** (`data/notestyles/*.json` bloque `noteSplash`).
+  - Detecta automáticamente si la hoja está en **escala de grises** (para teñirse al color del carril) o si ya viene **precoloreada**, soporta múltiples variantes aleatorias/rotativas por dirección, conserva el SVG vectorial original como respaldo y ofrece controles en vivo de **FPS, Escala, Alfa, Offset X/Y, tintado por carril y suavizado**.
+  - Compilación incremental en **Hot Compile (`MANIFEST_SCHEMA_VERSION = 8`)**, empaquetado portátil **Vanilla `.mod`** (`assets/splashes/`) y renderizado acelerado en **OpenGL ES 3.0/2.0** (`GameplayGlesRenderer`) y **Canvas 2D** (`GameplayWorldRenderer`).
+
+### Barra de Vida Personalizada + Comandos en `pulse_scripting`
+- **Marcos `.png` / `.webp` / `.astc` / `.svg` con detección automática de cavidad**:
+  - Importa un marco de barra de vida personalizado desde **Sprites → Íconos / Vida** (`CharacterIconsDialog`), conservando su proporción real sin deformaciones.
+  - Rust analiza automáticamente los bordes transparentes de la barra raster (`detect_health_bar_fill_insets`) para ajustar exactamente el relleno interior de Rival y Jugador, o restaurar el `.svg` original en un toque.
+- **Colores por Personaje y Prioridad Inteligente**:
+  - Soporta `healthbar_colors` desde descriptores `.json`/`.xml` (`StageEntity.healthbar_color`), selector/override manual por proyecto y actualización en vivo al cambiar de personaje con `setActiveCharacter` o `swapEntity`.
+- **Nuevos Comandos de Scripting (Lua 5.4 / TypeScript / JavaScript)**:
+  - `setHealthBarColors(opponentColor, playerColor)` (acepta `#RRGGBB`, `[r, g, b]` o enteros `0xRRGGBB`)
+  - `setHealthBarVisible(visible)` / `getHealthBarVisible()`
+  - `setHealthBarOffset(x, y)` / `getHealthBarOffsetX()` / `getHealthBarOffsetY()`
+  - `setHealthBarAlpha(alpha)` / `getHealthBarAlpha()`
+  - `tweenHealthBarOffset(tag, targetX, targetY, durationSec, ease)`
+  - Sincronizados a 60 FPS sin basura en memoria dentro del paquete binario **`BFGP` v2** (`masks` bit `1 << 22`, 21 bytes).
 
 ### Video Animaciones `.mp4` (Paso 1 y Paso 2 — Intro, Clips en Canción y Outro)
 - **Paso 1 — Intro pre-canción, inicio en `0:00` y Outro post-canción**:

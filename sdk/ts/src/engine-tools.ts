@@ -1167,6 +1167,15 @@ const NECESSARY_ENGINE_APIS = [
   'stopVideo',
   'preloadVideo',
   'isVideoPlaying',
+  'setHealthBarColors',
+  'setHealthBarVisible',
+  'getHealthBarVisible',
+  'setHealthBarOffset',
+  'getHealthBarOffsetX',
+  'getHealthBarOffsetY',
+  'setHealthBarAlpha',
+  'getHealthBarAlpha',
+  'tweenHealthBarOffset',
 ] as const;
 
 function stripCommentsForApiScan(body: string): string {
@@ -1745,6 +1754,15 @@ export interface DecodedBinaryGameplayFrame {
   preloadVideoNonce?: number;
   preloadVideoPath?: string;
   preloadVideoId?: string;
+  hasHealthBarPacket?: boolean;
+  healthBarVisible?: boolean;
+  healthBarScriptOppColor?: boolean;
+  healthBarScriptPlrColor?: boolean;
+  healthBarAlpha?: number;
+  healthBarOffsetX?: number;
+  healthBarOffsetY?: number;
+  opponentHealthBarColorArgb?: number;
+  playerHealthBarColorArgb?: number;
   entities: DecodedBinaryEntity[];
   visibleNotes: DecodedBinaryNote[];
   strumOverrides: DecodedStrumOverride[];
@@ -2021,6 +2039,32 @@ export function decodeBinaryGameplayFrame(
     preloadVideoId = readStr();
   }
 
+  const hasHealthBarPacket = ((masks >>> 0) & BFGP_MASK_HAS_HB_PACKET) !== 0;
+  let healthBarVisible: boolean | undefined;
+  let healthBarScriptOppColor: boolean | undefined;
+  let healthBarScriptPlrColor: boolean | undefined;
+  let healthBarAlpha: number | undefined;
+  let healthBarOffsetX: number | undefined;
+  let healthBarOffsetY: number | undefined;
+  let opponentHealthBarColorArgb: number | undefined;
+  let playerHealthBarColorArgb: number | undefined;
+
+  if (hasHealthBarPacket) {
+    if (cursor + 21 > bytes.byteLength) {
+      throw new Error('Paquete de barra de vida BFGP truncado');
+    }
+    const hbFlags = bytes[cursor];
+    healthBarVisible = (hbFlags & 1) !== 0;
+    healthBarScriptOppColor = (hbFlags & (1 << 1)) !== 0;
+    healthBarScriptPlrColor = (hbFlags & (1 << 2)) !== 0;
+    healthBarAlpha = view.getFloat32(cursor + 1, true);
+    healthBarOffsetX = view.getFloat32(cursor + 5, true);
+    healthBarOffsetY = view.getFloat32(cursor + 9, true);
+    opponentHealthBarColorArgb = view.getUint32(cursor + 13, true);
+    playerHealthBarColorArgb = view.getUint32(cursor + 17, true);
+    cursor += 21;
+  }
+
   return {
     active: (flags & 1) !== 0,
     downscroll: (flags & (1 << 1)) !== 0,
@@ -2088,6 +2132,15 @@ export function decodeBinaryGameplayFrame(
     preloadVideoNonce,
     preloadVideoPath,
     preloadVideoId,
+    hasHealthBarPacket,
+    healthBarVisible,
+    healthBarScriptOppColor,
+    healthBarScriptPlrColor,
+    healthBarAlpha,
+    healthBarOffsetX,
+    healthBarOffsetY,
+    opponentHealthBarColorArgb,
+    playerHealthBarColorArgb,
     entities,
     visibleNotes,
     strumOverrides,
@@ -5203,6 +5256,7 @@ export function matchArrowSparrowSubTexture(subTexName: string): ArrowSparrowMat
   return null;
 }
 
+export const BFGP_MASK_HAS_HB_PACKET = 1 << 22;
 export const BFGP_MASK_HAS_VIDEO_PACKET = 1 << 24;
 export const BFGP_MASK_VIDEO_ACTIVE = 1 << 25;
 export const BFGP_MASK_VIDEO_PAUSE_SONG = 1 << 30;
@@ -9394,5 +9448,316 @@ export function resolveGameplayPauseGate(input: {
     showPauseDialog: !input.gameOver && ready && input.paused,
   };
 }
+
+export const DEFAULT_HEALTH_BAR_FILL_INSETS: readonly [number, number, number, number] = [
+  9 / 600,
+  8 / 36,
+  9 / 600,
+  8 / 36,
+];
+
+/**
+ * Espejo puro de `pulse_core::svg_skin::detect_health_bar_fill_insets`:
+ * escanea un marco rasterizado RGBA (`width x height`) para detectar su cavidad interior
+ * transparente donde se pintan las mitades Rival/Jugador.
+ */
+export function detectHealthBarFillInsetsFromRgba(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+): [number, number, number, number] {
+  if (width < 12 || height < 6 || rgba.length < width * height * 4) {
+    return [...DEFAULT_HEALTH_BAR_FILL_INSETS] as [number, number, number, number];
+  }
+  const alphaAt = (x: number, y: number) => rgba[(y * width + x) * 4 + 3] ?? 0;
+
+  let minX = width;
+  let minY = height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (alphaAt(x, y) >= 36) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (minX >= maxX || minY >= maxY) {
+    return [...DEFAULT_HEALTH_BAR_FILL_INSETS] as [number, number, number, number];
+  }
+
+  const midY = Math.floor((minY + maxY) / 2);
+  let inLeft: number | null = null;
+  let inRight: number | null = null;
+  let crossedLeft = false;
+  for (let x = minX; x <= maxX; x++) {
+    if (alphaAt(x, midY) >= 64) {
+      crossedLeft = true;
+    } else if (crossedLeft) {
+      inLeft = x;
+      break;
+    }
+  }
+  let crossedRight = false;
+  for (let x = maxX; x >= minX; x--) {
+    if (alphaAt(x, midY) >= 64) {
+      crossedRight = true;
+    } else if (crossedRight) {
+      inRight = x;
+      break;
+    }
+  }
+
+  if (inLeft !== null && inRight !== null && inRight > inLeft + 4) {
+    const midX = Math.floor((inLeft + inRight) / 2);
+    let inTop = minY;
+    let crossedTop = false;
+    for (let y = minY; y <= midY; y++) {
+      if (alphaAt(midX, y) >= 64) {
+        crossedTop = true;
+      } else if (crossedTop) {
+        inTop = y;
+        break;
+      }
+    }
+    let inBottom = maxY;
+    let crossedBottom = false;
+    for (let y = maxY; y >= midY; y--) {
+      if (alphaAt(midX, y) >= 64) {
+        crossedBottom = true;
+      } else if (crossedBottom) {
+        inBottom = y;
+        break;
+      }
+    }
+    if (inBottom > inTop + 2) {
+      const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+      const l = clamp(inLeft / width, 0, 0.35);
+      const t = clamp(inTop / height, 0, 0.42);
+      const r = clamp((width - 1 - inRight) / width, 0, 0.35);
+      const b = clamp((height - 1 - inBottom) / height, 0, 0.42);
+      if (l + r < 0.7 && t + b < 0.82) {
+        return [l, t, r, b];
+      }
+    }
+  }
+
+  return [...DEFAULT_HEALTH_BAR_FILL_INSETS] as [number, number, number, number];
+}
+
+/**
+ * Espejo de `pulse_core::svg_skin::parse_color_to_rgb`: parsea `#RRGGBB`, `0xAARRGGBB`,
+ * `r, g, b`, `[r, g, b]` o nombres básicos y retorna ARGB `0xFFRRGGBB` sin signo.
+ */
+export function parseHealthBarColorArgb(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const low = trimmed.toLowerCase();
+  if (low === 'red' || low === 'rojo') return 0xffef4444 >>> 0;
+  if (low === 'crimson') return 0xffe11d48 >>> 0;
+  if (low === 'green' || low === 'verde') return 0xff22c55e >>> 0;
+  if (low === 'blue' || low === 'azul') return 0xff3b82f6 >>> 0;
+  if (low === 'cyan' || low === 'cian' || low === 'aqua') return 0xff22d3ee >>> 0;
+  if (low === 'purple' || low === 'violet' || low === 'morado') return 0xffa855f7 >>> 0;
+
+  if (trimmed.includes(',') || trimmed.startsWith('[')) {
+    const cleaned = trimmed.replace(/^\[|\]$/g, '');
+    const nums = cleaned.split(',').map((s) => Number(s.trim()));
+    if (nums.length >= 3 && nums.slice(0, 3).every((n) => Number.isFinite(n))) {
+      const clampB = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+      return (
+        ((0xff << 24) |
+          (clampB(nums[0]) << 16) |
+          (clampB(nums[1]) << 8) |
+          clampB(nums[2])) >>>
+        0
+      );
+    }
+  }
+
+  let hex = trimmed.replace(/^#/, '');
+  if (hex.toLowerCase().startsWith('0x')) {
+    hex = hex.slice(2);
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return (0xff000000 | parseInt(hex, 16)) >>> 0;
+  }
+  if (/^[0-9a-fA-F]{8}$/.test(hex)) {
+    return (0xff000000 | (parseInt(hex, 16) & 0x00ffffff)) >>> 0;
+  }
+  return null;
+}
+
+/**
+ * Espejo de `GameplaySession::effective_health_bar_colors`:
+ * script (`setHealthBarColors`) > override manual del proyecto > personaje activo > por defecto.
+ */
+export function resolveHealthBarColorsPriority(spec: {
+  scriptOppArgb?: number | null;
+  scriptPlrArgb?: number | null;
+  overrideOppHex?: string | null;
+  overridePlrHex?: string | null;
+  activeOppHex?: string | null;
+  activePlrHex?: string | null;
+}): { opponentArgb: number; playerArgb: number } {
+  const DEFAULT_OPP = 0xffe11d48 >>> 0;
+  const DEFAULT_PLR = 0xff22c55e >>> 0;
+
+  const opponentArgb =
+    spec.scriptOppArgb ??
+    parseHealthBarColorArgb(spec.overrideOppHex) ??
+    parseHealthBarColorArgb(spec.activeOppHex) ??
+    DEFAULT_OPP;
+  const playerArgb =
+    spec.scriptPlrArgb ??
+    parseHealthBarColorArgb(spec.overridePlrHex) ??
+    parseHealthBarColorArgb(spec.activePlrHex) ??
+    DEFAULT_PLR;
+
+  return {
+    opponentArgb: opponentArgb >>> 0,
+    playerArgb: playerArgb >>> 0,
+  };
+}
+
+export interface ParsedNoteSplashConfigSummary {
+  format: 'codename_xml' | 'vslice_json' | 'psych_json' | 'psych_txt';
+  fps?: number;
+  scale?: number;
+  alpha?: number;
+  tintByLane?: boolean;
+  enabled?: boolean;
+  lanePrefixes: [string[], string[], string[], string[]];
+}
+
+/**
+ * Espejo puro de detección multi-motor en `pulse_core::splash_skin::parse_splash_config_str`:
+ * soporta Codename `<splashes>` XML, V-Slice `notestyles/*.json` (`noteSplash`) y Psych `.json`/`.txt`.
+ */
+export function parseNoteSplashConfigSummary(raw: string): ParsedNoteSplashConfigSummary {
+  const cleaned = raw.replace(/^\uFEFF/, '').trim();
+  const lanes: [string[], string[], string[], string[]] = [[], [], [], []];
+
+  if (cleaned.startsWith('<')) {
+    const rootMatch = cleaned.match(/<\s*splashes\b([^>]*)>/i);
+    if (!rootMatch) {
+      throw new Error('XML de splash no contiene etiqueta <splashes>');
+    }
+    const rootAttrs = parseXmlAttrMap(rootMatch[1] ?? '');
+    const strumRe = /<\s*strum\b([^>]*)>([\s\S]*?)<\s*\/\s*strum\s*>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = strumRe.exec(cleaned)) !== null) {
+      const sAttrs = parseXmlAttrMap(m[1] ?? '');
+      const id = Number(sAttrs.id ?? sAttrs.dir ?? -1);
+      if (id >= 0 && id <= 3) {
+        const animRe = /<\s*anim\b([^>]*)\/?\s*>/gi;
+        let am: RegExpExecArray | null;
+        while ((am = animRe.exec(m[2] ?? '')) !== null) {
+          const aAttrs = parseXmlAttrMap(am[1] ?? '');
+          const prefix = (aAttrs.anim ?? aAttrs.prefix ?? aAttrs.name ?? '').trim();
+          if (prefix) lanes[id]!.push(prefix);
+        }
+      }
+    }
+    return {
+      format: 'codename_xml',
+      fps: rootAttrs.fps !== undefined ? Number(rootAttrs.fps) : undefined,
+      scale: rootAttrs.scale !== undefined ? Number(rootAttrs.scale) : undefined,
+      alpha: rootAttrs.alpha !== undefined ? Number(rootAttrs.alpha) : undefined,
+      tintByLane:
+        rootAttrs.colored !== undefined
+          ? rootAttrs.colored.toLowerCase() !== 'true' && rootAttrs.colored !== '1'
+          : undefined,
+      enabled:
+        rootAttrs.enabled !== undefined
+          ? rootAttrs.enabled.toLowerCase() === 'true' || rootAttrs.enabled === '1'
+          : undefined,
+      lanePrefixes: lanes,
+    };
+  }
+
+  if (cleaned.startsWith('{')) {
+    const obj = JSON.parse(cleaned) as Record<string, unknown>;
+    const vsliceNode =
+      (obj.noteSplash && typeof obj.noteSplash === 'object'
+        ? (obj.noteSplash as Record<string, unknown>)
+        : null) ??
+      (obj.data && typeof obj.data === 'object' ? obj : null);
+
+    const vData =
+      vsliceNode && vsliceNode.data && typeof vsliceNode.data === 'object'
+        ? (vsliceNode.data as Record<string, unknown>)
+        : vsliceNode;
+
+    if (
+      vData &&
+      ('leftSplashes' in vData ||
+        'downSplashes' in vData ||
+        'upSplashes' in vData ||
+        'rightSplashes' in vData)
+    ) {
+      const keys = ['leftSplashes', 'downSplashes', 'upSplashes', 'rightSplashes'] as const;
+      keys.forEach((k, idx) => {
+        const arr = Array.isArray(vData[k]) ? (vData[k] as Array<Record<string, unknown>>) : [];
+        for (const item of arr) {
+          const p = typeof item?.prefix === 'string' ? item.prefix.trim() : '';
+          if (p) lanes[idx]!.push(p);
+        }
+      });
+      return {
+        format: 'vslice_json',
+        fps: typeof vData.framerateDefault === 'number' ? vData.framerateDefault : undefined,
+        scale: typeof vsliceNode?.scale === 'number' ? vsliceNode.scale : undefined,
+        alpha: typeof vsliceNode?.alpha === 'number' ? vsliceNode.alpha : undefined,
+        enabled: typeof vData.enabled === 'boolean' ? vData.enabled : undefined,
+        lanePrefixes: lanes,
+      };
+    }
+
+    const anims = Array.isArray(obj.animations)
+      ? (obj.animations as Array<Record<string, unknown>>)
+      : [];
+    for (const a of anims) {
+      const prefix = String(a.prefix ?? a.name ?? '').trim();
+      const noteIdx = typeof a.note === 'number' ? a.note : -1;
+      if (prefix && noteIdx >= 0 && noteIdx <= 3) {
+        lanes[noteIdx]!.push(prefix);
+      }
+    }
+    return {
+      format: 'psych_json',
+      fps: typeof obj.maxFps === 'number' ? obj.maxFps : typeof obj.fps === 'number' ? obj.fps : undefined,
+      scale: typeof obj.scale === 'number' ? obj.scale : undefined,
+      alpha: typeof obj.alpha === 'number' ? obj.alpha : undefined,
+      tintByLane: typeof obj.allowRGB === 'boolean' ? obj.allowRGB : undefined,
+      lanePrefixes: lanes,
+    };
+  }
+
+  const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    throw new Error('Configuración de splash vacía');
+  }
+  const rgbRaw = lines[1]?.split(/\s+/).map(Number) ?? [];
+  return {
+    format: 'psych_txt',
+    scale: Number.isFinite(rgbRaw[2]) ? rgbRaw[2] : undefined,
+    lanePrefixes: [[lines[0]!], [lines[0]!], [lines[0]!], [lines[0]!]],
+  };
+}
+
+/**
+ * Espejo puro del índice de variante round-robin usado en `SplashPool` de Gameplay:
+ * captura el cursor actual módulo `variantCount` antes de avanzar.
+ */
+export function selectNextSplashVariantIndex(poolCursor: number, variantCount: number): number {
+  if (variantCount <= 0) return 0;
+  return ((Math.trunc(poolCursor) % variantCount) + variantCount) % variantCount;
+}
+
 
 

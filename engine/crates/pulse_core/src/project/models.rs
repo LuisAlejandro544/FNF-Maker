@@ -12,8 +12,9 @@ use super::ui_blackout_lua::{UI_BLACKOUT_RUNTIME_V2_MARKER, render_ui_blackout_l
 use super::video::ProjectVideosConfig;
 use crate::chart::ChartData;
 use crate::gfx_backend::RenderBackendKind;
+use crate::splash_skin::NoteSplashConfig;
 use crate::stage::StageScene;
-use crate::svg_skin::ArrowSkinSet;
+use crate::svg_skin::{ArrowSkinSet, default_health_bar_fill_insets};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -168,6 +169,18 @@ pub struct ModProject {
     pub health_bar_svg_path: Option<PathBuf>,
     #[serde(default)]
     pub health_bar_svg_source: Option<String>,
+    #[serde(default)]
+    pub health_bar_image_path: Option<PathBuf>,
+    #[serde(default)]
+    pub health_bar_raw_image_path: Option<PathBuf>,
+    #[serde(default = "default_health_bar_fill_insets")]
+    pub health_bar_fill_insets: [f32; 4],
+    #[serde(default)]
+    pub opponent_healthbar_color_override: Option<[u8; 3]>,
+    #[serde(default)]
+    pub player_healthbar_color_override: Option<[u8; 3]>,
+    #[serde(default)]
+    pub note_splash: NoteSplashConfig,
     pub scripts: Vec<ScriptAsset>,
     pub downscroll: bool,
     pub control_mode: MobileControlMode,
@@ -234,6 +247,12 @@ function onNoteHit(lane: number, isPlayer: boolean): void {
             arrow_skin: ArrowSkinSet::bundled_default(),
             health_bar_svg_path: None,
             health_bar_svg_source: None,
+            health_bar_image_path: None,
+            health_bar_raw_image_path: None,
+            health_bar_fill_insets: default_health_bar_fill_insets(),
+            opponent_healthbar_color_override: None,
+            player_healthbar_color_override: None,
+            note_splash: NoteSplashConfig::bundled_default(),
             scripts: vec![
                 ScriptAsset {
                     id: CAMERA_SCRIPT_ID.to_string(),

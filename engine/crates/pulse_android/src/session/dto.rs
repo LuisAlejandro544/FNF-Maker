@@ -80,6 +80,56 @@ pub struct StageCameraSnapshotJson {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NoteSplashVariantJson {
+    pub name: String,
+    pub prefix: String,
+    pub fps: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub frames: Vec<SparrowFrameJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteSplashSnapshotJson {
+    pub enabled: bool,
+    pub has_custom_atlas: bool,
+    pub skin_name: String,
+    pub format_label: String,
+    pub image_path: Option<String>,
+    pub raw_image_path: Option<String>,
+    pub xml_name: Option<String>,
+    pub config_name: Option<String>,
+    pub fps: f32,
+    pub scale: f32,
+    pub alpha: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub tint_by_lane: bool,
+    pub antialiasing: bool,
+    pub total_variants: usize,
+    pub total_frames: usize,
+    pub lane_variants: [Vec<NoteSplashVariantJson>; 4],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthBarConfigSnapshotJson {
+    pub has_custom_frame: bool,
+    pub is_raster: bool,
+    pub custom_frame_path: Option<String>,
+    pub custom_frame_name: Option<String>,
+    pub fill_insets: [f32; 4],
+    pub opponent_color_hex: String,
+    pub player_color_hex: String,
+    pub opponent_override_hex: Option<String>,
+    pub player_override_hex: Option<String>,
+    pub opponent_entity_color_hex: Option<String>,
+    pub player_entity_color_hex: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectSnapshotJson {
     pub id: String,
     pub name: String,
@@ -100,6 +150,8 @@ pub struct ProjectSnapshotJson {
     pub custom_arrow_paths: HashMap<String, String>,
     pub has_custom_png_arrow_skin: bool,
     pub health_bar_svg_path: Option<String>,
+    pub health_bar: HealthBarConfigSnapshotJson,
+    pub note_splash: NoteSplashSnapshotJson,
     pub preferred_render_backend: String,
     pub audio_adapt_enabled: bool,
     pub countdown_slots: Vec<CountdownStepSnapshotJson>,
@@ -310,6 +362,7 @@ pub struct StageEntitySnapshotJson {
     pub character_config_path: Option<String>,
     pub icon_normal_path: Option<String>,
     pub icon_losing_path: Option<String>,
+    pub healthbar_color_hex: Option<String>,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -375,6 +428,8 @@ pub struct CompileReportJson {
     pub compiled_countdown_paths: HashMap<String, String>,
     pub compiled_icon_normal_paths: HashMap<String, String>,
     pub compiled_icon_losing_paths: HashMap<String, String>,
+    pub compiled_splash_path: Option<String>,
+    pub compiled_health_bar_path: Option<String>,
     pub timeline_windows: Vec<EntityLifecycleWindow>,
 }
 
@@ -531,6 +586,12 @@ pub struct GameplayStepJson {
     pub hud_visible: bool,
     pub hud_opacity: f32,
     pub hud_zoom: f32,
+    pub health_bar_visible: bool,
+    pub health_bar_alpha: f32,
+    pub health_bar_offset_x: f32,
+    pub health_bar_offset_y: f32,
+    pub opponent_health_bar_color_argb: u32,
+    pub player_health_bar_color_argb: u32,
     pub arrows_visible: bool,
     pub arrows_opacity: f32,
     pub screen_blackout_alpha: f32,
@@ -609,6 +670,8 @@ pub enum TweenTarget {
     ScreenBlackout,
     CameraVignetteAlpha,
     CameraVignetteWidth,
+    HealthBarOffsetX,
+    HealthBarOffsetY,
 }
 
 #[derive(Clone)]
@@ -660,6 +723,16 @@ pub struct GameplayRuntimeState {
     pub hud_visible: bool,
     pub hud_opacity: f32,
     pub hud_zoom: f32,
+    pub health_bar_visible: bool,
+    pub health_bar_alpha: f32,
+    pub health_bar_offset_x: f32,
+    pub health_bar_offset_y: f32,
+    pub script_health_bar_opp_color: Option<u32>,
+    pub script_health_bar_plr_color: Option<u32>,
+    pub project_opp_health_bar_color_override: Option<[u8; 3]>,
+    pub project_plr_health_bar_color_override: Option<[u8; 3]>,
+    pub health_bar_revision: u32,
+    pub last_binary_health_bar_revision: u32,
     pub arrows_visible: bool,
     pub arrows_opacity: f32,
     pub screen_blackout_alpha: f32,
@@ -722,6 +795,55 @@ pub struct GameplayRuntimeState {
     pub last_countdown_stage: i32,
     pub hud_revision: u32,
     pub last_binary_hud_revision: u32,
+}
+
+impl GameplayRuntimeState {
+    /// Resuelve el color ARGB32 efectivo `(oponente, jugador)` respetando prioridad:
+    /// `setHealthBarColors` en script -> override del proyecto -> `StageEntity.healthbar_color` -> color por defecto.
+    pub fn effective_health_bar_colors(&self) -> (u32, u32) {
+        let opp_ent_rgb = self
+            .bundle
+            .active_entities
+            .iter()
+            .find(|e| e.id == self.active_opponent_id)
+            .or_else(|| {
+                self.bundle
+                    .active_entities
+                    .iter()
+                    .find(|e| e.role == pulse_core::EntityRole::Opponent && e.visible)
+            })
+            .and_then(|e| e.healthbar_color);
+        let plr_ent_rgb = self
+            .bundle
+            .active_entities
+            .iter()
+            .find(|e| e.id == self.active_player_id)
+            .or_else(|| {
+                self.bundle
+                    .active_entities
+                    .iter()
+                    .find(|e| e.role == pulse_core::EntityRole::Player && e.visible)
+            })
+            .and_then(|e| e.healthbar_color);
+
+        let opp_argb = self
+            .script_health_bar_opp_color
+            .or_else(|| {
+                self.project_opp_health_bar_color_override
+                    .map(pulse_core::rgb_to_argb_u32)
+            })
+            .or_else(|| opp_ent_rgb.map(pulse_core::rgb_to_argb_u32))
+            .unwrap_or(0xFFE1_1D48);
+        let plr_argb = self
+            .script_health_bar_plr_color
+            .or_else(|| {
+                self.project_plr_health_bar_color_override
+                    .map(pulse_core::rgb_to_argb_u32)
+            })
+            .or_else(|| plr_ent_rgb.map(pulse_core::rgb_to_argb_u32))
+            .unwrap_or(0xFF22_C55E);
+        (opp_argb, plr_argb)
+    }
 }
 
 fn sparrow_frame_to_json(f: &SparrowFrame) -> SparrowFrameJson {
@@ -841,6 +963,7 @@ impl EngineSession {
                         .icon_losing_path
                         .as_ref()
                         .map(|p| p.to_string_lossy().into_owned()),
+                    healthbar_color_hex: ent.healthbar_color.map(pulse_core::format_rgb_hex),
                     x: ent.x,
                     y: ent.y,
                     width: ent.width,
@@ -920,6 +1043,14 @@ impl EngineSession {
             compiled_countdown_paths: self.compiled_countdown_paths.clone(),
             compiled_icon_normal_paths: self.compiled_icon_normal_paths.clone(),
             compiled_icon_losing_paths: self.compiled_icon_losing_paths.clone(),
+            compiled_splash_path: self
+                .compiled_splash_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            compiled_health_bar_path: self
+                .compiled_health_bar_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
             timeline_windows: self.last_timeline_windows.clone(),
         });
 
@@ -1224,6 +1355,161 @@ impl EngineSession {
                 .collect(),
         };
 
+        let ns = &self.project.note_splash;
+        let lane_variants: [Vec<NoteSplashVariantJson>; 4] = [
+            ns.lane_variants[0]
+                .iter()
+                .map(|v| NoteSplashVariantJson {
+                    name: v.name.clone(),
+                    prefix: v.prefix.clone(),
+                    fps: v.fps,
+                    offset_x: v.offset_x,
+                    offset_y: v.offset_y,
+                    frames: v.frames.iter().map(sparrow_frame_to_json).collect(),
+                })
+                .collect(),
+            ns.lane_variants[1]
+                .iter()
+                .map(|v| NoteSplashVariantJson {
+                    name: v.name.clone(),
+                    prefix: v.prefix.clone(),
+                    fps: v.fps,
+                    offset_x: v.offset_x,
+                    offset_y: v.offset_y,
+                    frames: v.frames.iter().map(sparrow_frame_to_json).collect(),
+                })
+                .collect(),
+            ns.lane_variants[2]
+                .iter()
+                .map(|v| NoteSplashVariantJson {
+                    name: v.name.clone(),
+                    prefix: v.prefix.clone(),
+                    fps: v.fps,
+                    offset_x: v.offset_x,
+                    offset_y: v.offset_y,
+                    frames: v.frames.iter().map(sparrow_frame_to_json).collect(),
+                })
+                .collect(),
+            ns.lane_variants[3]
+                .iter()
+                .map(|v| NoteSplashVariantJson {
+                    name: v.name.clone(),
+                    prefix: v.prefix.clone(),
+                    fps: v.fps,
+                    offset_x: v.offset_x,
+                    offset_y: v.offset_y,
+                    frames: v.frames.iter().map(sparrow_frame_to_json).collect(),
+                })
+                .collect(),
+        ];
+        let note_splash = NoteSplashSnapshotJson {
+            enabled: ns.enabled,
+            has_custom_atlas: ns.has_custom_atlas(),
+            skin_name: ns.skin_name.clone(),
+            format_label: ns.format_label.clone(),
+            image_path: ns
+                .image_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            raw_image_path: ns
+                .raw_image_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            xml_name: ns
+                .xml_path
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(str::to_string),
+            config_name: ns
+                .config_path
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(str::to_string),
+            fps: ns.fps,
+            scale: ns.scale,
+            alpha: ns.alpha,
+            offset_x: ns.offset_x,
+            offset_y: ns.offset_y,
+            tint_by_lane: ns.tint_by_lane,
+            antialiasing: ns.antialiasing,
+            total_variants: ns.total_variants(),
+            total_frames: ns.total_frames(),
+            lane_variants,
+        };
+
+        let opp_ent_rgb = self
+            .project
+            .stage
+            .entities
+            .iter()
+            .find(|e| e.role == pulse_core::EntityRole::Opponent && e.visible)
+            .or_else(|| {
+                self.project
+                    .stage
+                    .entities
+                    .iter()
+                    .find(|e| e.role == pulse_core::EntityRole::Opponent)
+            })
+            .and_then(|e| e.healthbar_color);
+        let plr_ent_rgb = self
+            .project
+            .stage
+            .entities
+            .iter()
+            .find(|e| e.role == pulse_core::EntityRole::Player && e.visible)
+            .or_else(|| {
+                self.project
+                    .stage
+                    .entities
+                    .iter()
+                    .find(|e| e.role == pulse_core::EntityRole::Player)
+            })
+            .and_then(|e| e.healthbar_color);
+        let eff_opp_rgb = self
+            .project
+            .opponent_healthbar_color_override
+            .or(opp_ent_rgb)
+            .unwrap_or([225, 29, 72]);
+        let eff_plr_rgb = self
+            .project
+            .player_healthbar_color_override
+            .or(plr_ent_rgb)
+            .unwrap_or([34, 197, 94]);
+        let custom_frame_ref = self
+            .project
+            .health_bar_image_path
+            .as_ref()
+            .or(self.project.health_bar_svg_path.as_ref());
+        let health_bar = HealthBarConfigSnapshotJson {
+            has_custom_frame: self.project.health_bar_image_path.is_some()
+                || self.project.health_bar_svg_source.is_some(),
+            is_raster: self.project.health_bar_image_path.is_some(),
+            custom_frame_path: self
+                .project
+                .health_bar_image_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            custom_frame_name: custom_frame_ref
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(str::to_string),
+            fill_insets: self.project.health_bar_fill_insets,
+            opponent_color_hex: pulse_core::format_rgb_hex(eff_opp_rgb),
+            player_color_hex: pulse_core::format_rgb_hex(eff_plr_rgb),
+            opponent_override_hex: self
+                .project
+                .opponent_healthbar_color_override
+                .map(pulse_core::format_rgb_hex),
+            player_override_hex: self
+                .project
+                .player_healthbar_color_override
+                .map(pulse_core::format_rgb_hex),
+            opponent_entity_color_hex: opp_ent_rgb.map(pulse_core::format_rgb_hex),
+            player_entity_color_hex: plr_ent_rgb.map(pulse_core::format_rgb_hex),
+        };
+
         ProjectSnapshotJson {
             id: self.project.id.clone(),
             name: self.project.name.clone(),
@@ -1318,11 +1604,9 @@ impl EngineSession {
             arrow_skin_name: self.project.arrow_skin.skin_name.clone(),
             custom_arrow_paths,
             has_custom_png_arrow_skin: self.project.arrow_skin.has_custom_png_atlas(),
-            health_bar_svg_path: self
-                .project
-                .health_bar_svg_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned()),
+            health_bar_svg_path: custom_frame_ref.map(|p| p.to_string_lossy().into_owned()),
+            health_bar,
+            note_splash,
             preferred_render_backend: self.project.preferred_render_backend.as_key().to_string(),
             audio_adapt_enabled: self.project.audio_adapt_enabled,
             countdown_slots,

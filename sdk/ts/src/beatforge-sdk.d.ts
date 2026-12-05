@@ -166,6 +166,24 @@ declare function tweenScreenBlackout(tag: string, targetAlpha: number, durationS
 declare function setTrackVolume(slotIndex: number, volume: number): void;
 declare function setTrackMute(slotIndex: number, muted: boolean): void;
 
+// Barra de Vida Personalizada (colores, visibilidad, alfa, posición y tween)
+type HealthBarColorInput = string | number | readonly [number, number, number] | null;
+declare function setHealthBarColors(opponentColor?: HealthBarColorInput, playerColor?: HealthBarColorInput): void;
+declare function setHealthBarVisible(visible: boolean): void;
+declare function getHealthBarVisible(): boolean;
+declare function setHealthBarOffset(x: number, y?: number): void;
+declare function getHealthBarOffsetX(): number;
+declare function getHealthBarOffsetY(): number;
+declare function setHealthBarAlpha(alpha: number): void;
+declare function getHealthBarAlpha(): number;
+declare function tweenHealthBarOffset(
+  tag: string,
+  targetX: number,
+  targetY: number,
+  durationSec: number,
+  ease?: EaseName
+): void;
+
 // Estado Game Over / Muerte estilo FNF
 declare function triggerGameOver(): void;
 declare function isGameOver(): boolean;

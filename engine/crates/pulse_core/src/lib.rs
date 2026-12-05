@@ -27,6 +27,7 @@ pub mod mod_descriptors;
 pub mod project;
 pub mod script_optimizer;
 pub mod sparrow;
+pub mod splash_skin;
 pub mod stage;
 pub mod svg_skin;
 pub mod vanilla;
@@ -87,14 +88,20 @@ pub use project::{
 };
 pub use script_optimizer::{ScriptBatchReport, ScriptLoopOptResult, optimize_scripts_for_hot_compile, optimize_single_script};
 pub use sparrow::{AnimSet, CharacterAnimKind, SparrowAtlas, SparrowFrame};
+pub use splash_skin::{
+    NoteSplashConfig, SplashAnimVariant, build_note_splash_from_atlas,
+    detect_splash_sheet_grayscale, parse_and_build_note_splash,
+    parse_and_build_note_splash_with_sheet,
+};
 pub use stage::{
     CameraFollowMode, CameraTargetKind, EntityRole, StageCameraConfig, StageCameraSlot,
     StageEntity, StageScene, default_camera_slots, parse_vignette_color_argb,
 };
 pub use svg_skin::{
-    ArrowSkinSet, RasterizedArrow, default_arrow_svg_bundle, default_hurt_arrow_x_svg,
-    default_receptor_svg_bundle, desaturate_to_neutral_receptor, import_arrow_sparrow_atlas,
-    rasterize_arrow_skin,
+    ArrowSkinSet, RasterizedArrow, argb_u32_to_rgb, default_arrow_svg_bundle,
+    default_health_bar_fill_insets, default_hurt_arrow_x_svg, default_receptor_svg_bundle,
+    desaturate_to_neutral_receptor, detect_health_bar_fill_insets, format_rgb_hex,
+    import_arrow_sparrow_atlas, parse_color_to_rgb, rasterize_arrow_skin, rgb_to_argb_u32,
 };
 pub use vanilla::{
     VANILLA_FILE_EXTENSION, VANILLA_FORMAT_VERSION, VANILLA_HEADER_BYTES, VANILLA_MAGIC,

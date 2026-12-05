@@ -164,6 +164,9 @@ pub fn export_project_vanilla_mod(
     cloned.id = "vanilla_export".to_string();
     strip_to_file_name(&mut cloned.chart_source_path);
     strip_to_file_name(&mut cloned.health_bar_svg_path);
+    strip_to_file_name(&mut cloned.note_splash.xml_path);
+    strip_to_file_name(&mut cloned.note_splash.animate_json_path);
+    strip_to_file_name(&mut cloned.note_splash.config_path);
     for ent in &mut cloned.stage.entities {
         strip_to_file_name(&mut ent.xml_path);
         strip_to_file_name(&mut ent.animate_json_path);
@@ -450,6 +453,82 @@ pub fn export_project_vanilla_mod(
             } else {
                 portrait.image_path = None;
             }
+        }
+    }
+
+    // 2e. Hoja de Note Splashes y barra de vida rasterizada personalizada
+    let skip_redundant_splash_decoded = cloned
+        .note_splash
+        .raw_image_path
+        .as_ref()
+        .is_some_and(|p| p.is_file() && is_astc_path(p));
+    if let Some(raw_sp) = cloned.note_splash.raw_image_path.clone() {
+        if raw_sp.is_file() {
+            let is_astc = is_astc_path(&raw_sp);
+            let rel = stage_binary_asset(
+                &raw_sp,
+                "assets/splashes",
+                "note_splashes_raw",
+                "note_splash",
+                !is_astc,
+            )?;
+            cloned.note_splash.raw_image_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.note_splash.raw_image_path = None;
+        }
+    }
+    if skip_redundant_splash_decoded {
+        cloned.note_splash.image_path = None;
+    } else if let Some(img_sp) = cloned.note_splash.image_path.clone() {
+        if img_sp.is_file() {
+            let is_astc = is_astc_path(&img_sp);
+            let rel = stage_binary_asset(
+                &img_sp,
+                "assets/splashes",
+                "note_splashes",
+                "note_splash",
+                !is_astc,
+            )?;
+            cloned.note_splash.image_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.note_splash.image_path = None;
+        }
+    }
+
+    let skip_redundant_hb_decoded = cloned
+        .health_bar_raw_image_path
+        .as_ref()
+        .is_some_and(|p| p.is_file() && is_astc_path(p));
+    if let Some(raw_hb) = cloned.health_bar_raw_image_path.clone() {
+        if raw_hb.is_file() {
+            let is_astc = is_astc_path(&raw_hb);
+            let rel = stage_binary_asset(
+                &raw_hb,
+                "assets/hud",
+                "health_bar_raw",
+                "health_bar",
+                !is_astc,
+            )?;
+            cloned.health_bar_raw_image_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.health_bar_raw_image_path = None;
+        }
+    }
+    if skip_redundant_hb_decoded {
+        cloned.health_bar_image_path = None;
+    } else if let Some(img_hb) = cloned.health_bar_image_path.clone() {
+        if img_hb.is_file() {
+            let is_astc = is_astc_path(&img_hb);
+            let rel = stage_binary_asset(
+                &img_hb,
+                "assets/hud",
+                "health_bar",
+                "health_bar",
+                !is_astc,
+            )?;
+            cloned.health_bar_image_path = Some(PathBuf::from(rel));
+        } else {
+            cloned.health_bar_image_path = None;
         }
     }
 

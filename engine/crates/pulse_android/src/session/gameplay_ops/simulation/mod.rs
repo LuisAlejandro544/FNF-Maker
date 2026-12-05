@@ -115,6 +115,7 @@ impl EngineSession {
         let prev_dialogue_active = session.dialogue_active;
         let prev_dialogue_idx = session.dialogue_index;
         let prev_video_rev = session.video_revision;
+        let prev_hb_rev = session.health_bar_revision;
 
         let mut just_pressed = [
             (lane_just_pressed_mask & 1) != 0,
@@ -193,6 +194,7 @@ impl EngineSession {
                 );
             }
 
+            let (eff_opp_color, eff_plr_color) = session.effective_health_bar_colors();
             sync_script_host_state(
                 &session.runtime.state,
                 &self.project.stage,
@@ -217,6 +219,12 @@ impl EngineSession {
                 session.hud_visible,
                 session.hud_opacity,
                 session.hud_zoom,
+                session.health_bar_visible,
+                session.health_bar_alpha,
+                session.health_bar_offset_x,
+                session.health_bar_offset_y,
+                Some(eff_opp_color),
+                Some(eff_plr_color),
                 session.arrows_visible,
                 session.arrows_opacity,
                 session.screen_blackout_alpha,
@@ -380,6 +388,7 @@ impl EngineSession {
             || prev_dialogue_active != session.dialogue_active
             || prev_dialogue_idx != session.dialogue_index
             || prev_video_rev != session.video_revision
+            || prev_hb_rev != session.health_bar_revision
         {
             hud_changed = true;
         }

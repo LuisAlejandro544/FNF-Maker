@@ -69,6 +69,8 @@ pub struct StageEntity {
     pub icon_normal_path: Option<PathBuf>,
     #[serde(default)]
     pub icon_losing_path: Option<PathBuf>,
+    #[serde(default)]
+    pub healthbar_color: Option<[u8; 3]>,
     pub atlas: Option<SparrowAtlas>,
     #[serde(skip)]
     pub animate_spritemap: Option<AnimateSpritemap>,
@@ -121,6 +123,7 @@ impl StageEntity {
             character_config_path: None,
             icon_normal_path: None,
             icon_losing_path: None,
+            healthbar_color: None,
             atlas: None,
             animate_spritemap: None,
             animate_doc: None,
@@ -347,6 +350,9 @@ impl StageEntity {
             resolve_character_flip_x(desc.flip_x, desc.declared_is_player, self.role)
         {
             self.flip_x = resolved_flip;
+        }
+        if let Some(rgb) = desc.healthbar_color {
+            self.healthbar_color = Some(rgb);
         }
 
         self.pending_character_desc = Some(desc.clone());

@@ -45,14 +45,18 @@ pub fn icon_max_side_for_tier(tier: DeviceResourceTier, is_dual_strip: bool) -> 
     }
 }
 
-/// Resultado de compilar de forma incremental todos los sprites de cuenta regresiva e íconos.
+/// Resultado de compilar de forma incremental todos los sprites de cuenta regresiva, íconos, splashes y barra de vida.
 #[derive(Debug, Default)]
 pub struct AuxTexturesCompileResult {
     pub countdown_paths: HashMap<usize, PathBuf>,
     pub icon_normal_paths: HashMap<String, PathBuf>,
     pub icon_losing_paths: HashMap<String, PathBuf>,
+    pub splash_path: Option<PathBuf>,
+    pub health_bar_path: Option<PathBuf>,
     pub next_cached_countdown: HashMap<usize, CachedAuxTextureEntry>,
     pub next_cached_icons: HashMap<String, CachedAuxTextureEntry>,
+    pub next_cached_splash: Option<CachedAuxTextureEntry>,
+    pub next_cached_health_bar: Option<CachedAuxTextureEntry>,
     pub compiled_countdown_count: usize,
     pub compiled_icon_count: usize,
     pub vram_saved_bytes: usize,
@@ -70,6 +74,12 @@ enum AuxTarget {
         is_losing: bool,
         src_path: PathBuf,
     },
+    NoteSplash {
+        src_path: PathBuf,
+    },
+    HealthBar {
+        src_path: PathBuf,
+    },
 }
 
 #[derive(Debug)]
@@ -83,6 +93,14 @@ enum AuxOutcome {
         entity_id: String,
         is_losing: bool,
         key: String,
+        out_path: PathBuf,
+        entry: Option<CachedAuxTextureEntry>,
+    },
+    NoteSplash {
+        out_path: PathBuf,
+        entry: Option<CachedAuxTextureEntry>,
+    },
+    HealthBar {
         out_path: PathBuf,
         entry: Option<CachedAuxTextureEntry>,
     },
@@ -145,6 +163,35 @@ pub fn compile_countdown_and_icons_with_manifest_progress<F>(
 where
     F: Fn(usize, usize) + Send + Sync,
 {
+    compile_countdown_icons_and_hud_with_manifest_progress(
+        project,
+        active_entities,
+        tier,
+        out_dir,
+        prev_countdown,
+        prev_icons,
+        None,
+        None,
+        on_item_done,
+    )
+}
+
+/// Compila en paralelo countdown, íconos, hoja de Note Splashes y barra de vida rasterizada.
+#[allow(clippy::too_many_arguments)]
+pub fn compile_countdown_icons_and_hud_with_manifest_progress<F>(
+    project: &ModProject,
+    active_entities: &[StageEntity],
+    tier: DeviceResourceTier,
+    out_dir: Option<&Path>,
+    prev_countdown: &HashMap<usize, CachedAuxTextureEntry>,
+    prev_icons: &HashMap<String, CachedAuxTextureEntry>,
+    prev_splash: Option<&CachedAuxTextureEntry>,
+    prev_health_bar: Option<&CachedAuxTextureEntry>,
+    on_item_done: F,
+) -> AuxTexturesCompileResult
+where
+    F: Fn(usize, usize) + Send + Sync,
+{
     let mut targets: Vec<AuxTarget> = Vec::new();
 
     for slot in &project.countdown.slots {
@@ -172,6 +219,20 @@ where
                 src_path: losing.clone(),
             });
         }
+    }
+
+    if project.note_splash.has_custom_atlas() {
+        if let Some(splash_img) = project.note_splash.image_path.as_ref() {
+            targets.push(AuxTarget::NoteSplash {
+                src_path: splash_img.clone(),
+            });
+        }
+    }
+
+    if let Some(hb_img) = project.health_bar_image_path.as_ref() {
+        targets.push(AuxTarget::HealthBar {
+            src_path: hb_img.clone(),
+        });
     }
 
     if targets.is_empty() {
@@ -220,6 +281,20 @@ where
                         &total_vram_saved,
                     )
                 }
+                AuxTarget::NoteSplash { src_path } => compile_note_splash_sheet(
+                    &src_path,
+                    tier,
+                    out_dir,
+                    prev_splash,
+                    &total_vram_saved,
+                ),
+                AuxTarget::HealthBar { src_path } => compile_health_bar_raster(
+                    &src_path,
+                    tier,
+                    out_dir,
+                    prev_health_bar,
+                    &total_vram_saved,
+                ),
             };
             let done = done_targets.fetch_add(1, Ordering::Relaxed) + 1;
             on_item_done(done, total_targets);
@@ -261,6 +336,14 @@ where
                 if let Some(e) = entry {
                     result.next_cached_icons.insert(key, e);
                 }
+            }
+            AuxOutcome::NoteSplash { out_path, entry } => {
+                result.splash_path = Some(out_path);
+                result.next_cached_splash = entry;
+            }
+            AuxOutcome::HealthBar { out_path, entry } => {
+                result.health_bar_path = Some(out_path);
+                result.next_cached_health_bar = entry;
             }
         }
     }
@@ -471,6 +554,164 @@ fn compile_character_icon(
         entity_id: entity_id.to_string(),
         is_losing,
         key: key.to_string(),
+        out_path: target_webp,
+        entry,
+    })
+}
+
+/// Convierte la hoja de Note Splashes a WebP VP8L 1:1 sin cambiar dimensiones (conservando rects Sparrow).
+fn compile_note_splash_sheet(
+    src_path: &Path,
+    tier: DeviceResourceTier,
+    out_dir: Option<&Path>,
+    prev_entry: Option<&CachedAuxTextureEntry>,
+    total_vram_saved: &AtomicUsize,
+) -> Option<AuxOutcome> {
+    let file_fp = AssetFileFingerprint::from_path(src_path);
+    let fp_opt = file_fp.map(|file| AuxTextureFingerprint {
+        file,
+        tier_code: tier.as_code(),
+        max_side: 8192,
+        has_frames: true,
+    });
+
+    if out_dir.is_some() {
+        if let (Some(fp), Some(cached)) = (fp_opt.as_ref(), prev_entry) {
+            if &cached.fingerprint == fp
+                && cached.compiled_webp_path.exists()
+                && is_webp_path(&cached.compiled_webp_path)
+            {
+                total_vram_saved.fetch_add(cached.vram_saved_bytes, Ordering::Relaxed);
+                return Some(AuxOutcome::NoteSplash {
+                    out_path: cached.compiled_webp_path.clone(),
+                    entry: Some(cached.clone()),
+                });
+            }
+        }
+    }
+
+    let is_astc = is_astc_path(src_path);
+    if !is_astc && is_webp_path(src_path) {
+        let entry = if out_dir.is_some() {
+            fp_opt.map(|fingerprint| CachedAuxTextureEntry {
+                key: "note_splash".to_string(),
+                fingerprint,
+                compiled_webp_path: src_path.to_path_buf(),
+                downscaled: false,
+                vram_saved_bytes: 0,
+            })
+        } else {
+            None
+        };
+        return Some(AuxOutcome::NoteSplash {
+            out_path: src_path.to_path_buf(),
+            entry,
+        });
+    }
+
+    let dir = out_dir?;
+    let img = load_sprite_image(src_path).ok()?;
+    let target_webp = dir.join("note_splash_sheet.webp");
+    save_compiled_webp(&img, &target_webp, WebpPixelPolicy::LosslessRgba).ok()?;
+    let entry = fp_opt.map(|fingerprint| CachedAuxTextureEntry {
+        key: "note_splash".to_string(),
+        fingerprint,
+        compiled_webp_path: target_webp.clone(),
+        downscaled: false,
+        vram_saved_bytes: 0,
+    });
+    Some(AuxOutcome::NoteSplash {
+        out_path: target_webp,
+        entry,
+    })
+}
+
+/// Optimiza el marco rasterizado de barra de vida manteniendo su proporción de aspecto.
+fn compile_health_bar_raster(
+    src_path: &Path,
+    tier: DeviceResourceTier,
+    out_dir: Option<&Path>,
+    prev_entry: Option<&CachedAuxTextureEntry>,
+    total_vram_saved: &AtomicUsize,
+) -> Option<AuxOutcome> {
+    let max_side = 1024u32;
+    let file_fp = AssetFileFingerprint::from_path(src_path);
+    let fp_opt = file_fp.map(|file| AuxTextureFingerprint {
+        file,
+        tier_code: tier.as_code(),
+        max_side,
+        has_frames: false,
+    });
+
+    if out_dir.is_some() {
+        if let (Some(fp), Some(cached)) = (fp_opt.as_ref(), prev_entry) {
+            if &cached.fingerprint == fp
+                && cached.compiled_webp_path.exists()
+                && is_webp_path(&cached.compiled_webp_path)
+            {
+                total_vram_saved.fetch_add(cached.vram_saved_bytes, Ordering::Relaxed);
+                return Some(AuxOutcome::HealthBar {
+                    out_path: cached.compiled_webp_path.clone(),
+                    entry: Some(cached.clone()),
+                });
+            }
+        }
+    }
+
+    let is_astc = is_astc_path(src_path);
+    if !is_astc && is_webp_path(src_path) {
+        if let Some((w, h)) = read_sprite_dimensions(src_path) {
+            if w.max(h) <= max_side {
+                let entry = if out_dir.is_some() {
+                    fp_opt.map(|fingerprint| CachedAuxTextureEntry {
+                        key: "health_bar".to_string(),
+                        fingerprint,
+                        compiled_webp_path: src_path.to_path_buf(),
+                        downscaled: false,
+                        vram_saved_bytes: 0,
+                    })
+                } else {
+                    None
+                };
+                return Some(AuxOutcome::HealthBar {
+                    out_path: src_path.to_path_buf(),
+                    entry,
+                });
+            }
+        }
+    }
+
+    let dir = out_dir?;
+    let img = load_sprite_image(src_path).ok()?;
+    let orig_w = img.width().max(1);
+    let orig_h = img.height().max(1);
+    let orig_max = orig_w.max(orig_h);
+    let (final_img, downscaled, saved) = if orig_max > max_side {
+        let scale = (max_side as f32) / (orig_max as f32);
+        let new_w = ((orig_w as f32) * scale).round().max(1.0) as u32;
+        let new_h = ((orig_h as f32) * scale).round().max(1.0) as u32;
+        let saved = (orig_w as usize * orig_h as usize * 4)
+            .saturating_sub(new_w as usize * new_h as usize * 4);
+        (
+            img.resize_exact(new_w, new_h, FilterType::Lanczos3),
+            true,
+            saved,
+        )
+    } else {
+        (img, false, 0)
+    };
+
+    let target_webp = dir.join("health_bar_frame.webp");
+    save_compiled_webp(&final_img, &target_webp, WebpPixelPolicy::LosslessRgba).ok()?;
+    total_vram_saved.fetch_add(saved, Ordering::Relaxed);
+    let entry = fp_opt.map(|fingerprint| CachedAuxTextureEntry {
+        key: "health_bar".to_string(),
+        fingerprint,
+        compiled_webp_path: target_webp.clone(),
+        downscaled,
+        vram_saved_bytes: saved,
+    });
+    Some(AuxOutcome::HealthBar {
         out_path: target_webp,
         entry,
     })
