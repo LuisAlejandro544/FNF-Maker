@@ -1246,20 +1246,23 @@ mod tests {
             opp.healthbar_color = Some([175, 102, 206]);
         }
 
-        let _ = session.upsert_script(
-            Some("hb_ctrl"),
-            "Barra Personalizada",
-            pulse_core::ScriptLanguage::Lua,
-            r#"
+        session.project.scripts.push(pulse_core::ScriptAsset {
+            id: "hb_ctrl".to_string(),
+            name: "hb_ctrl.lua".to_string(),
+            language: pulse_core::ScriptLanguage::Lua,
+            enabled: true,
+            source_code: r##"
 function onCreate()
     setHealthBarColors("#FF1122", "#33FF44")
     setHealthBarVisible(false)
     setHealthBarAlpha(0.75)
     setHealthBarOffset(18, -24)
 end
-"#,
-            true,
-        );
+"##
+            .to_string(),
+            precompiled_js: None,
+            precompiled_bytecode: None,
+        });
 
         let step0 = session.start_gameplay();
         assert!(step0.contains("\"healthBarVisible\":false"));
