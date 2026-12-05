@@ -5,8 +5,7 @@
 //! (`DialoguePortraitAsset`: Psych Engine `dialogue_pos`/`idle_name`/`loop_name` `.json`,
 //! Codename Engine `<character><anim/></character>` `.xml` y spritesheets Sparrow `.png` + `.xml`).
 
-use crate::sparrow::xml_parser::{natural_frame_cmp, strip_trailing_frame_digits};
-use crate::sparrow::{SparrowAtlas, SparrowFrame};
+use crate::sparrow::{SparrowAtlas, SparrowFrame, natural_frame_cmp, strip_trailing_frame_digits};
 use roxmltree::Document;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
