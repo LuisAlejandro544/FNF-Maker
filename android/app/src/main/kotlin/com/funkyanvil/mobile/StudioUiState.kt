@@ -78,6 +78,7 @@ data class StudioUiState(
     val entityNormalIcons: Map<String, ImageBitmap> = emptyMap(),
     val entityLosingIcons: Map<String, ImageBitmap> = emptyMap(),
     val entityBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    val dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val compiledBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val compiledBitmapsByIndex: List<LoadedEntityBitmap?> = emptyList()
 )

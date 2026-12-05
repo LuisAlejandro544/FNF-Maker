@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,10 +111,12 @@ fun DialogueEditorDialog(
     onRemoveLine: (index: Int) -> Unit,
     onMoveLine: (fromIndex: Int, toIndex: Int) -> Unit,
     onClearDialogue: () -> Unit,
+    onRemovePortrait: (portraitId: String) -> Unit,
     onRequestImportDialogue: (ImportKind) -> Unit,
     onRequestExportDialogue: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var portraitsDialogOpen by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableIntStateOf(-1) }
     var speaker by remember { mutableStateOf("opponent_main") }
     var displayName by remember { mutableStateOf("") }
@@ -289,6 +292,29 @@ fun DialogueEditorDialog(
                         }
 
                         OutlinedButton(
+                            onClick = { portraitsDialogOpen = true },
+                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, StudioColors.AccentEmerald.copy(alpha = 0.55f)),
+                            modifier = Modifier.height(31.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Face,
+                                null,
+                                tint = StudioColors.AccentEmerald,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Retratos (${dialogue.portraits.size})",
+                                color = StudioColors.AccentEmerald,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        OutlinedButton(
                             onClick = onRequestExportDialogue,
                             enabled = dialogue.lines.isNotEmpty(),
                             contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
@@ -344,12 +370,23 @@ fun DialogueEditorDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Líneas (${dialogue.lines.size})",
-                                    color = StudioColors.TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Líneas (${dialogue.lines.size})",
+                                        color = StudioColors.TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    dialogue.sourceName?.takeIf { it.isNotBlank() }?.let { src ->
+                                        Text(
+                                            text = "Origen: $src",
+                                            color = StudioColors.TextMuted,
+                                            fontSize = 9.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                                 OutlinedButton(
                                     onClick = { resetFormForNewLine() },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -620,6 +657,49 @@ fun DialogueEditorDialog(
                                 }
                             }
 
+                            if (dialogue.portraits.isNotEmpty()) {
+                                Text("Retrato de diálogo (Psych / Codename):", color = StudioColors.TextMuted, fontSize = 10.5.sp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    dialogue.portraits.forEach { prt ->
+                                        val sel = portraitEntityId.equals(prt.id, ignoreCase = true) ||
+                                            (portraitEntityId.isBlank() && speaker.equals(prt.id, ignoreCase = true))
+                                        Box(
+                                            modifier = Modifier
+                                                .height(26.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(if (sel) StudioColors.AccentCyan.copy(alpha = 0.22f) else StudioColors.BgPanel)
+                                                .border(
+                                                    1.dp,
+                                                    if (sel) StudioColors.AccentCyan else StudioColors.BorderSubtle,
+                                                    RoundedCornerShape(7.dp)
+                                                )
+                                                .clickable {
+                                                    portraitEntityId = prt.id
+                                                    speaker = prt.id
+                                                    if (displayName.isBlank()) {
+                                                        displayName = prt.displayName.ifBlank { prt.id }
+                                                    }
+                                                    side = prt.side.ifBlank { side }
+                                                }
+                                                .padding(horizontal = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = prt.displayName.ifBlank { prt.id },
+                                                color = if (sel) StudioColors.AccentCyan else StudioColors.TextMuted,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             if (entities.isNotEmpty()) {
                                 Text("Ícono / entidad del escenario:", color = StudioColors.TextMuted, fontSize = 10.5.sp)
                                 Row(
@@ -760,5 +840,15 @@ fun DialogueEditorDialog(
                 }
             }
         }
+    }
+
+    if (portraitsDialogOpen) {
+        DialoguePortraitsDialog(
+            portraits = dialogue.portraits,
+            entities = entities,
+            onRequestImport = onRequestImportDialogue,
+            onRemovePortrait = onRemovePortrait,
+            onDismiss = { portraitsDialogOpen = false }
+        )
     }
 }

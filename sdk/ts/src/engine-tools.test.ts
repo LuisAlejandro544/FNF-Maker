@@ -76,8 +76,11 @@ import {
   parseCameraConfigFromLua,
   parseChartJson,
   parseDialogueFile,
+  parseDialoguePortraitFile,
   parseUiBlackoutEvent,
   exportPsychDialogueJson,
+  resolveGameplayPauseGate,
+  resolvePortraitFramesByPrefix,
   planMultiProjectLruEviction,
   quantizeF32ToI16Tpdf,
   renderCameraLuaConfigBlock,
@@ -3984,5 +3987,188 @@ function onBeatHit(beat: number) {
   assert.equal(decoded.preloadVideoPath, 'videos/outro.mp4');
   assert.equal(decoded.preloadVideoId, 'outro');
 });
+
+test('parseDialogueFile handles comments, trailing commas, data wrapper, alt keys, and raw string arrays', () => {
+  const lenientRaw = `{
+    // Comentario de modder
+    "data": {
+      "entries": [
+        {
+          "char": "pico",
+          "line": "Texto en clave line",
+          "speed": 0.04,
+        },
+        {
+          "who": "bf",
+          "content": "Texto en clave content",
+          /* comentario bloque */
+          "bubble": "angry",
+        },
+      ],
+    },
+  }`;
+  const lenient = parseDialogueFile(lenientRaw);
+  assert.equal(lenient.lines.length, 2);
+  assert.equal(lenient.lines[0].speaker, 'pico');
+  assert.equal(lenient.lines[0].text, 'Texto en clave line');
+  assert.equal(lenient.lines[1].speaker, 'bf');
+  assert.equal(lenient.lines[1].text, 'Texto en clave content');
+  assert.equal(lenient.lines[1].boxState, 'angry');
+
+  const strList = parseDialogueFile(JSON.stringify(['Primera frase', 'Segunda frase']));
+  assert.equal(strList.lines.length, 2);
+  assert.equal(strList.lines[0].speaker, 'dad');
+  assert.equal(strList.lines[0].text, 'Primera frase');
+  assert.equal(strList.lines[1].speaker, 'bf');
+  assert.equal(strList.lines[1].text, 'Segunda frase');
+});
+
+test('parseDialoguePortraitFile and resolvePortraitFramesByPrefix support Psych JSON and Codename XML', () => {
+  const psychPortraitRaw = `{
+    "image": "dad_dialogue",
+    "dialogue_pos": "left",
+    "position": [60, 120],
+    "scale": 1.15,
+    "flip_x": false,
+    "no_antialiasing": true,
+    "animations": [
+      {
+        "anim": "normal",
+        "idle_name": "DAD TALK IDLE",
+        "loop_name": "DAD TALK LOOP",
+        "idle_offsets": [0, 0],
+        "loop_offsets": [-4, 2],
+        "fps": 24
+      }
+    ],
+  }`;
+  const psychPortrait = parseDialoguePortraitFile(psychPortraitRaw, 'dad');
+  assert.equal(psychPortrait.sourceFormat, 'psych');
+  assert.equal(psychPortrait.id, 'dad');
+  assert.equal(psychPortrait.side, 'left');
+  assert.equal(psychPortrait.imageStem, 'dad_dialogue');
+  assert.equal(psychPortrait.noAntialiasing, true);
+  assert.equal(psychPortrait.scale, 1.15);
+  assert.equal(psychPortrait.animations.length, 1);
+  assert.equal(psychPortrait.animations[0].idleName, 'DAD TALK IDLE');
+  assert.equal(psychPortrait.animations[0].loopName, 'DAD TALK LOOP');
+
+  const codenameXml = `
+    <character sprite="bf_portrait" position="right" x="40" y="90" scale="1.0" flipX="true">
+      <anim name="normal" anim="BF idle" fps="24" loop="false" x="0" y="0"/>
+      <anim name="normal-loop" anim="BF talk" fps="24" loop="true" x="5" y="-2"/>
+    </character>
+  `;
+  const codenamePortrait = parseDialoguePortraitFile(codenameXml, 'bf');
+  assert.equal(codenamePortrait.sourceFormat, 'codename');
+  assert.equal(codenamePortrait.side, 'right');
+  assert.equal(codenamePortrait.flipX, true);
+  assert.equal(codenamePortrait.imageStem, 'bf_portrait');
+  assert.equal(codenamePortrait.animations[0].idleName, 'BF idle');
+  assert.equal(codenamePortrait.animations[0].loopName, 'BF talk');
+
+  const resolved = resolvePortraitFramesByPrefix(
+    ['BF0002', 'BF0000', 'BF0001', 'OTHER0000'],
+    'BF0',
+  );
+  assert.deepEqual(resolved, ['BF0000', 'BF0001', 'BF0002']);
+});
+
+test('decodeBinaryGameplayFrame decodes BFGP trailing dialogue payload inside hasHudStrings', () => {
+  const enc = new TextEncoder();
+  const hudEmpty = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(0), new Uint8Array(0)];
+  const dlgStrings = [
+    enc.encode('dad'),
+    enc.encode('Rival'),
+    enc.encode('left'),
+    enc.encode('angry'),
+    enc.encode('shouting'),
+    enc.encode('pixelText'),
+    enc.encode('Linea de dialogo visible'),
+    enc.encode('dad_portrait'),
+  ];
+  const hudStrBytes = hudEmpty.reduce((acc, b) => acc + 2 + b.length, 0);
+  const dlgBytes = 13 + dlgStrings.reduce((acc, b) => acc + 2 + b.length, 0);
+  const buf = new Uint8Array(BINARY_GAMEPLAY_HEADER_BYTES + hudStrBytes + dlgBytes);
+  const view = new DataView(buf.buffer);
+  view.setUint32(0, BINARY_GAMEPLAY_MAGIC, true);
+  view.setUint32(4, 1 | (1 << 5) | BFGP_FLAG_DIALOGUE_ACTIVE, true); // active + hasHudStrings + dialogueActive
+  view.setInt32(16, -1, true);
+  view.setFloat32(72, 1280, true);
+  view.setFloat32(76, 720, true);
+
+  let cur = BINARY_GAMEPLAY_HEADER_BYTES;
+  for (const s of hudEmpty) {
+    view.setUint16(cur, s.length, true);
+    cur += 2;
+  }
+  view.setUint32(cur, 1, true); // lineIndex
+  view.setUint32(cur + 4, 3, true); // totalLines
+  buf[cur + 8] = 1; // skipAllowed
+  view.setFloat32(cur + 9, 0.04, true); // speed
+  cur += 13;
+  for (const s of dlgStrings) {
+    view.setUint16(cur, s.length, true);
+    cur += 2;
+    buf.set(s, cur);
+    cur += s.length;
+  }
+
+  const decoded = decodeBinaryGameplayFrame(buf);
+  assert.equal(decoded.dialogueActive, true);
+  assert.ok(decoded.dialogue);
+  assert.equal(decoded.dialogue.lineIndex, 1);
+  assert.equal(decoded.dialogue.totalLines, 3);
+  assert.equal(decoded.dialogue.skipAllowed, true);
+  assert.ok(Math.abs(decoded.dialogue.speed - 0.04) < 1e-6);
+  assert.equal(decoded.dialogue.speaker, 'dad');
+  assert.equal(decoded.dialogue.displayName, 'Rival');
+  assert.equal(decoded.dialogue.side, 'left');
+  assert.equal(decoded.dialogue.expression, 'angry');
+  assert.equal(decoded.dialogue.boxState, 'shouting');
+  assert.equal(decoded.dialogue.sound, 'pixelText');
+  assert.equal(decoded.dialogue.text, 'Linea de dialogo visible');
+  assert.equal(decoded.dialogue.portraitEntityId, 'dad_portrait');
+});
+
+test('resolveGameplayPauseGate suppresses pause button and menu before initial GPU frame and intro unpause', () => {
+  assert.deepEqual(
+    resolveGameplayPauseGate({
+      paused: true,
+      gameOver: false,
+      waitingForInitialGpuFrame: true,
+      pendingInitialUnpause: true,
+    }),
+    { showPauseButton: false, showPauseDialog: false },
+  );
+  assert.deepEqual(
+    resolveGameplayPauseGate({
+      paused: true,
+      gameOver: false,
+      waitingForInitialGpuFrame: false,
+      pendingInitialUnpause: true,
+    }),
+    { showPauseButton: false, showPauseDialog: false },
+  );
+  assert.deepEqual(
+    resolveGameplayPauseGate({
+      paused: false,
+      gameOver: false,
+      waitingForInitialGpuFrame: false,
+      pendingInitialUnpause: false,
+    }),
+    { showPauseButton: true, showPauseDialog: false },
+  );
+  assert.deepEqual(
+    resolveGameplayPauseGate({
+      paused: true,
+      gameOver: false,
+      waitingForInitialGpuFrame: false,
+      pendingInitialUnpause: false,
+    }),
+    { showPauseButton: true, showPauseDialog: true },
+  );
+});
+
 
 

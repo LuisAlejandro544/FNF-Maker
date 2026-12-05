@@ -1060,11 +1060,26 @@ mod tests {
         let written = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
         assert!(written >= BINARY_HEADER_SIZE as i32);
         let flags = u32::from_le_bytes(buf[4..8].try_into().unwrap());
+        assert_ne!(flags & (1 << 5), 0);
         assert_ne!(flags & (1 << 15), 0);
+        let packet_bytes = &buf[..(written as usize)];
+        assert!(
+            packet_bytes
+                .windows("Primera frase".len())
+                .any(|w| w == b"Primera frase")
+        );
 
         let step1 = session.advance_dialogue();
         assert!(step1.contains("Segunda frase"));
         assert_eq!(session.gameplay.as_ref().unwrap().dialogue_index, 1);
+
+        let written_second_line = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_second_line >= BINARY_HEADER_SIZE as i32);
+        assert!(
+            buf[..(written_second_line as usize)]
+                .windows("Segunda frase".len())
+                .any(|w| w == b"Segunda frase")
+        );
 
         let step2 = session.advance_dialogue();
         assert_eq!(session.gameplay.as_ref().unwrap().dialogue_active, false);

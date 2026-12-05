@@ -339,6 +339,66 @@ object StudioJsonParser {
                 )
             }
         }
+        val portraitsArr = dlgObj.optJSONArray("portraits") ?: JSONArray()
+        val portraits = buildList(portraitsArr.length()) {
+            for (i in 0 until portraitsArr.length()) {
+                val p = portraitsArr.optJSONObject(i) ?: continue
+                val animsArr = p.optJSONArray("animations") ?: JSONArray()
+                val anims = buildList(animsArr.length()) {
+                    for (j in 0 until animsArr.length()) {
+                        val a = animsArr.optJSONObject(j) ?: continue
+                        val idleArr = a.optJSONArray("idleFrames") ?: JSONArray()
+                        val idleFrames = buildList(idleArr.length()) {
+                            for (k in 0 until idleArr.length()) {
+                                val f = idleArr.optJSONObject(k) ?: continue
+                                add(parseSparrowFrameObject(f))
+                            }
+                        }
+                        val loopArr = a.optJSONArray("loopFrames") ?: JSONArray()
+                        val loopFrames = buildList(loopArr.length()) {
+                            for (k in 0 until loopArr.length()) {
+                                val f = loopArr.optJSONObject(k) ?: continue
+                                add(parseSparrowFrameObject(f))
+                            }
+                        }
+                        add(
+                            DialoguePortraitAnimSnapshot(
+                                name = a.optString("name", "normal"),
+                                idleName = a.optString("idleName", ""),
+                                loopName = optNullableString(a, "loopName"),
+                                idleOffsetX = a.optDouble("idleOffsetX", 0.0).toFloat(),
+                                idleOffsetY = a.optDouble("idleOffsetY", 0.0).toFloat(),
+                                loopOffsetX = a.optDouble("loopOffsetX", 0.0).toFloat(),
+                                loopOffsetY = a.optDouble("loopOffsetY", 0.0).toFloat(),
+                                fps = a.optDouble("fps", 24.0).toFloat().coerceIn(1f, 60f),
+                                looped = a.optBoolean("looped", false),
+                                idleFrames = idleFrames,
+                                loopFrames = loopFrames
+                            )
+                        )
+                    }
+                }
+                add(
+                    DialoguePortraitSnapshot(
+                        id = p.optString("id", ""),
+                        displayName = p.optString("displayName", ""),
+                        side = p.optString("side", "left"),
+                        imageStem = optNullableString(p, "imageStem"),
+                        imagePath = optNullableString(p, "imagePath"),
+                        xmlName = optNullableString(p, "xmlName"),
+                        configName = optNullableString(p, "configName"),
+                        positionX = p.optDouble("positionX", 0.0).toFloat(),
+                        positionY = p.optDouble("positionY", 0.0).toFloat(),
+                        scale = p.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 6f),
+                        flipX = p.optBoolean("flipX", false),
+                        noAntialiasing = p.optBoolean("noAntialiasing", false),
+                        sourceFormat = p.optString("sourceFormat", "psych_portrait"),
+                        defaultFrame = p.optJSONObject("defaultFrame")?.let { parseSparrowFrameObject(it) },
+                        animations = anims
+                    )
+                )
+            }
+        }
         return DialogueConfigSnapshot(
             enabled = dlgObj.optBoolean("enabled", false),
             skipAllowed = dlgObj.optBoolean("skipAllowed", true),
@@ -346,7 +406,8 @@ object StudioJsonParser {
             sourceFormat = optNullableString(dlgObj, "sourceFormat"),
             sourceName = optNullableString(dlgObj, "sourceName"),
             activeAtStart = dlgObj.optBoolean("activeAtStart", false),
-            lines = lines
+            lines = lines,
+            portraits = portraits
         )
     }
 

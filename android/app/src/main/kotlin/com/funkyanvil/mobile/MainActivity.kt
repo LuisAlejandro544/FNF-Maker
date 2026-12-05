@@ -636,6 +636,9 @@ private fun FunkyAnvilRootContent(
                             defaultPlayerLosingIcon = state.defaultPlayerLosingIcon,
                             defaultOpponentNormalIcon = state.defaultOpponentNormalIcon,
                             defaultOpponentLosingIcon = state.defaultOpponentLosingIcon,
+                            dialoguePortraits = state.snapshot.dialogue.portraits,
+                            dialoguePortraitBitmaps = state.dialoguePortraitBitmaps,
+                            stageEntities = state.snapshot.stageEntities,
                             compiledBitmapsByIndex = state.compiledBitmapsByIndex,
                             debugShowRam = state.debugShowRam,
                             debugShowTelemetry = state.debugShowTelemetry,
@@ -775,6 +778,7 @@ private fun FunkyAnvilRootContent(
             onRemoveLine = { idx -> viewModel.removeDialogueLine(idx) },
             onMoveLine = { fromIdx, toIdx -> viewModel.moveDialogueLine(fromIdx, toIdx) },
             onClearDialogue = { viewModel.clearDialogue() },
+            onRemovePortrait = { portraitId -> viewModel.removeDialoguePortrait(portraitId) },
             onRequestImportDialogue = { kind -> viewModel.requestImport(kind) },
             onRequestExportDialogue = { viewModel.requestExportDialogueJson() },
             onDismiss = { viewModel.setDialogueDialogOpen(false) }

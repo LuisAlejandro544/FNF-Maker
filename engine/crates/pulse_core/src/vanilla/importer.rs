@@ -311,6 +311,10 @@ pub fn import_project_vanilla_mod(
     }
     proj.videos.clips.retain(|c| c.file_path.is_some());
     proj.videos.sanitize();
+    for portrait in &mut proj.dialogue.portraits {
+        remap_imported_rel_path(&mut portrait.image_path, &staging_dir)?;
+    }
+    proj.dialogue.sanitize();
 
     // Reemplazar prefijo `staging_dir` -> `target_project_dir` antes de grabar `project.json`
     let swap_prefix = |slot: &mut Option<PathBuf>| {
@@ -338,6 +342,9 @@ pub fn import_project_vanilla_mod(
     swap_prefix(&mut proj.videos.outro.file_path);
     for clip in &mut proj.videos.clips {
         swap_prefix(&mut clip.file_path);
+    }
+    for portrait in &mut proj.dialogue.portraits {
+        swap_prefix(&mut portrait.image_path);
     }
 
     proj.ensure_camera_script();

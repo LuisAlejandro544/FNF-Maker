@@ -168,6 +168,10 @@ pub fn export_project_vanilla_mod(
         strip_to_file_name(&mut ent.xml_path);
         strip_to_file_name(&mut ent.animate_json_path);
     }
+    for portrait in &mut cloned.dialogue.portraits {
+        strip_to_file_name(&mut portrait.xml_path);
+        strip_to_file_name(&mut portrait.config_path);
+    }
 
     let mut used_rel_paths: HashSet<String> = HashSet::new();
     used_rel_paths.insert("project.json".to_string());
@@ -425,6 +429,26 @@ pub fn export_project_vanilla_mod(
                 clip.file_path = Some(PathBuf::from(rel));
             } else {
                 clip.file_path = None;
+            }
+        }
+    }
+
+    // 2d. Retratos y spritesheets de diálogo (Psych / Codename / manual)
+    for portrait in &mut cloned.dialogue.portraits {
+        if let Some(img_p) = portrait.image_path.clone() {
+            if img_p.is_file() {
+                let p_stem = sanitize_slug(&portrait.id, "portrait", 28);
+                let is_astc = is_astc_path(&img_p);
+                let rel = stage_binary_asset(
+                    &img_p,
+                    "assets/dialogue",
+                    &format!("dlg_{}", p_stem),
+                    "dialogue_portrait",
+                    !is_astc,
+                )?;
+                portrait.image_path = Some(PathBuf::from(rel));
+            } else {
+                portrait.image_path = None;
             }
         }
     }

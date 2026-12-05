@@ -24,8 +24,10 @@ pub use dev_api::{
     migrate_project_to_dev_api,
 };
 pub use dialogue::{
-    DialogueConfig, DialogueLine, DialogueSide, export_psych_dialogue_json,
-    humanize_speaker_name, normalize_dialogue_box_state, parse_dialogue_str,
+    DialogueConfig, DialogueLine, DialoguePortraitAnim, DialoguePortraitAsset, DialogueSide,
+    export_psych_dialogue_json, humanize_speaker_name, normalize_dialogue_box_state,
+    parse_dialogue_portrait_str, parse_dialogue_str, resolve_portrait_frames_by_prefix,
+    sanitize_dialogue_portrait_id,
 };
 pub use models::{
     AudioTrackSlot, CAMERA_SCRIPT_ID, CAMERA_SCRIPT_NAME, MAX_AUDIO_TRACKS, MobileControlMode,

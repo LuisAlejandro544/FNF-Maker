@@ -621,6 +621,74 @@ impl EngineSession {
             &[]
         };
 
+        let has_dialogue_payload = has_hud_strings && session.dialogue_active;
+        let dlg_dto = if has_dialogue_payload {
+            build_gameplay_dialogue_json(
+                &self.project.dialogue,
+                session.dialogue_active,
+                session.dialogue_index,
+            )
+        } else {
+            GameplayDialogueJson::default()
+        };
+        let s_dlg_speaker = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.speaker)
+        } else {
+            &[]
+        };
+        let s_dlg_display = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.display_name)
+        } else {
+            &[]
+        };
+        let s_dlg_side = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.side)
+        } else {
+            &[]
+        };
+        let s_dlg_expr = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.expression)
+        } else {
+            &[]
+        };
+        let s_dlg_box = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.box_state)
+        } else {
+            &[]
+        };
+        let s_dlg_sound = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.sound)
+        } else {
+            &[]
+        };
+        let s_dlg_text = if has_dialogue_payload {
+            truncate_utf8_for_u16(&dlg_dto.text)
+        } else {
+            &[]
+        };
+        let s_dlg_entity = if has_dialogue_payload {
+            dlg_dto
+                .portrait_entity_id
+                .as_deref()
+                .map(truncate_utf8_for_u16)
+                .unwrap_or(&[])
+        } else {
+            &[]
+        };
+        let dialogue_bytes = if has_dialogue_payload {
+            13 + 16
+                + s_dlg_speaker.len()
+                + s_dlg_display.len()
+                + s_dlg_side.len()
+                + s_dlg_expr.len()
+                + s_dlg_box.len()
+                + s_dlg_sound.len()
+                + s_dlg_text.len()
+                + s_dlg_entity.len()
+        } else {
+            0
+        };
+
         let mut dynamic_bytes: usize = 0;
         for d in session.dynamic_items.iter().take(dynamic_count) {
             let txt = truncate_utf8_for_u16(&d.text);
@@ -655,7 +723,7 @@ impl EngineSession {
         };
 
         let hud_bytes = if has_hud_strings {
-            8 + s_judgement.len() + s_countdown.len() + s_err.len() + s_log.len()
+            8 + s_judgement.len() + s_countdown.len() + s_err.len() + s_log.len() + dialogue_bytes
         } else {
             0
         };
@@ -880,6 +948,20 @@ impl EngineSession {
             w.write_str_u16(s_countdown);
             w.write_str_u16(s_err);
             w.write_str_u16(s_log);
+            if has_dialogue_payload {
+                w.write_u32(dlg_dto.line_index as u32);
+                w.write_u32(dlg_dto.total_lines as u32);
+                w.write_u8(if dlg_dto.skip_allowed { 1 } else { 0 });
+                w.write_f32(dlg_dto.speed);
+                w.write_str_u16(s_dlg_speaker);
+                w.write_str_u16(s_dlg_display);
+                w.write_str_u16(s_dlg_side);
+                w.write_str_u16(s_dlg_expr);
+                w.write_str_u16(s_dlg_box);
+                w.write_str_u16(s_dlg_sound);
+                w.write_str_u16(s_dlg_text);
+                w.write_str_u16(s_dlg_entity);
+            }
             session.last_binary_hud_revision = session.hud_revision;
         }
 

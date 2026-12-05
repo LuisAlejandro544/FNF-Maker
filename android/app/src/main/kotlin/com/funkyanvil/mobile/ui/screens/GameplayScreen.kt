@@ -39,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import com.funkyanvil.mobile.CountdownStepSnapshot
+import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
+import com.funkyanvil.mobile.StageEntitySnapshot
 import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCanvas2dVideoHost
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCountdownOverlay
@@ -89,6 +91,9 @@ fun GameplayScreen(
     defaultPlayerLosingIcon: ImageBitmap?,
     defaultOpponentNormalIcon: ImageBitmap?,
     defaultOpponentLosingIcon: ImageBitmap?,
+    dialoguePortraits: List<DialoguePortraitSnapshot> = emptyList(),
+    dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    stageEntities: List<StageEntitySnapshot> = emptyList(),
     compiledBitmapsByIndex: List<LoadedEntityBitmap?>,
     debugShowRam: Boolean,
     debugShowTelemetry: Boolean,
@@ -120,6 +125,11 @@ fun GameplayScreen(
     var activeGlLabel by remember(renderBackendKey, renderBackendLabel) { mutableStateOf(renderBackendLabel) }
     val useGlesSurface = backendKind != RenderBackendKind.Canvas2d && !forceCanvasFallback
     var waitingForInitialGpuFrame by remember(renderBackendKey) {
+        mutableStateOf(useGlesSurface && hud.paused)
+    }
+    // Mantiene bloqueado el diálogo de pausa durante la ventana asíncrona entre el primer
+    // frame GLES y la confirmación desde Rust de `paused = false` (evita parpadeos sobre el video intro).
+    var pendingInitialUnpause by remember(renderBackendKey) {
         mutableStateOf(useGlesSurface && hud.paused)
     }
 
@@ -168,6 +178,23 @@ fun GameplayScreen(
                 waitingForInitialGpuFrame = false
                 onSetPaused(false)
             }
+        }
+    }
+
+    LaunchedEffect(hud.paused, hud.active) {
+        if (pendingInitialUnpause && !hud.paused) {
+            pendingInitialUnpause = false
+        }
+    }
+
+    LaunchedEffect(waitingForInitialGpuFrame, pendingInitialUnpause) {
+        if (!waitingForInitialGpuFrame && pendingInitialUnpause) {
+            delay(1200L)
+            if (!waitingForInitialGpuFrame && pendingInitialUnpause && hud.paused) {
+                onSetPaused(false)
+                delay(600L)
+            }
+            pendingInitialUnpause = false
         }
     }
 
@@ -458,6 +485,10 @@ fun GameplayScreen(
             entityNormalIcons = entityNormalIcons,
             defaultPlayerNormalIcon = defaultPlayerNormalIcon,
             defaultOpponentNormalIcon = defaultOpponentNormalIcon,
+            dialoguePortraits = dialoguePortraits,
+            dialoguePortraitBitmaps = dialoguePortraitBitmaps,
+            stageEntities = stageEntities,
+            compiledBitmapsByIndex = compiledBitmapsByIndex,
             onAdvanceDialogue = onAdvanceDialogue,
             onSkipDialogue = onSkipDialogue
         )
@@ -467,10 +498,13 @@ fun GameplayScreen(
             onSkipVideo = onSkipVideo
         )
 
-        if (!hud.gameOver) {
+        if (!hud.gameOver && !waitingForInitialGpuFrame && !pendingInitialUnpause) {
             GameplayPauseButton(
                 discreet = debugHideHud,
-                onPause = { onSetPaused(true) }
+                onPause = {
+                    pendingInitialUnpause = false
+                    onSetPaused(true)
+                }
             )
         }
 
@@ -505,7 +539,7 @@ fun GameplayScreen(
             }
         }
 
-        if (!waitingForInitialGpuFrame) {
+        if (!waitingForInitialGpuFrame && !pendingInitialUnpause) {
             GameplayPauseDialog(
                 hud = hud,
                 debugShowRam = debugShowRam,

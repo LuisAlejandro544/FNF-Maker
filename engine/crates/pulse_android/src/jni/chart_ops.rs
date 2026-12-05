@@ -322,3 +322,62 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClear
     let json = session().lock().clear_dialogue();
     to_jstr(&mut env, &json)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialoguePortraitConfig<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    portrait_id: JString<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let id = read_str(&mut env, &portrait_id);
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_portrait_config(&id, p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialoguePortraitPng<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    portrait_id: JString<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let id = read_str(&mut env, &portrait_id);
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_portrait_png(&id, p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialoguePortraitXml<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    portrait_id: JString<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let id = read_str(&mut env, &portrait_id);
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_portrait_xml(&id, p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemoveDialoguePortrait<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    portrait_id: JString<'local>,
+) -> JString<'local> {
+    let id = read_str(&mut env, &portrait_id);
+    let json = session().lock().remove_dialogue_portrait(&id);
+    to_jstr(&mut env, &json)
+}
+

@@ -149,6 +149,11 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             out.insert(normalize_path_key(p));
         }
     }
+    for portrait in &project.dialogue.portraits {
+        if let Some(p) = &portrait.image_path {
+            out.insert(normalize_path_key(p));
+        }
+    }
 }
 
 fn rewrite_prefix_if_matched(
@@ -309,7 +314,7 @@ impl EngineSession {
         let mut active_refs = HashSet::new();
         collect_project_binary_paths(&self.project, &mut active_refs);
 
-        for sub in ["audio", "sprites", "icons", "countdown", "videos"] {
+        for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue"] {
             let dir = self.project_assets_dir().join(sub);
             if let Ok(entries) = std::fs::read_dir(&dir) {
                 for entry in entries.flatten() {
@@ -709,7 +714,7 @@ impl EngineSession {
             }
         }
         if old_assets_dir.exists() {
-            for sub in ["audio", "sprites", "icons", "countdown", "videos"] {
+            for sub in ["audio", "sprites", "icons", "countdown", "videos", "dialogue"] {
                 copy_flat_dir_files(&old_assets_dir.join(sub), &new_assets_dir.join(sub));
             }
         }
@@ -729,6 +734,9 @@ impl EngineSession {
             rewrite_prefix_if_matched(&mut cd.image_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut cd.raw_image_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut cd.audio_path, &old_assets_dir, &new_assets_dir);
+        }
+        for portrait in &mut cloned.dialogue.portraits {
+            rewrite_prefix_if_matched(&mut portrait.image_path, &old_assets_dir, &new_assets_dir);
         }
         rewrite_prefix_if_matched(
             &mut cloned.videos.intro.file_path,

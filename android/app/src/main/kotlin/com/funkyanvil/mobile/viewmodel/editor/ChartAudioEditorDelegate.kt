@@ -197,6 +197,12 @@ internal class ChartAudioEditorDelegate(
         }
     }
 
+    fun removeDialoguePortrait(portraitId: String) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(NativeEngineBridge.nativeRemoveDialoguePortrait(portraitId))
+        }
+    }
+
     fun removeAudioTrack(slot: Int) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.applyActionJson(NativeEngineBridge.nativeRemoveAudioTrack(slot))

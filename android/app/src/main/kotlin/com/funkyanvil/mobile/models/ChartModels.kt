@@ -80,6 +80,38 @@ data class DialogueLineSnapshot(
     val portraitEntityId: String? = null
 )
 
+data class DialoguePortraitAnimSnapshot(
+    val name: String = "normal",
+    val idleName: String = "",
+    val loopName: String? = null,
+    val idleOffsetX: Float = 0f,
+    val idleOffsetY: Float = 0f,
+    val loopOffsetX: Float = 0f,
+    val loopOffsetY: Float = 0f,
+    val fps: Float = 24f,
+    val looped: Boolean = false,
+    val idleFrames: List<SparrowFrameInfo> = emptyList(),
+    val loopFrames: List<SparrowFrameInfo> = emptyList()
+)
+
+data class DialoguePortraitSnapshot(
+    val id: String = "",
+    val displayName: String = "",
+    val side: String = "left",
+    val imageStem: String? = null,
+    val imagePath: String? = null,
+    val xmlName: String? = null,
+    val configName: String? = null,
+    val positionX: Float = 0f,
+    val positionY: Float = 0f,
+    val scale: Float = 1f,
+    val flipX: Boolean = false,
+    val noAntialiasing: Boolean = false,
+    val sourceFormat: String = "psych_portrait",
+    val defaultFrame: SparrowFrameInfo? = null,
+    val animations: List<DialoguePortraitAnimSnapshot> = emptyList()
+)
+
 data class DialogueConfigSnapshot(
     val enabled: Boolean = false,
     val skipAllowed: Boolean = true,
@@ -87,5 +119,6 @@ data class DialogueConfigSnapshot(
     val sourceFormat: String? = null,
     val sourceName: String? = null,
     val activeAtStart: Boolean = false,
-    val lines: List<DialogueLineSnapshot> = emptyList()
+    val lines: List<DialogueLineSnapshot> = emptyList(),
+    val portraits: List<DialoguePortraitSnapshot> = emptyList()
 )

@@ -173,6 +173,8 @@ internal class StudioEditorDelegate(
 
     fun clearDialogue() = chartAudio.clearDialogue()
 
+    fun removeDialoguePortrait(portraitId: String) = chartAudio.removeDialoguePortrait(portraitId)
+
     fun removeAudioTrack(slot: Int) = chartAudio.removeAudioTrack(slot)
 
     fun updateAudioTrackConfig(slot: Int, gain: Float, muted: Boolean, duckOnMiss: Boolean) =

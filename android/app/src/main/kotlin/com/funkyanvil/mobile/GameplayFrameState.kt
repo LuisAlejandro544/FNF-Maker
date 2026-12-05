@@ -670,6 +670,39 @@ class GameplayFrameState {
             cachedCountdownLabel = readUtf16LenStr(buf)
             cachedScriptError = readUtf16LenStr(buf)
             cachedScriptLog = readUtf16LenStr(buf)
+            if (dialogueActive && buf.remaining() >= 29) {
+                val dLineIdx = buf.int
+                val dTotalLines = buf.int
+                val dSkipAllowed = buf.get().toInt() != 0
+                val dSpeed = buf.float
+                val dSpeaker = readUtf16LenStr(buf)
+                val dDisplayName = readUtf16LenStr(buf)
+                val dSide = readUtf16LenStr(buf)
+                val dExpression = readUtf16LenStr(buf)
+                val dBoxState = readUtf16LenStr(buf)
+                val dSound = readUtf16LenStr(buf)
+                val dText = readUtf16LenStr(buf)
+                val dPortraitEntityId = readUtf16LenStr(buf).ifEmpty { null }
+                cachedDialogue = GameplayDialogueState(
+                    active = true,
+                    lineIndex = dLineIdx,
+                    totalLines = dTotalLines,
+                    skipAllowed = dSkipAllowed,
+                    speaker = dSpeaker,
+                    displayName = dDisplayName,
+                    side = dSide,
+                    expression = dExpression,
+                    boxState = dBoxState,
+                    speed = dSpeed,
+                    sound = dSound,
+                    text = dText,
+                    portraitEntityId = dPortraitEntityId
+                )
+            } else if (!dialogueActive) {
+                cachedDialogue = GameplayDialogueState()
+            }
+        } else if (!dialogueActive) {
+            cachedDialogue = GameplayDialogueState()
         }
 
         if (hasVideoPacket && buf.remaining() >= 18) {
@@ -733,6 +766,7 @@ class GameplayFrameState {
             prev.activePlayerIdx != activePlayerIdx ||
             prev.activeOpponentIdx != activeOpponentIdx ||
             prev.dialogueActive != dialogueActive ||
+            prev.dialogue != cachedDialogue ||
             prevHealth != quantizedHealth ||
             prevAcc != quantizedAcc ||
             prevHudOp != quantizedHudOp ||
@@ -741,7 +775,11 @@ class GameplayFrameState {
             countdownAnimating
 
         if (hudNeedsUpdate) {
-            cachedDialogue = cachedDialogue.copy(active = dialogueActive)
+            cachedDialogue = if (dialogueActive) {
+                cachedDialogue.copy(active = true)
+            } else {
+                GameplayDialogueState()
+            }
             cachedVideoState = GameplayVideoState(
                 active = videoActive,
                 phase = videoPhase,

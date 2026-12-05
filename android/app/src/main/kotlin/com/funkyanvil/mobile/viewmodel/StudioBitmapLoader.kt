@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.funkyanvil.mobile.CountdownStepSnapshot
 import com.funkyanvil.mobile.DeviceTier
+import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.NativeEngineBridge
 import com.funkyanvil.mobile.SparrowFrameInfo
@@ -270,6 +271,21 @@ internal class StudioBitmapLoader {
             val origPath = slot.imagePath ?: cPath
             decodeEntityBitmapWithOrigDims(cPath, origPath, maxDecodeSide = cap)?.let { loaded ->
                 out[slot.slotIndex] = loaded
+            }
+        }
+        return out
+    }
+
+    fun loadDialoguePortraitBitmaps(
+        portraits: List<DialoguePortraitSnapshot>,
+        tier: DeviceTier
+    ): Map<String, LoadedEntityBitmap> {
+        val out = linkedMapOf<String, LoadedEntityBitmap>()
+        val cap = if (tier == DeviceTier.LowRam32Bit) 1536 else 2560
+        for (portrait in portraits) {
+            val path = portrait.imagePath ?: continue
+            decodeEntityBitmapWithOrigDims(path, path, maxDecodeSide = cap)?.let { loaded ->
+                out[portrait.id] = loaded
             }
         }
         return out

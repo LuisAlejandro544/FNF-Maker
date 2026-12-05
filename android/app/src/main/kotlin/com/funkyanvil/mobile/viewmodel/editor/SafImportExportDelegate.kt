@@ -161,6 +161,9 @@ internal class SafImportExportDelegate(
                             is ImportKind.CountdownXml -> NativeEngineBridge.nativeImportCountdownSpriteXml(kind.slot, localPath)
                             is ImportKind.CountdownAudio -> NativeEngineBridge.nativeImportCountdownAudio(kind.slot, localPath)
                             is ImportKind.Dialogue -> NativeEngineBridge.nativeImportDialogue(localPath)
+                            is ImportKind.DialoguePortraitConfig -> NativeEngineBridge.nativeImportDialoguePortraitConfig(kind.portraitId, localPath)
+                            is ImportKind.DialoguePortraitPng -> NativeEngineBridge.nativeImportDialoguePortraitPng(kind.portraitId, localPath)
+                            is ImportKind.DialoguePortraitXml -> NativeEngineBridge.nativeImportDialoguePortraitXml(kind.portraitId, localPath)
                             is ImportKind.VideoIntro -> {
                                 val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
                                 NativeEngineBridge.nativeImportIntroVideo(localPath, displayName)

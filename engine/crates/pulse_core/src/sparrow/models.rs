@@ -18,7 +18,7 @@ pub enum SparrowError {
 }
 
 /// Un fotograma individual recortado de la hoja de sprites `.png`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SparrowFrame {
     pub raw_name: String,
     pub x: u32,
@@ -79,7 +79,7 @@ impl CharacterAnimKind {
 }
 
 /// Secuencia de animación agrupada por prefijo del XML.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnimSet {
     pub prefix: String,
     pub fps: f32,
@@ -88,7 +88,7 @@ pub struct AnimSet {
 }
 
 /// Atlas completo ya procesado y con asignaciones automáticas listas para previsualizar o jugar.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SparrowAtlas {
     pub image_path_hint: String,
     pub animations: BTreeMap<String, AnimSet>,

@@ -373,6 +373,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearDialogue() = editorDelegate.clearDialogue()
 
+    fun removeDialoguePortrait(portraitId: String) = editorDelegate.removeDialoguePortrait(portraitId)
+
     fun clearIntroVideo() = editorDelegate.clearIntroVideo()
 
     fun updateIntroVideoSettings(

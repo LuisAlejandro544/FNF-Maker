@@ -1,11 +1,14 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/screens/gameplay/GameplayDialogueOverlay.kt
 // Propósito: Superposición de caja de diálogo previo a la canción en `GameplayScreen`:
-// muestra al hablante alineado por lado (Izquierda/Centro/Derecha), su ícono o insignia,
-// estado visual de la caja (`normal`, `angry`, `thought`, `shouting`), efecto máquina de escribir,
-// toque para completar o avanzar y botón opcional para saltar directo a "2, 1, ¡YA!".
+// renderiza retratos animados de Psych Engine / Codename Engine (con animaciones idle/loop,
+// frames Sparrow y escala/flipX/offsets) o respaldo desde sprites compilados del escenario,
+// placa del hablante por lado, estado visual de caja (`normal`, `angry`, `thought`, `shouting`),
+// máquina de escribir y botón opcional para saltar directo a "2, 1, ¡YA!".
 
 package com.funkyanvil.mobile.ui.screens.gameplay
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -37,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,11 +57,110 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.funkyanvil.mobile.DialoguePortraitAnimSnapshot
+import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.GameplayHudState
+import com.funkyanvil.mobile.LoadedEntityBitmap
+import com.funkyanvil.mobile.SparrowFrameInfo
+import com.funkyanvil.mobile.StageEntitySnapshot
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private fun normalizePortraitKey(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    return raw.trim()
+        .lowercase()
+        .removeSuffix("_dialogue")
+        .removeSuffix("-dialogue")
+        .removeSuffix("_portrait")
+        .removeSuffix("-portrait")
+        .trim()
+}
+
+private fun resolveDialoguePortrait(
+    portraits: List<DialoguePortraitSnapshot>,
+    bitmaps: Map<String, LoadedEntityBitmap>,
+    portraitEntityId: String?,
+    speaker: String,
+    side: String
+): Pair<DialoguePortraitSnapshot, LoadedEntityBitmap>? {
+    if (portraits.isEmpty() || bitmaps.isEmpty()) return null
+
+    fun validBitmap(p: DialoguePortraitSnapshot): LoadedEntityBitmap? {
+        val bmp = bitmaps[p.id] ?: return null
+        return if (!bmp.bitmap.asAndroidBitmap().isRecycled) bmp else null
+    }
+
+    val candidates = portraits.mapNotNull { p -> validBitmap(p)?.let { p to it } }
+    if (candidates.isEmpty()) return null
+
+    val targets = listOfNotNull(
+        portraitEntityId?.takeIf { it.isNotBlank() },
+        speaker.takeIf { it.isNotBlank() }
+    )
+    for (t in targets) {
+        candidates.firstOrNull { (p, _) -> p.id.equals(t, ignoreCase = true) }?.let { return it }
+        val normT = normalizePortraitKey(t)
+        if (normT.isNotEmpty()) {
+            candidates.firstOrNull { (p, _) ->
+                normalizePortraitKey(p.id) == normT || normalizePortraitKey(p.imageStem) == normT
+            }?.let { return it }
+        }
+    }
+
+    return candidates.firstOrNull { (p, _) -> p.side.equals(side, ignoreCase = true) }
+}
+
+private fun resolvePortraitAnimation(
+    portrait: DialoguePortraitSnapshot,
+    expression: String
+): DialoguePortraitAnimSnapshot? {
+    if (portrait.animations.isEmpty()) return null
+    val expr = expression.trim().lowercase()
+    if (expr.isNotEmpty()) {
+        portrait.animations.firstOrNull { it.name.equals(expr, ignoreCase = true) }?.let { return it }
+        portrait.animations.firstOrNull { it.name.lowercase().contains(expr) }?.let { return it }
+    }
+    return portrait.animations.firstOrNull { it.name.equals("normal", ignoreCase = true) }
+        ?: portrait.animations.firstOrNull { it.name.equals("talk", ignoreCase = true) }
+        ?: portrait.animations.firstOrNull { it.name.equals("idle", ignoreCase = true) }
+        ?: portrait.animations.firstOrNull()
+}
+
+private fun resolveStageFallbackSprite(
+    stageEntities: List<StageEntitySnapshot>,
+    compiledBitmapsByIndex: List<LoadedEntityBitmap?>,
+    portraitEntityId: String?,
+    speaker: String,
+    side: String,
+    fallbackPlayerId: String?,
+    fallbackOpponentId: String?
+): Pair<StageEntitySnapshot, LoadedEntityBitmap>? {
+    if (stageEntities.isEmpty() || compiledBitmapsByIndex.isEmpty()) return null
+    val targets = listOfNotNull(
+        portraitEntityId?.takeIf { it.isNotBlank() },
+        speaker.takeIf { it.isNotBlank() },
+        if (side == "right") fallbackPlayerId else if (side == "left") fallbackOpponentId else null
+    )
+    for (t in targets) {
+        val normT = normalizePortraitKey(t)
+        val idx = stageEntities.indexOfFirst { ent ->
+            ent.role != "background" && (
+                ent.id.equals(t, ignoreCase = true) ||
+                    (normT.isNotEmpty() && normalizePortraitKey(ent.id) == normT)
+                )
+        }
+        if (idx >= 0) {
+            val loaded = compiledBitmapsByIndex.getOrNull(idx)
+            if (loaded != null && !loaded.bitmap.asAndroidBitmap().isRecycled) {
+                return stageEntities[idx] to loaded
+            }
+        }
+    }
+    return null
+}
 
 @Composable
 internal fun BoxScope.GameplayDialogueOverlay(
@@ -66,6 +170,10 @@ internal fun BoxScope.GameplayDialogueOverlay(
     entityNormalIcons: Map<String, ImageBitmap>,
     defaultPlayerNormalIcon: ImageBitmap?,
     defaultOpponentNormalIcon: ImageBitmap?,
+    dialoguePortraits: List<DialoguePortraitSnapshot> = emptyList(),
+    dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    stageEntities: List<StageEntitySnapshot> = emptyList(),
+    compiledBitmapsByIndex: List<LoadedEntityBitmap?> = emptyList(),
     onAdvanceDialogue: () -> Unit,
     onSkipDialogue: () -> Unit
 ) {
@@ -87,6 +195,96 @@ internal fun BoxScope.GameplayDialogueOverlay(
         }
     }
 
+    val resolvedPortrait = remember(
+        d.portraitEntityId,
+        d.speaker,
+        d.side,
+        dialoguePortraits,
+        dialoguePortraitBitmaps
+    ) {
+        resolveDialoguePortrait(
+            portraits = dialoguePortraits,
+            bitmaps = dialoguePortraitBitmaps,
+            portraitEntityId = d.portraitEntityId,
+            speaker = d.speaker,
+            side = d.side
+        )
+    }
+
+    val resolvedAnim = remember(resolvedPortrait?.first?.id, d.expression) {
+        resolvedPortrait?.first?.let { resolvePortraitAnimation(it, d.expression) }
+    }
+
+    val stageFallback = remember(
+        resolvedPortrait?.first?.id,
+        d.portraitEntityId,
+        d.speaker,
+        d.side,
+        fallbackPlayerId,
+        fallbackOpponentId,
+        stageEntities,
+        compiledBitmapsByIndex
+    ) {
+        if (resolvedPortrait != null) {
+            null
+        } else {
+            resolveStageFallbackSprite(
+                stageEntities = stageEntities,
+                compiledBitmapsByIndex = compiledBitmapsByIndex,
+                portraitEntityId = d.portraitEntityId,
+                speaker = d.speaker,
+                side = d.side,
+                fallbackPlayerId = fallbackPlayerId,
+                fallbackOpponentId = fallbackOpponentId
+            )
+        }
+    }
+
+    val talkingNow = !isComplete
+    val activeFrames = remember(resolvedAnim, talkingNow, resolvedPortrait?.first?.defaultFrame) {
+        if (resolvedAnim != null) {
+            val preferred = if (talkingNow) {
+                resolvedAnim.loopFrames.ifEmpty { resolvedAnim.idleFrames }
+            } else {
+                resolvedAnim.idleFrames.ifEmpty { resolvedAnim.loopFrames }
+            }
+            if (preferred.isNotEmpty()) preferred else listOfNotNull(resolvedPortrait?.first?.defaultFrame)
+        } else {
+            listOfNotNull(resolvedPortrait?.first?.defaultFrame)
+        }
+    }
+
+    var portraitFrameIndex by remember(d.lineIndex, resolvedPortrait?.first?.id, resolvedAnim?.name, talkingNow) {
+        mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(d.lineIndex, resolvedPortrait?.first?.id, resolvedAnim?.name, talkingNow, activeFrames.size) {
+        portraitFrameIndex = 0
+        if (activeFrames.size <= 1) return@LaunchedEffect
+        val fps = (resolvedAnim?.fps ?: 24f).coerceIn(1f, 60f)
+        val shouldLoop = talkingNow || (resolvedAnim?.looped == true)
+        var startNs = 0L
+        while (true) {
+            withFrameNanos { ns ->
+                if (startNs == 0L) startNs = ns
+                val elapsedSec = (ns - startNs) / 1_000_000_000f
+                val rawIdx = (elapsedSec * fps).toInt().coerceAtLeast(0)
+                portraitFrameIndex = if (shouldLoop) {
+                    rawIdx % activeFrames.size
+                } else {
+                    rawIdx.coerceAtMost(activeFrames.lastIndex)
+                }
+            }
+            if (!shouldLoop && portraitFrameIndex >= activeFrames.lastIndex) break
+        }
+    }
+
+    val entranceProgress = remember { Animatable(0f) }
+    LaunchedEffect(d.lineIndex, resolvedPortrait?.first?.id) {
+        entranceProgress.snapTo(0f)
+        entranceProgress.animateTo(1f, animationSpec = tween(durationMillis = 190))
+    }
+
     val sideAccent = when (d.side) {
         "right" -> StudioColors.AccentEmerald
         "center" -> StudioColors.AccentAmber
@@ -100,7 +298,7 @@ internal fun BoxScope.GameplayDialogueOverlay(
         else -> Triple(StudioColors.BgPanel.copy(alpha = 0.93f), sideAccent, 14.dp)
     }
 
-    val portraitBmp: ImageBitmap? = remember(
+    val iconBmp: ImageBitmap? = remember(
         d.portraitEntityId,
         d.side,
         fallbackPlayerId,
@@ -119,16 +317,17 @@ internal fun BoxScope.GameplayDialogueOverlay(
     }
 
     val speakerTitle = d.displayName.ifBlank {
-        d.speaker.ifBlank {
-            when (d.side) {
-                "right" -> "Jugador"
-                "center" -> "Cabina"
-                else -> "Rival"
+        resolvedPortrait?.first?.displayName?.takeIf { it.isNotBlank() }
+            ?: d.speaker.ifBlank {
+                when (d.side) {
+                    "right" -> "Jugador"
+                    "center" -> "Cabina"
+                    else -> "Rival"
+                }
             }
-        }
     }
 
-    // Capa táctil transparente para completar o avanzar el diálogo tocando la caja o pantalla
+    // Capa táctil transparente + escenario del retrato detrás de la caja de diálogo
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -143,6 +342,69 @@ internal fun BoxScope.GameplayDialogueOverlay(
                 }
             }
     ) {
+        // Retrato animado (Psych/Codename) o respaldo de sprite del escenario sobre la caja
+        if (resolvedPortrait != null || stageFallback != null) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val enter = entranceProgress.value.coerceIn(0f, 1f)
+                val uiScale = min(size.width / 1280f, size.height / 720f).coerceAtLeast(0.35f)
+                val slideOffsetPx = when (d.side) {
+                    "right" -> (1f - enter) * 46f * uiScale
+                    "left" -> -(1f - enter) * 46f * uiScale
+                    else -> 0f
+                }
+
+                if (resolvedPortrait != null) {
+                    val (portrait, loaded) = resolvedPortrait
+                    val frame = activeFrames.getOrNull(portraitFrameIndex) ?: portrait.defaultFrame
+                    val usesLoopOffset = talkingNow && (resolvedAnim?.loopFrames?.isNotEmpty() == true)
+                    val animOffX = if (usesLoopOffset) (resolvedAnim?.loopOffsetX ?: 0f) else (resolvedAnim?.idleOffsetX ?: 0f)
+                    val animOffY = if (usesLoopOffset) (resolvedAnim?.loopOffsetY ?: 0f) else (resolvedAnim?.idleOffsetY ?: 0f)
+
+                    val baseAnchorX = when (d.side) {
+                        "right" -> (size.width * 0.78f - portrait.positionX * 0.35f * uiScale)
+                            .coerceIn(size.width * 0.56f, size.width * 0.88f)
+                        "center" -> (size.width * 0.50f + portrait.positionX * 0.35f * uiScale)
+                            .coerceIn(size.width * 0.25f, size.width * 0.75f)
+                        else -> (size.width * 0.22f + portrait.positionX * 0.35f * uiScale)
+                            .coerceIn(size.width * 0.12f, size.width * 0.44f)
+                    }
+                    val anchorBottomY = (size.height * 0.72f + portrait.positionY * 0.30f * uiScale)
+                        .coerceIn(size.height * 0.56f, size.height * 0.84f)
+
+                    val targetH = (size.height * 0.46f * portrait.scale.coerceIn(0.45f, 2.2f))
+                        .coerceIn(size.height * 0.24f, size.height * 0.68f)
+
+                    drawDialoguePortraitSprite(
+                        loaded = loaded,
+                        frame = frame,
+                        centerX = baseAnchorX + slideOffsetPx + animOffX * 0.55f * uiScale,
+                        bottomY = anchorBottomY + animOffY * 0.55f * uiScale,
+                        targetHeight = targetH,
+                        flipX = portrait.flipX,
+                        alpha = enter,
+                        filterQuality = if (portrait.noAntialiasing) FilterQuality.None else FilterQuality.High
+                    )
+                } else if (stageFallback != null) {
+                    val (ent, loaded) = stageFallback
+                    val baseAnchorX = when (d.side) {
+                        "right" -> size.width * 0.78f
+                        "center" -> size.width * 0.50f
+                        else -> size.width * 0.22f
+                    }
+                    drawDialoguePortraitSprite(
+                        loaded = loaded,
+                        frame = ent.previewFrame,
+                        centerX = baseAnchorX + slideOffsetPx,
+                        bottomY = size.height * 0.72f,
+                        targetHeight = size.height * 0.44f,
+                        flipX = ent.flipX,
+                        alpha = enter,
+                        filterQuality = FilterQuality.High
+                    )
+                }
+            }
+        }
+
         if (d.skipAllowed) {
             OutlinedButton(
                 onClick = onSkipDialogue,
@@ -240,7 +502,7 @@ internal fun BoxScope.GameplayDialogueOverlay(
                 ) {
                     if (d.side != "right") {
                         DialogueSpeakerAvatar(
-                            iconBitmap = portraitBmp,
+                            iconBitmap = iconBmp,
                             speakerTitle = speakerTitle,
                             accent = boxBorderColor,
                             flipHorizontal = false
@@ -275,7 +537,7 @@ internal fun BoxScope.GameplayDialogueOverlay(
 
                     if (d.side == "right") {
                         DialogueSpeakerAvatar(
-                            iconBitmap = portraitBmp,
+                            iconBitmap = iconBmp,
                             speakerTitle = speakerTitle,
                             accent = boxBorderColor,
                             flipHorizontal = true
@@ -283,6 +545,92 @@ internal fun BoxScope.GameplayDialogueOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun DrawScope.drawDialoguePortraitSprite(
+    loaded: LoadedEntityBitmap,
+    frame: SparrowFrameInfo?,
+    centerX: Float,
+    bottomY: Float,
+    targetHeight: Float,
+    flipX: Boolean,
+    alpha: Float,
+    filterQuality: FilterQuality
+) {
+    val bmp = loaded.bitmap
+    if (bmp.asAndroidBitmap().isRecycled) return
+    val scaleRatioX = bmp.width.toFloat() / loaded.origWidth.coerceAtLeast(1).toFloat()
+    val scaleRatioY = bmp.height.toFloat() / loaded.origHeight.coerceAtLeast(1).toFloat()
+
+    if (frame != null && frame.found && frame.width > 0 && frame.height > 0) {
+        val srcX = (frame.x * scaleRatioX).roundToInt().coerceIn(0, bmp.width - 1)
+        val srcY = (frame.y * scaleRatioY).roundToInt().coerceIn(0, bmp.height - 1)
+        val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, bmp.width - srcX)
+        val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, bmp.height - srcY)
+
+        val visW = if (frame.rotated) frame.height else frame.width
+        val visH = if (frame.rotated) frame.width else frame.height
+        val logicalW = frame.frameWidth.coerceAtLeast(visW).toFloat().coerceAtLeast(1f)
+        val logicalH = frame.frameHeight.coerceAtLeast(visH).toFloat().coerceAtLeast(1f)
+        val fit = targetHeight / logicalH
+
+        val boxW = logicalW * fit
+        val boxH = logicalH * fit
+        val boxLeft = centerX - boxW * 0.5f
+        val boxTop = bottomY - boxH
+
+        val visDrawW = visW * fit
+        val visDrawH = visH * fit
+        val visLeft = boxLeft + (-frame.frameX * fit)
+        val visTop = boxTop + (-frame.frameY * fit)
+        val frameCenterX = visLeft + visDrawW * 0.5f
+        val frameCenterY = visTop + visDrawH * 0.5f
+
+        val dstW = (frame.width * fit).roundToInt().coerceAtLeast(2)
+        val dstH = (frame.height * fit).roundToInt().coerceAtLeast(2)
+        val dstLeft = (frameCenterX - dstW * 0.5f).roundToInt()
+        val dstTop = (frameCenterY - dstH * 0.5f).roundToInt()
+
+        withTransform({
+            if (flipX) {
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(centerX, bottomY - boxH * 0.5f))
+            }
+            if (frame.rotated) {
+                rotate(-90f, pivot = Offset(frameCenterX, frameCenterY))
+            }
+        }) {
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(srcX, srcY),
+                srcSize = IntSize(srcW, srcH),
+                dstOffset = IntOffset(dstLeft, dstTop),
+                dstSize = IntSize(dstW, dstH),
+                alpha = alpha.coerceIn(0f, 1f),
+                filterQuality = filterQuality
+            )
+        }
+    } else {
+        val fit = targetHeight / bmp.height.coerceAtLeast(1).toFloat()
+        val dstW = (bmp.width * fit).roundToInt().coerceAtLeast(2)
+        val dstH = (bmp.height * fit).roundToInt().coerceAtLeast(2)
+        val dstLeft = (centerX - dstW * 0.5f).roundToInt()
+        val dstTop = (bottomY - dstH).roundToInt()
+        withTransform({
+            if (flipX) {
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(centerX, bottomY - dstH * 0.5f))
+            }
+        }) {
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(0, 0),
+                srcSize = IntSize(bmp.width, bmp.height),
+                dstOffset = IntOffset(dstLeft, dstTop),
+                dstSize = IntSize(dstW, dstH),
+                alpha = alpha.coerceIn(0f, 1f),
+                filterQuality = filterQuality
+            )
         }
     }
 }
