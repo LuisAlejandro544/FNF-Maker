@@ -181,6 +181,42 @@ internal class SafImportExportDelegate(
                         helper.postBanner("Config de Note Splashes adjuntada.", isError = false)
                     }
 
+                    is ImportKind.IconSheetPng -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedIconSheetImagePath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
+                        helper.uiState.update {
+                            it.copy(
+                                stagedIconSheetImagePath = localPath,
+                                stagedIconSheetImageName = displayName,
+                                iconSheetSliceResult = null,
+                                iconSheetPreviewBitmaps = emptyMap()
+                            )
+                        }
+                        sliceIconSheetInternal(cols = 0, rows = 0)
+                    }
+
+                    is ImportKind.IconSheetXml -> {
+                        deleteLocalInFinally = false
+                        helper.uiState.value.stagedIconSheetXmlPath?.let { old ->
+                            SafFileBridge.deleteStagedFile(helper.app, old)
+                        }
+                        val displayName = File(localPath).name.substringAfter('_', File(localPath).name)
+                        helper.uiState.update {
+                            it.copy(
+                                stagedIconSheetXmlPath = localPath,
+                                stagedIconSheetXmlName = displayName
+                            )
+                        }
+                        if (!helper.uiState.value.stagedIconSheetImagePath.isNullOrBlank()) {
+                            sliceIconSheetInternal(cols = 0, rows = 0)
+                        } else {
+                            helper.postBanner("Atlas .XML cargado. Ahora selecciona la hoja .PNG de íconos.", isError = false)
+                        }
+                    }
+
                     else -> {
                         val rawJson = when (kind) {
                             is ImportKind.Chart -> NativeEngineBridge.nativeImportChart(localPath)
@@ -192,6 +228,7 @@ internal class SafImportExportDelegate(
                             is ImportKind.Script -> NativeEngineBridge.nativeImportScript(localPath)
                             is ImportKind.ArrowSvg -> NativeEngineBridge.nativeImportArrowSvg(kind.direction, localPath)
                             is ImportKind.CharacterIcon -> NativeEngineBridge.nativeImportCharacterIcon(kind.entityId, kind.isLosing, localPath)
+                            is ImportKind.CharacterIconSlot -> NativeEngineBridge.nativeImportCharacterIconSlot(kind.entityId, kind.slot, localPath)
                             is ImportKind.HealthBarSvg -> NativeEngineBridge.nativeImportHealthBarSvg(localPath)
                             is ImportKind.HealthBarFile -> NativeEngineBridge.nativeImportHealthBarFile(localPath)
                             is ImportKind.CountdownImage -> NativeEngineBridge.nativeImportCountdownSpriteImage(kind.slot, localPath)
@@ -231,14 +268,18 @@ internal class SafImportExportDelegate(
                             is ImportKind.NoteSplashImage,
                             is ImportKind.NoteSplashAtlas,
                             is ImportKind.NoteSplashSpritemap,
-                            is ImportKind.NoteSplashConfig -> error("handled above")
+                            is ImportKind.NoteSplashConfig,
+                            is ImportKind.IconSheetPng,
+                            is ImportKind.IconSheetXml -> error("handled above")
                         }
 
                         helper.applyActionJson(rawJson)
                         when (kind) {
                             is ImportKind.ArrowSvg -> helper.reloadArrowBitmaps()
                             is ImportKind.HealthBarSvg, is ImportKind.HealthBarFile -> helper.reloadHealthBarBitmap()
-                            is ImportKind.CharacterIcon -> helper.reloadCustomIcons(helper.uiState.value.snapshot.stageEntities)
+                            is ImportKind.CharacterIcon, is ImportKind.CharacterIconSlot -> {
+                                helper.reloadCustomIcons(helper.uiState.value.snapshot.stageEntities)
+                            }
                             is ImportKind.CountdownImage, is ImportKind.CountdownXml -> {
                                 helper.reloadCountdownBitmaps(helper.uiState.value.snapshot.countdownSlots)
                             }
@@ -325,6 +366,86 @@ internal class SafImportExportDelegate(
                 stagedNoteSplashAtlasPath = null,
                 stagedNoteSplashSpritemapPath = null,
                 stagedNoteSplashConfigPath = null
+            )
+        }
+    }
+
+    fun sliceIconSheet(cols: Int, rows: Int) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            sliceIconSheetInternal(cols = cols, rows = rows)
+        }
+    }
+
+    private fun sliceIconSheetInternal(cols: Int, rows: Int) {
+        val imgPath = helper.uiState.value.stagedIconSheetImagePath
+        if (imgPath.isNullOrBlank() || !File(imgPath).isFile) {
+            helper.postBanner("Selecciona primero la hoja .PNG de íconos.", isError = true)
+            return
+        }
+        val xmlPath = helper.uiState.value.stagedIconSheetXmlPath?.takeIf { File(it).isFile }.orEmpty()
+        helper.uiState.update { it.copy(isSlicingIconSheet = true) }
+        try {
+            val raw = NativeEngineBridge.nativeSliceIconSheet(imgPath, xmlPath, cols.coerceAtLeast(0), rows.coerceAtLeast(0))
+            val res = StudioJsonParser.parseIconSheetSliceResult(raw)
+            val thumbs = if (res.ok && res.items.isNotEmpty()) {
+                helper.bitmapLoader.loadSlicedIconThumbnails(res.items)
+            } else {
+                emptyMap()
+            }
+            helper.uiState.update {
+                it.copy(
+                    isSlicingIconSheet = false,
+                    iconSheetSliceResult = res,
+                    iconSheetPreviewBitmaps = thumbs
+                )
+            }
+            if (res.message.isNotBlank()) {
+                helper.postBanner(res.message, isError = !res.ok)
+            }
+        } catch (e: Exception) {
+            helper.uiState.update { it.copy(isSlicingIconSheet = false) }
+            helper.postBanner("Error recortando hoja de íconos: ${e.message}", isError = true)
+        }
+    }
+
+    fun assignSlicedIconToCharacterSlot(entityId: String, slot: Int, filePath: String) {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            if (!File(filePath).isFile) {
+                helper.postBanner("El ícono recortado ya no está disponible; vuelve a cortar la hoja.", isError = true)
+                return@launch
+            }
+            helper.setBusy(true)
+            try {
+                val raw = NativeEngineBridge.nativeImportCharacterIconSlot(entityId, slot, filePath)
+                helper.applyActionJson(raw)
+                helper.reloadCustomIcons(helper.uiState.value.snapshot.stageEntities)
+                helper.refreshProjectsInternal()
+            } finally {
+                helper.setBusy(false)
+            }
+        }
+    }
+
+    fun clearIconSheetState() {
+        val st = helper.uiState.value
+        st.stagedIconSheetImagePath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        st.stagedIconSheetXmlPath?.let { SafFileBridge.deleteStagedFile(helper.app, it) }
+        val slicesRoot = File(helper.app.cacheDir, "icon_sheet_slices")
+        if (slicesRoot.exists()) {
+            try {
+                slicesRoot.deleteRecursively()
+            } catch (_: Throwable) {
+            }
+        }
+        helper.uiState.update {
+            it.copy(
+                stagedIconSheetImagePath = null,
+                stagedIconSheetXmlPath = null,
+                stagedIconSheetImageName = null,
+                stagedIconSheetXmlName = null,
+                iconSheetSliceResult = null,
+                iconSheetPreviewBitmaps = emptyMap(),
+                isSlicingIconSheet = false
             )
         }
     }

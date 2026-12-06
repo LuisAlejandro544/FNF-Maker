@@ -27,14 +27,14 @@ pub fn countdown_max_side_for_tier(tier: DeviceResourceTier) -> u32 {
     }
 }
 
-/// Límite máximo de lado para íconos de barra de vida según perfil y si es tira doble FNF (`width >= height * 1.85`).
+/// Límite máximo de lado para íconos de barra de vida según perfil y si es tira múltiple FNF (2x1 o 3x1).
 #[inline]
-pub fn icon_max_side_for_tier(tier: DeviceResourceTier, is_dual_strip: bool) -> u32 {
-    if is_dual_strip {
+pub fn icon_max_side_for_tier(tier: DeviceResourceTier, is_multi_strip: bool) -> u32 {
+    if is_multi_strip {
         match tier {
-            DeviceResourceTier::LowRam32Bit => 512,
-            DeviceResourceTier::Balanced => 512,
-            DeviceResourceTier::HighQuality => 640,
+            DeviceResourceTier::LowRam32Bit => 640,
+            DeviceResourceTier::Balanced => 768,
+            DeviceResourceTier::HighQuality => 960,
         }
     } else {
         match tier {
@@ -45,12 +45,31 @@ pub fn icon_max_side_for_tier(tier: DeviceResourceTier, is_dual_strip: bool) -> 
     }
 }
 
+/// Variantes de estado del ícono en la barra de vida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconSlotKind {
+    Normal,
+    Losing,
+    Winning,
+}
+
+impl IconSlotKind {
+    fn key_suffix(self) -> &'static str {
+        match self {
+            IconSlotKind::Normal => "normal",
+            IconSlotKind::Losing => "losing",
+            IconSlotKind::Winning => "winning",
+        }
+    }
+}
+
 /// Resultado de compilar de forma incremental todos los sprites de cuenta regresiva, íconos, splashes y barra de vida.
 #[derive(Debug, Default)]
 pub struct AuxTexturesCompileResult {
     pub countdown_paths: HashMap<usize, PathBuf>,
     pub icon_normal_paths: HashMap<String, PathBuf>,
     pub icon_losing_paths: HashMap<String, PathBuf>,
+    pub icon_winning_paths: HashMap<String, PathBuf>,
     pub splash_path: Option<PathBuf>,
     pub health_bar_path: Option<PathBuf>,
     pub next_cached_countdown: HashMap<usize, CachedAuxTextureEntry>,
@@ -71,7 +90,7 @@ enum AuxTarget {
     },
     Icon {
         entity_id: String,
-        is_losing: bool,
+        slot_kind: IconSlotKind,
         src_path: PathBuf,
     },
     NoteSplash {
@@ -91,7 +110,7 @@ enum AuxOutcome {
     },
     Icon {
         entity_id: String,
-        is_losing: bool,
+        slot_kind: IconSlotKind,
         key: String,
         out_path: PathBuf,
         entry: Option<CachedAuxTextureEntry>,
@@ -208,15 +227,22 @@ where
         if let Some(normal) = ent.icon_normal_path.as_ref() {
             targets.push(AuxTarget::Icon {
                 entity_id: ent.id.clone(),
-                is_losing: false,
+                slot_kind: IconSlotKind::Normal,
                 src_path: normal.clone(),
             });
         }
         if let Some(losing) = ent.icon_losing_path.as_ref() {
             targets.push(AuxTarget::Icon {
                 entity_id: ent.id.clone(),
-                is_losing: true,
+                slot_kind: IconSlotKind::Losing,
                 src_path: losing.clone(),
+            });
+        }
+        if let Some(winning) = ent.icon_winning_path.as_ref() {
+            targets.push(AuxTarget::Icon {
+                entity_id: ent.id.clone(),
+                slot_kind: IconSlotKind::Winning,
+                src_path: winning.clone(),
             });
         }
     }
@@ -262,17 +288,13 @@ where
                 ),
                 AuxTarget::Icon {
                     entity_id,
-                    is_losing,
+                    slot_kind,
                     src_path,
                 } => {
-                    let key = if is_losing {
-                        format!("{}::losing", entity_id)
-                    } else {
-                        format!("{}::normal", entity_id)
-                    };
+                    let key = format!("{}::{}", entity_id, slot_kind.key_suffix());
                     compile_character_icon(
                         &entity_id,
-                        is_losing,
+                        slot_kind,
                         &key,
                         &src_path,
                         tier,
@@ -322,15 +344,21 @@ where
             }
             AuxOutcome::Icon {
                 entity_id,
-                is_losing,
+                slot_kind,
                 key,
                 out_path,
                 entry,
             } => {
-                if is_losing {
-                    result.icon_losing_paths.insert(entity_id, out_path);
-                } else {
-                    result.icon_normal_paths.insert(entity_id, out_path);
+                match slot_kind {
+                    IconSlotKind::Normal => {
+                        result.icon_normal_paths.insert(entity_id, out_path);
+                    }
+                    IconSlotKind::Losing => {
+                        result.icon_losing_paths.insert(entity_id, out_path);
+                    }
+                    IconSlotKind::Winning => {
+                        result.icon_winning_paths.insert(entity_id, out_path);
+                    }
                 }
                 result.compiled_icon_count += 1;
                 if let Some(e) = entry {
@@ -449,7 +477,7 @@ fn compile_countdown_slot(
 #[allow(clippy::too_many_arguments)]
 fn compile_character_icon(
     entity_id: &str,
-    is_losing: bool,
+    slot_kind: IconSlotKind,
     key: &str,
     src_path: &Path,
     tier: DeviceResourceTier,
@@ -469,7 +497,7 @@ fn compile_character_icon(
                 total_vram_saved.fetch_add(cached.vram_saved_bytes, Ordering::Relaxed);
                 return Some(AuxOutcome::Icon {
                     entity_id: entity_id.to_string(),
-                    is_losing,
+                    slot_kind,
                     key: key.to_string(),
                     out_path: cached.compiled_webp_path.clone(),
                     entry: Some(cached.clone()),
@@ -481,8 +509,8 @@ fn compile_character_icon(
     let is_astc = is_astc_path(src_path);
     if !is_astc && is_webp_path(src_path) {
         if let Some((w, h)) = read_sprite_dimensions(src_path) {
-            let is_dual_strip = (w as f32) >= (h as f32) * 1.85;
-            let max_side = icon_max_side_for_tier(tier, is_dual_strip);
+            let is_multi_strip = (w as f32) >= (h as f32) * 1.85;
+            let max_side = icon_max_side_for_tier(tier, is_multi_strip);
             if w.max(h) <= max_side {
                 let entry = if out_dir.is_some() {
                     file_fp.map(|file| CachedAuxTextureEntry {
@@ -491,7 +519,7 @@ fn compile_character_icon(
                             file,
                             tier_code: tier.as_code(),
                             max_side,
-                            has_frames: is_dual_strip,
+                            has_frames: is_multi_strip,
                         },
                         compiled_webp_path: src_path.to_path_buf(),
                         downscaled: false,
@@ -502,7 +530,7 @@ fn compile_character_icon(
                 };
                 return Some(AuxOutcome::Icon {
                     entity_id: entity_id.to_string(),
-                    is_losing,
+                    slot_kind,
                     key: key.to_string(),
                     out_path: src_path.to_path_buf(),
                     entry,
@@ -514,8 +542,8 @@ fn compile_character_icon(
     let img = load_sprite_image(src_path).ok()?;
     let orig_w = img.width().max(1);
     let orig_h = img.height().max(1);
-    let is_dual_strip = (orig_w as f32) >= (orig_h as f32) * 1.85;
-    let max_side = icon_max_side_for_tier(tier, is_dual_strip);
+    let is_multi_strip = (orig_w as f32) >= (orig_h as f32) * 1.85;
+    let max_side = icon_max_side_for_tier(tier, is_multi_strip);
     let orig_max = orig_w.max(orig_h);
 
     let (final_img, downscaled, saved) = if orig_max > max_side {
@@ -534,7 +562,7 @@ fn compile_character_icon(
     };
 
     let dir = out_dir?;
-    let suffix = if is_losing { "losing" } else { "normal" };
+    let suffix = slot_kind.key_suffix();
     let target_webp = dir.join(format!("icon_{}_{}.webp", sanitize_cache_token(entity_id), suffix));
     save_compiled_webp(&final_img, &target_webp, WebpPixelPolicy::LosslessRgba).ok()?;
     total_vram_saved.fetch_add(saved, Ordering::Relaxed);
@@ -544,7 +572,7 @@ fn compile_character_icon(
             file,
             tier_code: tier.as_code(),
             max_side,
-            has_frames: is_dual_strip,
+            has_frames: is_multi_strip,
         },
         compiled_webp_path: target_webp.clone(),
         downscaled,
@@ -552,7 +580,7 @@ fn compile_character_icon(
     });
     Some(AuxOutcome::Icon {
         entity_id: entity_id.to_string(),
-        is_losing,
+        slot_kind,
         key: key.to_string(),
         out_path: target_webp,
         entry,

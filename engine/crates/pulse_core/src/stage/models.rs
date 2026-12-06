@@ -70,6 +70,8 @@ pub struct StageEntity {
     #[serde(default)]
     pub icon_losing_path: Option<PathBuf>,
     #[serde(default)]
+    pub icon_winning_path: Option<PathBuf>,
+    #[serde(default)]
     pub healthbar_color: Option<[u8; 3]>,
     pub atlas: Option<SparrowAtlas>,
     #[serde(skip)]
@@ -123,6 +125,7 @@ impl StageEntity {
             character_config_path: None,
             icon_normal_path: None,
             icon_losing_path: None,
+            icon_winning_path: None,
             healthbar_color: None,
             atlas: None,
             animate_spritemap: None,

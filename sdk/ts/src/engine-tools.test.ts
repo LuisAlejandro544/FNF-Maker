@@ -71,9 +71,12 @@ import {
   parseHealthBarColorArgb,
   parseNoteSplashConfigSummary,
   parseReleaseSemver,
+  planIconSheetGrid,
   resolveHealthBarColorsPriority,
   selectBestApkAsset,
+  selectHealthBarIcons,
   selectNextSplashVariantIndex,
+  computeSplashVariantRenderBox,
   mapRotatedSpriteSample,
   migrateProjectDevApiVersion,
   optimizeScriptLoops,
@@ -767,7 +770,7 @@ test('decodeBinaryGameplayFrame decodes BFGP v2 header, rotated entities, strums
     true,
   ); // + flashOverHud + vignetteOverHud
   view.setUint32(8, 7, true); // hudRevision
-  view.setUint32(12, 0b0010_0000_0101 | (1 << 16) | (3 << 20), true); // player=5, opp=2, rating=1(Sick), splashLane=3
+  view.setUint32(12, 0b0010_0000_0101 | (1 << 16) | ((1 << 3) << 20), true); // player=5, opp=2, rating=1(Sick), splashLanesMask=8(lane 3)
   view.setInt32(16, 2, true); // countdownStage (2 = ¡YA!)
   view.setFloat32(20, 0.75, true);
   view.setFloat64(24, 1234.5, true); // songPosMs
@@ -888,6 +891,7 @@ test('decodeBinaryGameplayFrame decodes BFGP v2 header, rotated entities, strums
   assert.equal(decoded.opponentHoldingLanesMask, 2);
   assert.equal(decoded.lastRatingCode, 1);
   assert.equal(decoded.splashLane, 3);
+  assert.equal(decoded.splashLanesMask, 8);
   assert.equal(decoded.ratingEventId, 11);
   assert.equal(decoded.splashEventId, 9);
   assert.ok(Math.abs(decoded.accuracyPct - 94.5) < 0.01);
@@ -4285,7 +4289,7 @@ function onUpdate(dt: number) {
   const view = new DataView(buf.buffer);
   view.setUint32(0, BINARY_GAMEPLAY_MAGIC, true);
   view.setUint32(4, 1 | (1 << 6), true); // active + hudVisible
-  view.setUint32(12, BFGP_MASK_HAS_HB_PACKET >>> 0, true);
+  view.setUint32(12, (BFGP_MASK_HAS_HB_PACKET | (0b1111 << 20)) >>> 0, true);
   view.setInt32(16, -1, true);
   view.setFloat32(72, 1280, true);
   view.setFloat32(76, 720, true);
@@ -4300,6 +4304,8 @@ function onUpdate(dt: number) {
 
   const decoded = decodeBinaryGameplayFrame(buf);
   assert.equal(decoded.hasHealthBarPacket, true);
+  assert.equal(decoded.splashLanesMask, 0b1111);
+  assert.equal(decoded.splashLane, 0);
   assert.equal(decoded.healthBarVisible, true);
   assert.equal(decoded.healthBarScriptOppColor, true);
   assert.equal(decoded.healthBarScriptPlrColor, true);
@@ -4394,6 +4400,47 @@ test('parseNoteSplashConfigSummary handles Psych, Codename XML, and V-Slice note
   assert.equal(selectNextSplashVariantIndex(3, psych.lanePrefixes[0].length), 1);
 });
 
+test('computeSplashVariantRenderBox normalizes oversized Sparrow padding and rotated frames', () => {
+  const layout = computeSplashVariantRenderBox(
+    [
+      {
+        width: 120,
+        height: 160,
+        frameX: -180,
+        frameY: -170,
+        frameWidth: 600,
+        frameHeight: 600,
+        rotated: true, // visW=160, visH=120
+      },
+    ],
+    235,
+  );
+  // refSpan limitado a peakVis * 1.45 (= 160 * 1.45 = 232) para no encoger el splash por padding vacío
+  assert.ok(Math.abs(layout.refSpan - 232) < 1e-4);
+  assert.ok(Math.abs(layout.anchorX - (180 + 80)) < 1e-4);
+  assert.ok(Math.abs(layout.anchorY - (170 + 60)) < 1e-4);
+  assert.ok(Math.abs(layout.fitScale - 235 / 232) < 1e-4);
+});
 
+test('planIconSheetGrid detects 3x1, 2x1, standard iconGrid, and manual overrides', () => {
+  assert.deepEqual(planIconSheetGrid(450, 150), { cols: 3, rows: 1, reason: 'strip_3x1' });
+  assert.deepEqual(planIconSheetGrid(300, 150), { cols: 2, rows: 1, reason: 'strip_2x1' });
+  assert.deepEqual(planIconSheetGrid(1500, 1500), { cols: 10, rows: 10, reason: 'standard_cell' });
+  assert.deepEqual(planIconSheetGrid(600, 300, 4), { cols: 4, rows: 2, reason: 'manual_cols' });
+  assert.deepEqual(planIconSheetGrid(640, 480, 5, 4), { cols: 5, rows: 4, reason: 'manual' });
+});
 
-
+test('selectHealthBarIcons switches between normal, losing (<20%) and winning (>80%) states', () => {
+  assert.deepEqual(selectHealthBarIcons(0.5), {
+    opponentState: 'normal',
+    playerState: 'normal',
+  });
+  assert.deepEqual(selectHealthBarIcons(0.85), {
+    opponentState: 'losing',
+    playerState: 'winning',
+  });
+  assert.deepEqual(selectHealthBarIcons(0.15), {
+    opponentState: 'winning',
+    playerState: 'losing',
+  });
+});

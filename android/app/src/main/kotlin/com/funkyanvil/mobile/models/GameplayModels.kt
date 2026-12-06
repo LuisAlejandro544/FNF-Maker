@@ -68,6 +68,7 @@ data class CompileReportSnapshot(
     val compiledCountdownPaths: Map<String, String> = emptyMap(),
     val compiledIconNormalPaths: Map<String, String> = emptyMap(),
     val compiledIconLosingPaths: Map<String, String> = emptyMap(),
+    val compiledIconWinningPaths: Map<String, String> = emptyMap(),
     val compiledSplashPath: String? = null,
     val compiledHealthBarPath: String? = null,
     val timelineWindows: List<EntityLifecycleWindowSnapshot> = emptyList()
@@ -286,6 +287,7 @@ data class GameplayStep(
     val ratingEventId: Int = 0,
     val splashEventId: Int = 0,
     val splashLane: Int = 0,
+    val splashLanesMask: Int = 0,
     val hudVisible: Boolean = true,
     val hudOpacity: Float = 1f,
     val hudZoom: Float = 1f,
@@ -322,4 +324,23 @@ data class GameplayStep(
     val visibleNotes: List<VisibleNote> = emptyList(),
     val strumOverrides: List<StrumOverrideSnapshot> = emptyList(),
     val dynamicItems: List<DynamicScriptItemSnapshot> = emptyList()
+)
+
+data class IconSheetSliceItem(
+    val index: Int = 0,
+    val label: String = "",
+    val filePath: String = "",
+    val width: Int = 0,
+    val height: Int = 0
+)
+
+data class IconSheetSliceResult(
+    val ok: Boolean = false,
+    val message: String = "",
+    val detectedCols: Int = 0,
+    val detectedRows: Int = 0,
+    val usedXml: Boolean = false,
+    val sheetWidth: Int = 0,
+    val sheetHeight: Int = 0,
+    val items: List<IconSheetSliceItem> = emptyList()
 )

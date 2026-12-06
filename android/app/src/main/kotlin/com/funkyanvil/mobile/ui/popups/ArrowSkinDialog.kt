@@ -7,6 +7,7 @@
 package com.funkyanvil.mobile.ui.popups
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
@@ -48,27 +50,42 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.NoteSplashSnapshot
+import com.funkyanvil.mobile.ui.screens.gameplay.computeSplashVariantLayout
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val LANE_LABELS = listOf("Izquierda", "Abajo", "Arriba", "Derecha")
+private val LANE_SHORT_LABELS = listOf("Izq", "Abj", "Arr", "Der")
 
 @Composable
 fun ArrowSkinDialog(
@@ -80,6 +97,9 @@ fun ArrowSkinDialog(
     arrowBitmaps: Map<Int, ImageBitmap>,
     hurtArrowXBitmap: ImageBitmap?,
     noteSplash: NoteSplashSnapshot = NoteSplashSnapshot(),
+    noteSplashBitmap: ImageBitmap? = null,
+    customSplashBitmap: LoadedEntityBitmap? = null,
+    receptorBitmaps: Map<Int, ImageBitmap> = emptyMap(),
     stagedSplashImagePath: String? = null,
     stagedSplashAtlasPath: String? = null,
     stagedSplashSpritemapPath: String? = null,
@@ -141,19 +161,14 @@ fun ArrowSkinDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .heightIn(max = 580.dp)
-                .padding(12.dp),
+                .fillMaxWidth(0.92f)
+                .heightIn(min = 300.dp, max = 640.dp)
+                .padding(10.dp),
             shape = RoundedCornerShape(14.dp),
             color = StudioColors.BgPanel,
             border = BorderStroke(1.dp, StudioColors.BorderSubtle)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(modifier = Modifier.padding(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -186,6 +201,17 @@ fun ArrowSkinDialog(
                         )
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = StudioColors.BorderSubtle.copy(alpha = 0.6f))
+                Spacer(Modifier.height(8.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 // Sección para importar skins estándar de mods (.png + .xml / NOTE_assets)
                 Surface(
@@ -667,8 +693,30 @@ fun ArrowSkinDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        HorizontalDivider(color = StudioColors.BorderSubtle.copy(alpha = 0.6f))
+
+                        NoteSplashLivePreviewSection(
+                            noteSplash = noteSplash,
+                            noteSplashBitmap = noteSplashBitmap,
+                            customSplashBitmap = customSplashBitmap,
+                            receptorBitmaps = receptorBitmaps,
+                            enabled = localEnabled,
+                            fps = localFps,
+                            scale = localScale,
+                            alpha = localAlpha,
+                            offsetX = localOffsetX,
+                            offsetY = localOffsetY,
+                            tintByLane = localTintByLane,
+                            antialiasing = localAntialiasing
+                        )
                     }
                 }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = StudioColors.BorderSubtle.copy(alpha = 0.6f))
+                Spacer(Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -690,6 +738,256 @@ fun ArrowSkinDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoteSplashLivePreviewSection(
+    noteSplash: NoteSplashSnapshot,
+    noteSplashBitmap: ImageBitmap?,
+    customSplashBitmap: LoadedEntityBitmap?,
+    receptorBitmaps: Map<Int, ImageBitmap>,
+    enabled: Boolean,
+    fps: Float,
+    scale: Float,
+    alpha: Float,
+    offsetX: Float,
+    offsetY: Float,
+    tintByLane: Boolean,
+    antialiasing: Boolean
+) {
+    var previewLane by remember { mutableIntStateOf(0) }
+    var replayNonce by remember { mutableIntStateOf(0) }
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+
+    val activeVariants = noteSplash.laneVariants.getOrNull(previewLane).orEmpty()
+    val activeVariant = if (noteSplash.hasCustomAtlas && activeVariants.isNotEmpty()) {
+        activeVariants[replayNonce % activeVariants.size]
+    } else {
+        null
+    }
+    val effectiveFps = if (activeVariant != null && activeVariant.fps > 1f) activeVariant.fps else fps
+    val burstDurationSec = if (activeVariant != null && activeVariant.frames.isNotEmpty()) {
+        (activeVariant.frames.size.toFloat() / effectiveFps.coerceIn(4f, 120f)).coerceAtLeast(0.12f)
+    } else {
+        0.34f
+    }
+
+    LaunchedEffect(enabled, previewLane, replayNonce, burstDurationSec) {
+        if (!enabled) {
+            elapsedSec = 0f
+            return@LaunchedEffect
+        }
+        var lastNs = 0L
+        var clock = 0f
+        val cycleSec = burstDurationSec + 0.28f
+        while (true) {
+            withFrameNanos { ns ->
+                if (lastNs != 0L) {
+                    val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    clock = (clock + dt) % cycleSec
+                    elapsedSec = clock
+                }
+                lastNs = ns
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 148.dp, height = 104.dp)
+                .background(StudioColors.BgDark, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val receptorSize = 44.dp.toPx()
+                val halfRec = receptorSize * 0.5f
+                val laneColor = StudioColors.LaneColors[previewLane.coerceIn(0, 3)]
+
+                val receptorBmp = receptorBitmaps[previewLane]
+                if (receptorBmp != null) {
+                    drawImage(
+                        image = receptorBmp,
+                        dstOffset = IntOffset((cx - halfRec).roundToInt(), (cy - halfRec).roundToInt()),
+                        dstSize = IntSize(receptorSize.roundToInt(), receptorSize.roundToInt()),
+                        alpha = 0.78f
+                    )
+                } else {
+                    drawCircle(
+                        color = laneColor.copy(alpha = 0.5f),
+                        radius = halfRec * 0.78f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+
+                if (enabled && elapsedSec < burstDurationSec) {
+                    val u = receptorSize / 100f
+                    val splashQuality = if (antialiasing) FilterQuality.High else FilterQuality.None
+                    val validCustom = customSplashBitmap?.takeIf { !it.bitmap.asAndroidBitmap().isRecycled }
+
+                    if (noteSplash.hasCustomAtlas && validCustom != null && activeVariant != null && activeVariant.frames.isNotEmpty()) {
+                        val frameIdx = (elapsedSec * effectiveFps.coerceIn(4f, 120f))
+                            .toInt()
+                            .coerceIn(0, activeVariant.frames.lastIndex)
+                        val frame = activeVariant.frames[frameIdx]
+                        if (frame.found && frame.width > 0 && frame.height > 0) {
+                            val splashX = cx + (offsetX + activeVariant.offsetX) * u
+                            val splashY = cy + (offsetY + activeVariant.offsetY) * u
+                            val bmp = validCustom.bitmap
+                            val scaleRatioX = bmp.width.toFloat() / validCustom.origWidth.coerceAtLeast(1).toFloat()
+                            val scaleRatioY = bmp.height.toFloat() / validCustom.origHeight.coerceAtLeast(1).toFloat()
+                            val srcX = (frame.x * scaleRatioX).roundToInt().coerceIn(0, bmp.width - 1)
+                            val srcY = (frame.y * scaleRatioY).roundToInt().coerceIn(0, bmp.height - 1)
+                            val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, bmp.width - srcX)
+                            val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, bmp.height - srcY)
+
+                            val layout = computeSplashVariantLayout(activeVariant)
+                            val visW = (if (frame.rotated) frame.height else frame.width).toFloat()
+                            val visH = (if (frame.rotated) frame.width else frame.height).toFloat()
+                            val boxSize = receptorSize * 2.35f * scale.coerceIn(0.2f, 4f)
+                            val fit = boxSize / layout.refSpan
+
+                            val frameCenterX = splashX + (-frame.frameX.toFloat() - layout.anchorX + visW * 0.5f) * fit
+                            val frameCenterY = splashY + (-frame.frameY.toFloat() - layout.anchorY + visH * 0.5f) * fit
+                            val dstW = (frame.width * fit).roundToInt().coerceAtLeast(2)
+                            val dstH = (frame.height * fit).roundToInt().coerceAtLeast(2)
+                            val dstLeft = (frameCenterX - dstW * 0.5f).roundToInt()
+                            val dstTop = (frameCenterY - dstH * 0.5f).roundToInt()
+
+                            withTransform({
+                                if (frame.rotated) {
+                                    rotate(-90f, pivot = Offset(frameCenterX, frameCenterY))
+                                }
+                            }) {
+                                drawImage(
+                                    image = bmp,
+                                    srcOffset = IntOffset(srcX, srcY),
+                                    srcSize = IntSize(srcW, srcH),
+                                    dstOffset = IntOffset(dstLeft, dstTop),
+                                    dstSize = IntSize(dstW, dstH),
+                                    alpha = alpha.coerceIn(0f, 1f),
+                                    colorFilter = if (tintByLane) {
+                                        ColorFilter.tint(laneColor, BlendMode.Modulate)
+                                    } else {
+                                        null
+                                    },
+                                    filterQuality = splashQuality
+                                )
+                            }
+                        }
+                    } else {
+                        val progress = (elapsedSec / 0.34f).coerceIn(0f, 1f)
+                        val splashAlpha = ((1f - progress * progress) * alpha).coerceIn(0f, 1f)
+                        val splashSize = receptorSize * (1.35f + progress * 0.95f) * scale.coerceIn(0.2f, 4f)
+                        val splashX = cx + offsetX * u
+                        val splashY = cy + offsetY * u
+                        if (noteSplashBitmap != null) {
+                            val halfSplash = splashSize * 0.5f
+                            withTransform({
+                                rotate(progress * 35f, pivot = Offset(splashX, splashY))
+                            }) {
+                                drawImage(
+                                    image = noteSplashBitmap,
+                                    dstOffset = IntOffset((splashX - halfSplash).roundToInt(), (splashY - halfSplash).roundToInt()),
+                                    dstSize = IntSize(splashSize.roundToInt().coerceAtLeast(4), splashSize.roundToInt().coerceAtLeast(4)),
+                                    alpha = splashAlpha * 0.94f,
+                                    colorFilter = if (tintByLane) {
+                                        ColorFilter.tint(laneColor, BlendMode.Modulate)
+                                    } else {
+                                        null
+                                    },
+                                    filterQuality = splashQuality
+                                )
+                            }
+                        } else {
+                            drawCircle(
+                                color = laneColor.copy(alpha = splashAlpha * 0.75f),
+                                radius = splashSize * 0.45f,
+                                center = Offset(splashX, splashY),
+                                style = Stroke(width = 4.dp.toPx() * (1f - progress))
+                            )
+                        }
+                    }
+                }
+            }
+            if (!enabled) {
+                Text("Ocultos", color = StudioColors.TextMuted, fontSize = 10.sp)
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Vista Previa Animada (Carril ${LANE_LABELS[previewLane]})",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(
+                    onClick = { replayNonce += 1 },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("Repetir", fontSize = 10.sp)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (lane in 0..3) {
+                    val selected = previewLane == lane
+                    val laneColor = StudioColors.LaneColors[lane]
+                    Button(
+                        onClick = {
+                            previewLane = lane
+                            replayNonce += 1
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selected) laneColor else StudioColors.BgElevated,
+                            contentColor = if (selected) Color(0xFF061016) else StudioColors.TextPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                    ) {
+                        Text(LANE_SHORT_LABELS[lane], fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Text(
+                text = if (activeVariant != null) {
+                    "Variante '${activeVariant.prefix}' · ${activeVariant.frames.size} frames a ${effectiveFps.roundToInt()} FPS"
+                } else {
+                    "Destello SVG estándar · ajusta Escala, Opacidad u Offsets arriba para probar"
+                },
+                color = StudioColors.TextMuted,
+                fontSize = 10.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

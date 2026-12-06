@@ -152,6 +152,7 @@ object StudioJsonParser {
                         characterConfigPath = optNullableString(e, "characterConfigPath"),
                         iconNormalPath = optNullableString(e, "iconNormalPath"),
                         iconLosingPath = optNullableString(e, "iconLosingPath"),
+                        iconWinningPath = optNullableString(e, "iconWinningPath"),
                         healthbarColorHex = optNullableString(e, "healthbarColorHex"),
                         x = e.optDouble("x", 0.0).toFloat(),
                         y = e.optDouble("y", 0.0).toFloat(),
@@ -227,6 +228,7 @@ object StudioJsonParser {
                 compiledCountdownPaths = stringMap(r.optJSONObject("compiledCountdownPaths")),
                 compiledIconNormalPaths = stringMap(r.optJSONObject("compiledIconNormalPaths")),
                 compiledIconLosingPaths = stringMap(r.optJSONObject("compiledIconLosingPaths")),
+                compiledIconWinningPaths = stringMap(r.optJSONObject("compiledIconWinningPaths")),
                 compiledSplashPath = optNullableString(r, "compiledSplashPath"),
                 compiledHealthBarPath = optNullableString(r, "compiledHealthBarPath"),
                 timelineWindows = parseTimelineWindows(r.optJSONArray("timelineWindows"))
@@ -754,6 +756,7 @@ object StudioJsonParser {
                 ratingEventId = obj.optInt("ratingEventId", 0),
                 splashEventId = obj.optInt("splashEventId", 0),
                 splashLane = obj.optInt("splashLane", 0),
+                splashLanesMask = obj.optInt("splashLanesMask", 0),
                 hudVisible = obj.optBoolean("hudVisible", true),
                 hudOpacity = obj.optDouble("hudOpacity", 1.0).toFloat(),
                 hudZoom = obj.optDouble("hudZoom", 1.0).toFloat(),
@@ -793,6 +796,47 @@ object StudioJsonParser {
             )
         } catch (_: Exception) {
             GameplayStep()
+        }
+    }
+
+    fun parseIconSheetSliceResult(rawJson: String): IconSheetSliceResult {
+        return try {
+            val obj = JSONObject(rawJson)
+            val ok = obj.optBoolean("ok", false)
+            val message = obj.optString("message", "")
+            val data = obj.optJSONObject("data") ?: obj
+            val itemsArr = data.optJSONArray("items") ?: JSONArray()
+            val items = buildList(itemsArr.length()) {
+                for (i in 0 until itemsArr.length()) {
+                    val it = itemsArr.optJSONObject(i) ?: continue
+                    val path = it.optString("filePath", "")
+                    if (path.isBlank()) continue
+                    add(
+                        IconSheetSliceItem(
+                            index = it.optInt("index", i),
+                            label = it.optString("label", "Ícono #${i + 1}"),
+                            filePath = path,
+                            width = it.optInt("width", 0),
+                            height = it.optInt("height", 0)
+                        )
+                    )
+                }
+            }
+            IconSheetSliceResult(
+                ok = ok,
+                message = message,
+                detectedCols = data.optInt("detectedCols", 0),
+                detectedRows = data.optInt("detectedRows", 0),
+                usedXml = data.optBoolean("usedXml", false),
+                sheetWidth = data.optInt("sheetWidth", 0),
+                sheetHeight = data.optInt("sheetHeight", 0),
+                items = items
+            )
+        } catch (e: Exception) {
+            IconSheetSliceResult(
+                ok = false,
+                message = "Error leyendo recorte de hoja de íconos: ${e.message}"
+            )
         }
     }
 }

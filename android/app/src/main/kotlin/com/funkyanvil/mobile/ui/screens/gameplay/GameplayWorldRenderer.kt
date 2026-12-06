@@ -662,21 +662,14 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
                     val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, bmp.width - srcX)
                     val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, bmp.height - srcY)
 
-                    val visW = if (frame.rotated) frame.height else frame.width
-                    val visH = if (frame.rotated) frame.width else frame.height
-                    val logicalW = frame.frameWidth.coerceAtLeast(visW).toFloat().coerceAtLeast(1f)
-                    val logicalH = frame.frameHeight.coerceAtLeast(visH).toFloat().coerceAtLeast(1f)
-                    val boxSize = plrNoteSize * 2.15f * globalSplashScale * plrOv.scale
-                    val fit = boxSize / maxOf(logicalW, logicalH)
+                    val layout = computeSplashVariantLayout(variant)
+                    val visW = (if (frame.rotated) frame.height else frame.width).toFloat()
+                    val visH = (if (frame.rotated) frame.width else frame.height).toFloat()
+                    val boxSize = plrNoteSize * 2.35f * globalSplashScale * plrOv.scale
+                    val fit = boxSize / layout.refSpan
 
-                    val boxW = logicalW * fit
-                    val boxH = logicalH * fit
-                    val boxLeft = splashX - boxW * 0.5f
-                    val boxTop = splashY - boxH * 0.5f
-                    val visLeft = boxLeft + (-frame.frameX * fit)
-                    val visTop = boxTop + (-frame.frameY * fit)
-                    val frameCenterX = visLeft + (visW * fit) * 0.5f
-                    val frameCenterY = visTop + (visH * fit) * 0.5f
+                    val frameCenterX = splashX + (-frame.frameX.toFloat() - layout.anchorX + visW * 0.5f) * fit
+                    val frameCenterY = splashY + (-frame.frameY.toFloat() - layout.anchorY + visH * 0.5f) * fit
 
                     val dstW = (frame.width * fit).roundToInt().coerceAtLeast(2)
                     val dstH = (frame.height * fit).roundToInt().coerceAtLeast(2)
@@ -707,13 +700,13 @@ internal fun DrawScope.drawStrumsNotesAndSplashes(
                         )
                     }
                 } else {
-                    if (ageSec >= 0.28f) {
+                    if (ageSec >= 0.34f) {
                         slot.active = false
                         continue
                     }
-                    val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
+                    val progress = (ageSec / 0.34f).coerceIn(0f, 1f)
                     val splashAlpha = ((1f - progress * progress) * globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
-                    val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * globalSplashScale * plrOv.scale
+                    val splashSize = plrNoteSize * (1.35f + progress * 0.95f) * globalSplashScale * plrOv.scale
                     val splashX = baseSplashX + noteSplash.offsetX * u
                     val splashY = baseSplashY + noteSplash.offsetY * u
 

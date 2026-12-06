@@ -93,6 +93,7 @@ internal class GlRenderSnapshot {
     var ratingEventId: Int = 0
     var splashEventId: Int = 0
     var splashLane: Int = 0
+    var splashLanesMask: Int = 0
     var videoActive: Boolean = false
     var videoPhase: Int = 0
     var videoLayer: Int = 2
@@ -147,6 +148,7 @@ internal class GlRenderSnapshot {
             ratingEventId = src.ratingEventId
             splashEventId = src.splashEventId
             splashLane = src.splashLane
+            splashLanesMask = src.splashLanesMask
             videoActive = src.videoActive
             videoPhase = src.videoPhase
             videoLayer = src.videoLayer
@@ -413,15 +415,25 @@ internal class GameplayGlesRenderer(
             }
         }
 
-        if (snap.splashEventId != splashPool.lastEventId) {
+        if (snap.splashEventId == 0 && splashPool.lastEventId != 0) {
+            splashPool.lastEventId = 0
+            splashPool.clear()
+        } else if (snap.splashEventId != 0 && snap.splashEventId != splashPool.lastEventId) {
             splashPool.lastEventId = snap.splashEventId
-            val slot = splashPool.slots[splashPool.cursor and 7]
-            slot.variantIndex = splashPool.cursor
-            splashPool.cursor += 1
-            slot.active = true
-            slot.lane = snap.splashLane.coerceIn(0, 3)
-            slot.startNano = nowNs
-            slot.angleOffset = ((splashPool.cursor * 37) % 60 - 30).toFloat()
+            val mask = (snap.splashLanesMask and 0xF).let { m ->
+                if (m != 0) m else (1 shl snap.splashLane.coerceIn(0, 3))
+            }
+            for (lane in 0..3) {
+                if ((mask and (1 shl lane)) != 0) {
+                    val slot = splashPool.slots[splashPool.cursor and 7]
+                    slot.variantIndex = splashPool.cursor
+                    splashPool.cursor += 1
+                    slot.active = true
+                    slot.lane = lane
+                    slot.startNano = nowNs
+                    slot.angleOffset = ((splashPool.cursor * 37) % 60 - 30).toFloat()
+                }
+            }
         }
 
         val vw = snap.virtualWidth.coerceAtLeast(1f)
@@ -1010,11 +1022,11 @@ internal class GameplayGlesRenderer(
             if (curSplashConfig.enabled) {
                 val curCustomSplash = customSplashBitmap?.takeIf { !it.bitmap.asAndroidBitmap().isRecycled }
                 val customSplashTex = if (curSplashConfig.hasCustomAtlas && curCustomSplash != null) {
-                    texCache.getOrUploadBitmap(curCustomSplash.bitmap)
+                    texCache.getOrUploadBitmap(curCustomSplash.bitmap, antialiasing = curSplashConfig.antialiasing)
                 } else {
                     null
                 }
-                val fallbackSplashTex = texCache.getOrUploadBitmap(noteSplashBitmap)
+                val fallbackSplashTex = texCache.getOrUploadBitmap(noteSplashBitmap, antialiasing = curSplashConfig.antialiasing)
                 val globalSplashScale = curSplashConfig.scale.coerceIn(0.2f, 4f)
                 val globalSplashAlpha = curSplashConfig.alpha.coerceIn(0f, 1f)
 
@@ -1059,21 +1071,14 @@ internal class GameplayGlesRenderer(
                         val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, customSplashTex.width - srcX)
                         val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, customSplashTex.height - srcY)
 
-                        val visW = if (frame.rotated) frame.height else frame.width
-                        val visH = if (frame.rotated) frame.width else frame.height
-                        val logicalW = frame.frameWidth.coerceAtLeast(visW).toFloat().coerceAtLeast(1f)
-                        val logicalH = frame.frameHeight.coerceAtLeast(visH).toFloat().coerceAtLeast(1f)
-                        val boxSize = plrNoteSize * 2.15f * globalSplashScale * plrOv.scale
-                        val fit = boxSize / maxOf(logicalW, logicalH)
+                        val layout = computeSplashVariantLayout(variant)
+                        val visW = (if (frame.rotated) frame.height else frame.width).toFloat()
+                        val visH = (if (frame.rotated) frame.width else frame.height).toFloat()
+                        val boxSize = plrNoteSize * 2.35f * globalSplashScale * plrOv.scale
+                        val fit = boxSize / layout.refSpan
 
-                        val boxW = logicalW * fit
-                        val boxH = logicalH * fit
-                        val boxLeft = splashX - boxW * 0.5f
-                        val boxTop = splashY - boxH * 0.5f
-                        val visLeft = boxLeft + (-frame.frameX * fit)
-                        val visTop = boxTop + (-frame.frameY * fit)
-                        val frameCenterX = visLeft + (visW * fit) * 0.5f
-                        val frameCenterY = visTop + (visH * fit) * 0.5f
+                        val frameCenterX = splashX + (-frame.frameX.toFloat() - layout.anchorX + visW * 0.5f) * fit
+                        val frameCenterY = splashY + (-frame.frameY.toFloat() - layout.anchorY + visH * 0.5f) * fit
 
                         val dstW = (frame.width * fit).coerceAtLeast(2f)
                         val dstH = (frame.height * fit).coerceAtLeast(2f)
@@ -1113,13 +1118,13 @@ internal class GameplayGlesRenderer(
                         )
                         batch.popMatrix()
                     } else {
-                        if (ageSec >= 0.28f) {
+                        if (ageSec >= 0.34f) {
                             slot.active = false
                             continue
                         }
-                        val progress = (ageSec / 0.28f).coerceIn(0f, 1f)
+                        val progress = (ageSec / 0.34f).coerceIn(0f, 1f)
                         val splashAlpha = ((1f - progress * progress) * globalSplashAlpha * plrOv.alpha * globalArrowsAlpha).coerceIn(0f, 1f)
-                        val splashSize = plrNoteSize * (1.25f + progress * 0.85f) * globalSplashScale * plrOv.scale
+                        val splashSize = plrNoteSize * (1.35f + progress * 0.95f) * globalSplashScale * plrOv.scale
                         val splashX = baseSplashX + curSplashConfig.offsetX * u
                         val splashY = baseSplashY + curSplashConfig.offsetY * u
                         val tintR = if (curSplashConfig.tintByLane) laneColor.red else 1f

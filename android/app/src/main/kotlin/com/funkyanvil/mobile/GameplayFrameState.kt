@@ -199,6 +199,7 @@ class GameplayFrameState {
     var ratingEventId: Int = 0
     var splashEventId: Int = 0
     var splashLane: Int = 0
+    var splashLanesMask: Int = 0
 
     // Estado de video .mp4 activo y precarga lookahead
     var videoActive: Boolean = false
@@ -285,6 +286,7 @@ class GameplayFrameState {
             ratingEventId = 0
             splashEventId = 0
             splashLane = 0
+            splashLanesMask = 0
             videoActive = false
             videoPhase = 0
             videoLayer = 2
@@ -364,6 +366,7 @@ class GameplayFrameState {
         ratingEventId = step.ratingEventId
         splashEventId = step.splashEventId
         splashLane = step.splashLane
+        splashLanesMask = step.splashLanesMask
 
         entityCount = step.entities.size
         entityIdsByIndex = step.entities.map { it.id }
@@ -608,8 +611,13 @@ class GameplayFrameState {
         holdingLanesMask = masks and 0xFF
         opponentHoldingLanesMask = (masks ushr 8) and 0xFF
         lastRatingCode = (masks ushr 16) and 0xF
-        splashLane = (masks ushr 20) and 0xF
-        val hasHbPacket = (masks and (1 shl 22)) != 0
+        splashLanesMask = (masks ushr 20) and 0xF
+        splashLane = if (splashLanesMask != 0) {
+            Integer.numberOfTrailingZeros(splashLanesMask).coerceIn(0, 3)
+        } else {
+            0
+        }
+        val hasHbPacket = (masks and (1 shl 15)) != 0
         val hasVideoPacket = (masks and (1 shl 24)) != 0
         videoActive = (masks and (1 shl 25)) != 0
         videoPhase = (masks ushr 26) and 0x3

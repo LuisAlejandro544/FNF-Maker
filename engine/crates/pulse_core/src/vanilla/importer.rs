@@ -268,6 +268,7 @@ pub fn import_project_vanilla_mod(
         remap_imported_rel_path(&mut ent.image_path, &staging_dir)?;
         remap_imported_rel_path(&mut ent.icon_normal_path, &staging_dir)?;
         remap_imported_rel_path(&mut ent.icon_losing_path, &staging_dir)?;
+        remap_imported_rel_path(&mut ent.icon_winning_path, &staging_dir)?;
 
         // Reconstruir `.webp` lossless para texturas `.astc` almacenadas de forma compacta
         if ent.image_path.is_none() {
@@ -362,6 +363,7 @@ pub fn import_project_vanilla_mod(
         swap_prefix(&mut ent.image_path);
         swap_prefix(&mut ent.icon_normal_path);
         swap_prefix(&mut ent.icon_losing_path);
+        swap_prefix(&mut ent.icon_winning_path);
     }
     for cd in &mut proj.countdown.slots {
         swap_prefix(&mut cd.raw_image_path);

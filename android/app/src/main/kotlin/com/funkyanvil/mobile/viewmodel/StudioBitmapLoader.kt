@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.funkyanvil.mobile.CountdownStepSnapshot
 import com.funkyanvil.mobile.DeviceTier
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
+import com.funkyanvil.mobile.IconSheetSliceItem
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.NativeEngineBridge
 import com.funkyanvil.mobile.NoteSplashSnapshot
@@ -37,6 +38,12 @@ internal data class HudSvgAssets(
     val playerLosing: ImageBitmap?,
     val opponentNormal: ImageBitmap?,
     val opponentLosing: ImageBitmap?
+)
+
+internal data class LoadedEntityIcons(
+    val normal: Map<String, ImageBitmap>,
+    val losing: Map<String, ImageBitmap>,
+    val winning: Map<String, ImageBitmap>
 )
 
 internal class StudioBitmapLoader {
@@ -221,31 +228,41 @@ internal class StudioBitmapLoader {
     }
 
     /**
-     * Carga íconos personalizados de personaje. Si el usuario sube una tira horizontal clásica
-     * de FNF (`width >= height * 1.85`), extrae automáticamente la mitad izquierda como Normal
-     * y la mitad derecha como Perdiendo (<20% de vida).
+     * Carga íconos personalizados de personaje (`Normal`, `Perdiendo <20%` y `Ganando >80%`).
+     * Soporta tanto tiras horizontales 2x1 (`Normal | Perdiendo`) como 3x1 (`Normal | Perdiendo | Ganando`),
+     * además de íconos individuales asignados desde el recortador de hojas PNG+XML.
      */
     fun loadEntityIcons(
         entities: List<StageEntitySnapshot>,
         compiledNormalPaths: Map<String, String> = emptyMap(),
-        compiledLosingPaths: Map<String, String> = emptyMap()
-    ): Pair<Map<String, ImageBitmap>, Map<String, ImageBitmap>> {
+        compiledLosingPaths: Map<String, String> = emptyMap(),
+        compiledWinningPaths: Map<String, String> = emptyMap()
+    ): LoadedEntityIcons {
         val normalMap = linkedMapOf<String, ImageBitmap>()
         val losingMap = linkedMapOf<String, ImageBitmap>()
+        val winningMap = linkedMapOf<String, ImageBitmap>()
 
         for (ent in entities) {
             val normalPath = compiledNormalPaths[ent.id] ?: ent.iconNormalPath
             val losingPath = compiledLosingPaths[ent.id] ?: ent.iconLosingPath
+            val winningPath = compiledWinningPaths[ent.id] ?: ent.iconWinningPath
 
             if (!normalPath.isNullOrBlank()) {
                 decodeIconFileCapped(normalPath)?.let { bmp ->
-                    if (bmp.width >= (bmp.height * 1.85f).toInt() && bmp.width >= 4) {
-                        val halfW = bmp.width / 2
-                        val leftBmp = Bitmap.createBitmap(bmp, 0, 0, halfW, bmp.height)
-                        normalMap[ent.id] = leftBmp.asImageBitmap()
+                    if (bmp.width >= (bmp.height * 2.75f).toInt() && bmp.width >= 6) {
+                        val thirdW = bmp.width / 3
+                        normalMap[ent.id] = Bitmap.createBitmap(bmp, 0, 0, thirdW, bmp.height).asImageBitmap()
                         if (losingPath.isNullOrBlank()) {
-                            val rightBmp = Bitmap.createBitmap(bmp, halfW, 0, bmp.width - halfW, bmp.height)
-                            losingMap[ent.id] = rightBmp.asImageBitmap()
+                            losingMap[ent.id] = Bitmap.createBitmap(bmp, thirdW, 0, thirdW, bmp.height).asImageBitmap()
+                        }
+                        if (winningPath.isNullOrBlank()) {
+                            winningMap[ent.id] = Bitmap.createBitmap(bmp, thirdW * 2, 0, bmp.width - thirdW * 2, bmp.height).asImageBitmap()
+                        }
+                    } else if (bmp.width >= (bmp.height * 1.85f).toInt() && bmp.width >= 4) {
+                        val halfW = bmp.width / 2
+                        normalMap[ent.id] = Bitmap.createBitmap(bmp, 0, 0, halfW, bmp.height).asImageBitmap()
+                        if (losingPath.isNullOrBlank()) {
+                            losingMap[ent.id] = Bitmap.createBitmap(bmp, halfW, 0, bmp.width - halfW, bmp.height).asImageBitmap()
                         }
                     } else {
                         normalMap[ent.id] = bmp.asImageBitmap()
@@ -255,17 +272,64 @@ internal class StudioBitmapLoader {
 
             if (!losingPath.isNullOrBlank()) {
                 decodeIconFileCapped(losingPath)?.let { bmp ->
-                    if (bmp.width >= (bmp.height * 1.85f).toInt() && bmp.width >= 4) {
+                    if (bmp.width >= (bmp.height * 2.75f).toInt() && bmp.width >= 6) {
+                        val thirdW = bmp.width / 3
+                        losingMap[ent.id] = Bitmap.createBitmap(bmp, thirdW, 0, thirdW, bmp.height).asImageBitmap()
+                    } else if (bmp.width >= (bmp.height * 1.85f).toInt() && bmp.width >= 4) {
                         val halfW = bmp.width / 2
-                        val rightBmp = Bitmap.createBitmap(bmp, halfW, 0, bmp.width - halfW, bmp.height)
-                        losingMap[ent.id] = rightBmp.asImageBitmap()
+                        losingMap[ent.id] = Bitmap.createBitmap(bmp, halfW, 0, bmp.width - halfW, bmp.height).asImageBitmap()
                     } else {
                         losingMap[ent.id] = bmp.asImageBitmap()
                     }
                 }
             }
+
+            if (!winningPath.isNullOrBlank()) {
+                decodeIconFileCapped(winningPath)?.let { bmp ->
+                    if (bmp.width >= (bmp.height * 2.75f).toInt() && bmp.width >= 6) {
+                        val thirdW = bmp.width / 3
+                        winningMap[ent.id] = Bitmap.createBitmap(bmp, thirdW * 2, 0, bmp.width - thirdW * 2, bmp.height).asImageBitmap()
+                    } else if (bmp.width >= (bmp.height * 1.85f).toInt() && bmp.width >= 4) {
+                        val halfW = bmp.width / 2
+                        winningMap[ent.id] = Bitmap.createBitmap(bmp, halfW, 0, bmp.width - halfW, bmp.height).asImageBitmap()
+                    } else {
+                        winningMap[ent.id] = bmp.asImageBitmap()
+                    }
+                }
+            }
         }
-        return normalMap to losingMap
+        return LoadedEntityIcons(
+            normal = normalMap,
+            losing = losingMap,
+            winning = winningMap
+        )
+    }
+
+    /**
+     * Decodifica en disco las miniaturas PNG recortadas por Rust desde una hoja de íconos (máx. 256px).
+     */
+    fun loadSlicedIconThumbnails(items: List<IconSheetSliceItem>): Map<String, ImageBitmap> {
+        val out = linkedMapOf<String, ImageBitmap>()
+        for (item in items) {
+            val file = File(item.filePath)
+            if (!file.isFile) continue
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(item.filePath, bounds)
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / sample > 256) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+            BitmapFactory.decodeFile(item.filePath, opts)?.let { bmp ->
+                out[item.filePath] = bmp.asImageBitmap()
+            }
+        }
+        return out
     }
 
     fun loadEditorEntityBitmaps(

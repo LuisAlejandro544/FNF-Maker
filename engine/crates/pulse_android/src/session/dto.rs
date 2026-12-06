@@ -362,6 +362,7 @@ pub struct StageEntitySnapshotJson {
     pub character_config_path: Option<String>,
     pub icon_normal_path: Option<String>,
     pub icon_losing_path: Option<String>,
+    pub icon_winning_path: Option<String>,
     pub healthbar_color_hex: Option<String>,
     pub x: f32,
     pub y: f32,
@@ -428,6 +429,7 @@ pub struct CompileReportJson {
     pub compiled_countdown_paths: HashMap<String, String>,
     pub compiled_icon_normal_paths: HashMap<String, String>,
     pub compiled_icon_losing_paths: HashMap<String, String>,
+    pub compiled_icon_winning_paths: HashMap<String, String>,
     pub compiled_splash_path: Option<String>,
     pub compiled_health_bar_path: Option<String>,
     pub timeline_windows: Vec<EntityLifecycleWindow>,
@@ -583,6 +585,7 @@ pub struct GameplayStepJson {
     pub rating_event_id: u32,
     pub splash_event_id: u32,
     pub splash_lane: u8,
+    pub splash_lanes_mask: u8,
     pub hud_visible: bool,
     pub hud_opacity: f32,
     pub hud_zoom: f32,
@@ -720,6 +723,7 @@ pub struct GameplayRuntimeState {
     pub rating_event_id: u32,
     pub splash_event_id: u32,
     pub splash_lane: u8,
+    pub splash_lanes_mask: u8,
     pub hud_visible: bool,
     pub hud_opacity: f32,
     pub hud_zoom: f32,
@@ -963,6 +967,10 @@ impl EngineSession {
                         .icon_losing_path
                         .as_ref()
                         .map(|p| p.to_string_lossy().into_owned()),
+                    icon_winning_path: ent
+                        .icon_winning_path
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().into_owned()),
                     healthbar_color_hex: ent.healthbar_color.map(pulse_core::format_rgb_hex),
                     x: ent.x,
                     y: ent.y,
@@ -1043,6 +1051,7 @@ impl EngineSession {
             compiled_countdown_paths: self.compiled_countdown_paths.clone(),
             compiled_icon_normal_paths: self.compiled_icon_normal_paths.clone(),
             compiled_icon_losing_paths: self.compiled_icon_losing_paths.clone(),
+            compiled_icon_winning_paths: self.compiled_icon_winning_paths.clone(),
             compiled_splash_path: self
                 .compiled_splash_path
                 .as_ref()

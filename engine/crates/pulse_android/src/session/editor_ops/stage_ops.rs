@@ -48,6 +48,7 @@ impl EngineSession {
             removed.image_path,
             removed.icon_normal_path,
             removed.icon_losing_path,
+            removed.icon_winning_path,
         ];
         for path_opt in &candidate_paths {
             self.remove_managed_asset_if_unreferenced(path_opt.as_deref());
@@ -71,6 +72,7 @@ impl EngineSession {
             self.remove_managed_asset_if_unreferenced(removed.image_path.as_deref());
             self.remove_managed_asset_if_unreferenced(removed.icon_normal_path.as_deref());
             self.remove_managed_asset_if_unreferenced(removed.icon_losing_path.as_deref());
+            self.remove_managed_asset_if_unreferenced(removed.icon_winning_path.as_deref());
         }
 
         self.sync_camera_lua_script();

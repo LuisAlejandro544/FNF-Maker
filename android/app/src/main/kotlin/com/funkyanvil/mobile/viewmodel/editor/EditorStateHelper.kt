@@ -69,7 +69,7 @@ internal class EditorStateHelper(
         if (uiState.value.isLoadingProject) {
             updateLoadingOverlay(0.72f, "Preparando personajes y escenario...")
         }
-        val (normalIcons, losingIcons) = bitmapLoader.loadEntityIcons(nextSnap.stageEntities)
+        val loadedIcons = bitmapLoader.loadEntityIcons(nextSnap.stageEntities)
         val entBmps = bitmapLoader.loadEditorEntityBitmaps(
             nextSnap.stageEntities,
             uiState.value.selectedTier
@@ -111,8 +111,9 @@ internal class EditorStateHelper(
                 defaultPlayerLosingIcon = hudAssets.playerLosing,
                 defaultOpponentNormalIcon = hudAssets.opponentNormal,
                 defaultOpponentLosingIcon = hudAssets.opponentLosing,
-                entityNormalIcons = normalIcons,
-                entityLosingIcons = losingIcons,
+                entityNormalIcons = loadedIcons.normal,
+                entityLosingIcons = loadedIcons.losing,
+                entityWinningIcons = loadedIcons.winning,
                 entityBitmaps = entBmps,
                 compiledBitmaps = emptyMap(),
                 compiledBitmapsByIndex = emptyList(),
@@ -165,8 +166,14 @@ internal class EditorStateHelper(
     }
 
     fun reloadCustomIcons(entities: List<StageEntitySnapshot>) {
-        val (normalIcons, losingIcons) = bitmapLoader.loadEntityIcons(entities)
-        uiState.update { it.copy(entityNormalIcons = normalIcons, entityLosingIcons = losingIcons) }
+        val loadedIcons = bitmapLoader.loadEntityIcons(entities)
+        uiState.update {
+            it.copy(
+                entityNormalIcons = loadedIcons.normal,
+                entityLosingIcons = loadedIcons.losing,
+                entityWinningIcons = loadedIcons.winning
+            )
+        }
     }
 
     fun reloadEntityBitmaps(entities: List<StageEntitySnapshot>) {

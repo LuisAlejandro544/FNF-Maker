@@ -225,6 +225,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(characterIconsDialogOpen = open) }
     }
 
+    fun sliceIconSheet(cols: Int, rows: Int) = editorDelegate.sliceIconSheet(cols, rows)
+
+    fun assignSlicedIconToCharacterSlot(entityId: String, slot: Int, filePath: String) =
+        editorDelegate.assignSlicedIconToCharacterSlot(entityId, slot, filePath)
+
+    fun clearIconSheetState() = editorDelegate.clearIconSheetState()
+
     fun setModFilesGuideDialogOpen(open: Boolean) {
         _uiState.update { it.copy(modFilesGuideDialogOpen = open) }
     }

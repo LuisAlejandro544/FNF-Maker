@@ -157,6 +157,11 @@ impl EngineSession {
         for (entity_id, path) in &bundle.compiled_icon_losing_paths {
             icon_losing_paths.insert(entity_id.clone(), path.to_string_lossy().into_owned());
         }
+        let mut icon_winning_paths: HashMap<String, String> =
+            HashMap::with_capacity(bundle.compiled_icon_winning_paths.len());
+        for (entity_id, path) in &bundle.compiled_icon_winning_paths {
+            icon_winning_paths.insert(entity_id.clone(), path.to_string_lossy().into_owned());
+        }
 
         let target_sr = self
             .audio_engine
@@ -285,6 +290,7 @@ impl EngineSession {
         self.compiled_countdown_paths = countdown_paths;
         self.compiled_icon_normal_paths = icon_normal_paths;
         self.compiled_icon_losing_paths = icon_losing_paths;
+        self.compiled_icon_winning_paths = icon_winning_paths;
         self.compiled_splash_path = bundle.compiled_splash_path.clone();
         self.compiled_health_bar_path = bundle.compiled_health_bar_path.clone();
         self.last_compile_report = Some(bundle.report.clone());

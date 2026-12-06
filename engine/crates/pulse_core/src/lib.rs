@@ -23,6 +23,7 @@ pub mod disk_cache;
 pub mod frame_memory;
 pub mod gfx_backend;
 pub mod hot_compile;
+pub mod icon_sheet;
 pub mod mod_descriptors;
 pub mod project;
 pub mod script_optimizer;
@@ -65,6 +66,7 @@ pub use hot_compile::{
     hot_compile_project_to_dir_with_manifest, hot_compile_project_to_dir_with_manifest_viewport,
     hot_compile_project_to_dir_with_viewport,
 };
+pub use icon_sheet::{IconSheetSliceItem, IconSheetSliceResult, slice_icon_sheet_to_dir};
 pub use mod_descriptors::{
     CharacterAnimDescriptor, CharacterDescriptor, CharacterDescriptorFormat,
     DetectedModDescriptor, StageDescriptor, StagePropDescriptor, apply_character_position,

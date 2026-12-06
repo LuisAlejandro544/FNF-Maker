@@ -449,42 +449,68 @@ fn find_frames_by_prefix(atlas: &SparrowAtlas, prefix: &str) -> Option<Vec<Sparr
 
 fn classify_splash_lane(prefix: &str) -> Option<usize> {
     let low = prefix.to_ascii_lowercase().replace(['_', '-'], " ");
+    let trimmed = low.trim();
     if low.contains("purple")
         || low.contains("violet")
         || low.contains("magenta")
+        || low.contains("morad")
         || low.contains("left")
+        || low.contains("izquierda")
         || low.contains("note0")
+        || low.contains("note 0")
         || low.contains("splash0")
+        || low.contains("splash 0")
         || low.contains("strum0")
+        || low.contains("strum 0")
+        || trimmed.ends_with(" 0")
     {
         return Some(0);
     }
     if low.contains("blue")
         || low.contains("cyan")
+        || low.contains("azul")
+        || low.contains("celeste")
         || low.contains("down")
+        || low.contains("abajo")
         || low.contains("note1")
+        || low.contains("note 1")
         || low.contains("splash1")
+        || low.contains("splash 1")
         || low.contains("strum1")
+        || low.contains("strum 1")
+        || trimmed.ends_with(" 1")
     {
         return Some(1);
     }
     if low.contains("green")
         || low.contains("lime")
         || low.contains("emerald")
+        || low.contains("verde")
         || low.contains("up")
+        || low.contains("arriba")
         || low.contains("note2")
+        || low.contains("note 2")
         || low.contains("splash2")
+        || low.contains("splash 2")
         || low.contains("strum2")
+        || low.contains("strum 2")
+        || trimmed.ends_with(" 2")
     {
         return Some(2);
     }
     if low.contains("red")
         || low.contains("orange")
         || low.contains("pink")
+        || low.contains("rojo")
         || low.contains("right")
+        || low.contains("derecha")
         || low.contains("note3")
+        || low.contains("note 3")
         || low.contains("splash3")
+        || low.contains("splash 3")
         || low.contains("strum3")
+        || low.contains("strum 3")
+        || trimmed.ends_with(" 3")
     {
         return Some(3);
     }
@@ -715,10 +741,15 @@ fn parse_json_splash_config(raw: &str) -> Result<ParsedSplashSpec, String> {
         fps: parse_psych_fps(obj.get("fps")),
         offset_x: top_off[0],
         offset_y: top_off[1],
-        tint_by_lane: obj
-            .get("allowRGB")
-            .or_else(|| obj.get("rgbShader"))
-            .and_then(|v| v.as_bool()),
+        tint_by_lane: obj.get("allowRGB").and_then(|v| v.as_bool()).or_else(|| {
+            obj.get("rgbShader").and_then(|v| {
+                v.as_bool().or_else(|| {
+                    v.as_object()
+                        .and_then(|o| o.get("enabled"))
+                        .and_then(|e| e.as_bool())
+                })
+            })
+        }),
         antialiasing: obj.get("antialiasing").and_then(|v| v.as_bool()),
         enabled: obj.get("enabled").and_then(|v| v.as_bool()),
         lane_specs: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],

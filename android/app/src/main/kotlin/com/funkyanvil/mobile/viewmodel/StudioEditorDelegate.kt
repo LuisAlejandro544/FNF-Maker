@@ -63,6 +63,13 @@ internal class StudioEditorDelegate(
 
     fun clearStagedNoteSplash() = safImportExport.clearStagedNoteSplash()
 
+    fun sliceIconSheet(cols: Int, rows: Int) = safImportExport.sliceIconSheet(cols, rows)
+
+    fun assignSlicedIconToCharacterSlot(entityId: String, slot: Int, filePath: String) =
+        safImportExport.assignSlicedIconToCharacterSlot(entityId, slot, filePath)
+
+    fun clearIconSheetState() = safImportExport.clearIconSheetState()
+
     fun flushSave() = projectLifecycle.flushSave()
 
     fun refreshProjects() = projectLifecycle.refreshProjects()

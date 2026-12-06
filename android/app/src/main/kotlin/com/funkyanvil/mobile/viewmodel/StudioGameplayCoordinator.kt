@@ -254,10 +254,11 @@ internal class StudioGameplayCoordinator(
                 phase = "Cargando íconos y cuenta regresiva...",
                 detail = "Preparando íconos de personaje y 2 · 1 · ¡YA!"
             )
-            val (normalIcons, losingIcons) = bitmapLoader.loadEntityIcons(
+            val loadedIcons = bitmapLoader.loadEntityIcons(
                 entities = snap.stageEntities,
                 compiledNormalPaths = snap.lastCompileReport?.compiledIconNormalPaths ?: emptyMap(),
-                compiledLosingPaths = snap.lastCompileReport?.compiledIconLosingPaths ?: emptyMap()
+                compiledLosingPaths = snap.lastCompileReport?.compiledIconLosingPaths ?: emptyMap(),
+                compiledWinningPaths = snap.lastCompileReport?.compiledIconWinningPaths ?: emptyMap()
             )
             val cdBmps = bitmapLoader.loadCountdownBitmaps(
                 slots = snap.countdownSlots,
@@ -330,8 +331,9 @@ internal class StudioGameplayCoordinator(
                     defaultPlayerLosingIcon = hudAssets.playerLosing,
                     defaultOpponentNormalIcon = hudAssets.opponentNormal,
                     defaultOpponentLosingIcon = hudAssets.opponentLosing,
-                    entityNormalIcons = normalIcons,
-                    entityLosingIcons = losingIcons,
+                    entityNormalIcons = loadedIcons.normal,
+                    entityLosingIcons = loadedIcons.losing,
+                    entityWinningIcons = loadedIcons.winning,
                     dialoguePortraitBitmaps = portraitBmps,
                     currentScreen = StudioScreen.Gameplay
                 )

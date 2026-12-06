@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Versión del esquema de manifiesto incremental en `compiled_cache/manifest.json`.
-pub const MANIFEST_SCHEMA_VERSION: u32 = 8;
+pub const MANIFEST_SCHEMA_VERSION: u32 = 9;
 /// Versión del analizador de bucles en scripts; incrementarla invalida caché previa de scripts.
 pub const SCRIPT_OPTIMIZER_CACHE_VERSION: u32 = 3;
 
@@ -248,6 +248,7 @@ pub struct CompiledBundle {
     pub compiled_countdown_paths: HashMap<usize, PathBuf>,
     pub compiled_icon_normal_paths: HashMap<String, PathBuf>,
     pub compiled_icon_losing_paths: HashMap<String, PathBuf>,
+    pub compiled_icon_winning_paths: HashMap<String, PathBuf>,
     pub compiled_splash_path: Option<PathBuf>,
     pub compiled_health_bar_path: Option<PathBuf>,
     pub timeline_windows: Vec<EntityLifecycleWindow>,

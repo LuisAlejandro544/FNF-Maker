@@ -81,6 +81,18 @@ sealed class ImportKind(val tag: String, val mimeTypes: Array<String>) {
         "icon_${entityId}_${if (isLosing) "losing" else "normal"}",
         arrayOf("image/png", "image/*", "*/*")
     )
+    data class CharacterIconSlot(val entityId: String, val slot: Int) : ImportKind(
+        "icon_${entityId}_slot_$slot",
+        arrayOf("image/png", "image/webp", "image/*", "*/*")
+    )
+    data object IconSheetPng : ImportKind(
+        "icon_sheet_png",
+        arrayOf("image/png", "image/webp", "image/*", "*/*")
+    )
+    data object IconSheetXml : ImportKind(
+        "icon_sheet_xml",
+        arrayOf("text/xml", "application/xml", "text/plain", "*/*")
+    )
     data object HealthBarSvg : ImportKind("health_bar_svg", arrayOf("image/svg+xml", "*/*"))
     data object HealthBarFile : ImportKind("health_bar_file", arrayOf("image/png", "image/webp", "image/svg+xml", "image/*", "application/octet-stream", "*/*"))
     data object NoteSplashImage : ImportKind("splash_img", arrayOf("image/png", "image/webp", "image/*", "application/octet-stream", "*/*"))

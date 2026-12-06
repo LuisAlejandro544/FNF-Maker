@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.MutableDynamicDrawable
+import com.funkyanvil.mobile.NoteSplashVariantSnapshot
 import kotlin.math.roundToInt
 
 @Stable
@@ -149,6 +150,51 @@ internal class SplashPoolHolder {
     var lastEventId: Int = 0
     var cursor: Int = 0
     val slots = Array(8) { SplashSlot() }
+
+    fun clear() {
+        for (i in slots.indices) {
+            slots[i].active = false
+        }
+    }
+}
+
+internal data class SplashVariantLayout(
+    val refSpan: Float,
+    val anchorX: Float,
+    val anchorY: Float
+)
+
+/**
+ * Calcula un marco de referencia normalizado y centroide promedio para una variante de Note Splash,
+ * evitando que marcos Sparrow gigantes (`frameWidth`/`frameHeight` con padding excesivo) encojan
+ * o descentren el destello respecto al receptor.
+ */
+internal fun computeSplashVariantLayout(variant: NoteSplashVariantSnapshot): SplashVariantLayout {
+    var peakVis = 1f
+    var maxLogical = 1f
+    var sumCenterX = 0f
+    var sumCenterY = 0f
+    var count = 0
+    for (frame in variant.frames) {
+        if (!frame.found || frame.width <= 0 || frame.height <= 0) continue
+        val visW = (if (frame.rotated) frame.height else frame.width).toFloat()
+        val visH = (if (frame.rotated) frame.width else frame.height).toFloat()
+        peakVis = maxOf(peakVis, visW, visH)
+        val lw = frame.frameWidth.coerceAtLeast(visW.toInt()).toFloat()
+        val lh = frame.frameHeight.coerceAtLeast(visH.toInt()).toFloat()
+        maxLogical = maxOf(maxLogical, lw, lh)
+        sumCenterX += (-frame.frameX.toFloat() + visW * 0.5f)
+        sumCenterY += (-frame.frameY.toFloat() + visH * 0.5f)
+        count += 1
+    }
+    val refSpan = minOf(maxLogical, peakVis * 1.45f).coerceAtLeast(peakVis).coerceAtLeast(1f)
+    val anchorX = if (count > 0) sumCenterX / count.toFloat() else refSpan * 0.5f
+    val anchorY = if (count > 0) sumCenterY / count.toFloat() else refSpan * 0.5f
+    return SplashVariantLayout(
+        refSpan = refSpan,
+        anchorX = anchorX,
+        anchorY = anchorY
+    )
 }
 
 /**

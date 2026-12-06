@@ -635,6 +635,7 @@ private fun FunkyAnvilRootContent(
                             fallbackOpponentId = oppEntId,
                             entityNormalIcons = state.entityNormalIcons,
                             entityLosingIcons = state.entityLosingIcons,
+                            entityWinningIcons = state.entityWinningIcons,
                             defaultPlayerNormalIcon = state.defaultPlayerNormalIcon,
                             defaultPlayerLosingIcon = state.defaultPlayerLosingIcon,
                             defaultOpponentNormalIcon = state.defaultOpponentNormalIcon,
@@ -720,6 +721,9 @@ private fun FunkyAnvilRootContent(
             arrowBitmaps = state.arrowBitmaps,
             hurtArrowXBitmap = state.hurtArrowXBitmap,
             noteSplash = state.snapshot.noteSplash,
+            noteSplashBitmap = state.noteSplashBitmap,
+            customSplashBitmap = state.customSplashBitmap,
+            receptorBitmaps = state.receptorBitmaps,
             stagedSplashImagePath = state.stagedNoteSplashImagePath,
             stagedSplashAtlasPath = state.stagedNoteSplashAtlasPath,
             stagedSplashSpritemapPath = state.stagedNoteSplashSpritemapPath,
@@ -755,11 +759,23 @@ private fun FunkyAnvilRootContent(
             healthBarBitmap = state.healthBarBitmap,
             entityNormalIcons = state.entityNormalIcons,
             entityLosingIcons = state.entityLosingIcons,
+            entityWinningIcons = state.entityWinningIcons,
             defaultPlayerNormal = state.defaultPlayerNormalIcon,
             defaultPlayerLosing = state.defaultPlayerLosingIcon,
             defaultOpponentNormal = state.defaultOpponentNormalIcon,
             defaultOpponentLosing = state.defaultOpponentLosingIcon,
+            stagedIconSheetImageName = state.stagedIconSheetImageName,
+            stagedIconSheetXmlName = state.stagedIconSheetXmlName,
+            hasStagedIconSheetImage = !state.stagedIconSheetImagePath.isNullOrBlank(),
+            iconSheetSliceResult = state.iconSheetSliceResult,
+            iconSheetPreviewBitmaps = state.iconSheetPreviewBitmaps,
+            isSlicingIconSheet = state.isSlicingIconSheet,
             onRequestImport = { kind -> viewModel.requestImport(kind) },
+            onSliceIconSheet = { cols, rows -> viewModel.sliceIconSheet(cols, rows) },
+            onAssignSlicedIcon = { entId, slot, filePath ->
+                viewModel.assignSlicedIconToCharacterSlot(entId, slot, filePath)
+            },
+            onClearIconSheet = { viewModel.clearIconSheetState() },
             onClearEntityIcons = { entId -> viewModel.clearCharacterIcons(entId) },
             onRestoreDefaultHealthBar = { viewModel.restoreDefaultHealthBarSvg() },
             onSetHealthBarColorOverrides = { oppHex, plrHex ->
@@ -768,7 +784,10 @@ private fun FunkyAnvilRootContent(
             onSetEntityHealthBarColor = { entId, hex ->
                 viewModel.setEntityHealthBarColor(entId, hex)
             },
-            onDismiss = { viewModel.setCharacterIconsDialogOpen(false) }
+            onDismiss = {
+                viewModel.clearIconSheetState()
+                viewModel.setCharacterIconsDialogOpen(false)
+            }
         )
     }
 

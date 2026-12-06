@@ -185,6 +185,14 @@ impl EngineSession {
                     .insert(id.clone(), path.to_string_lossy().into_owned());
             }
         }
+        if self.compiled_icon_winning_paths.is_empty()
+            && !bundle.compiled_icon_winning_paths.is_empty()
+        {
+            for (id, path) in &bundle.compiled_icon_winning_paths {
+                self.compiled_icon_winning_paths
+                    .insert(id.clone(), path.to_string_lossy().into_owned());
+            }
+        }
         if self.compiled_splash_path.is_none() && bundle.compiled_splash_path.is_some() {
             self.compiled_splash_path = bundle.compiled_splash_path.clone();
         }
@@ -363,6 +371,7 @@ impl EngineSession {
             rating_event_id: 0,
             splash_event_id: 0,
             splash_lane: 0,
+            splash_lanes_mask: 0,
             hud_visible: true,
             hud_opacity: 1.0,
             hud_zoom: 1.0,
@@ -1022,6 +1031,19 @@ mod tests {
         let vig_alpha = f32::from_le_bytes(buf[156..160].try_into().unwrap());
         assert_eq!(vig_color, 0xFF3B82F6);
         assert!((vig_alpha - 0.68).abs() < 0.01);
+
+        // Verificar que has_hb_packet (bit 15) no corrompe splash_lanes_mask (bits 20..23)
+        if let Some(gp) = session.gameplay.as_mut() {
+            gp.splash_event_id = 7;
+            gp.splash_lanes_mask = 0b0101; // carriles 0 (Izquierda) y 2 (Arriba)
+            gp.splash_lane = 0;
+            gp.hud_revision = gp.hud_revision.wrapping_add(1);
+        }
+        let written_sp = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_sp >= BINARY_HEADER_SIZE as i32);
+        let masks_sp = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_ne!(masks_sp & (1 << 15), 0);
+        assert_eq!((masks_sp >> 20) & 0xF, 0b0101);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

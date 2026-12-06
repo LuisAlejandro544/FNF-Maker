@@ -1706,6 +1706,7 @@ export interface DecodedBinaryGameplayFrame {
   opponentHoldingLanesMask: number;
   lastRatingCode: number;
   splashLane: number;
+  splashLanesMask: number;
   countdownStage: number;
   countdownProgress: number;
   songPosMs: number;
@@ -2065,6 +2066,17 @@ export function decodeBinaryGameplayFrame(
     cursor += 21;
   }
 
+  const splashLanesMask = (masks >>> 20) & 0xf;
+  let splashLane = 0;
+  if (splashLanesMask !== 0) {
+    for (let laneIdx = 0; laneIdx < 4; laneIdx++) {
+      if ((splashLanesMask & (1 << laneIdx)) !== 0) {
+        splashLane = laneIdx;
+        break;
+      }
+    }
+  }
+
   return {
     active: (flags & 1) !== 0,
     downscroll: (flags & (1 << 1)) !== 0,
@@ -2083,7 +2095,8 @@ export function decodeBinaryGameplayFrame(
     holdingLanesMask: masks & 0xff,
     opponentHoldingLanesMask: (masks >>> 8) & 0xff,
     lastRatingCode: (masks >>> 16) & 0xf,
-    splashLane: (masks >>> 20) & 0xf,
+    splashLane,
+    splashLanesMask,
     countdownStage,
     countdownProgress,
     songPosMs,
@@ -5256,7 +5269,8 @@ export function matchArrowSparrowSubTexture(subTexName: string): ArrowSparrowMat
   return null;
 }
 
-export const BFGP_MASK_HAS_HB_PACKET = 1 << 22;
+// Bit 15 dedicado al paquete HealthBar para no colisionar con splashLanesMask (bits 20..23)
+export const BFGP_MASK_HAS_HB_PACKET = 1 << 15;
 export const BFGP_MASK_HAS_VIDEO_PACKET = 1 << 24;
 export const BFGP_MASK_VIDEO_ACTIVE = 1 << 25;
 export const BFGP_MASK_VIDEO_PAUSE_SONG = 1 << 30;
@@ -9971,6 +9985,148 @@ export function parseNoteSplashConfigSummary(raw: string): ParsedNoteSplashConfi
 export function selectNextSplashVariantIndex(poolCursor: number, variantCount: number): number {
   if (variantCount <= 0) return 0;
   return ((Math.trunc(poolCursor) % variantCount) + variantCount) % variantCount;
+}
+
+export interface SplashAtlasFrameMetrics {
+  width: number;
+  height: number;
+  frameX?: number;
+  frameY?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  rotated?: boolean;
+}
+
+export interface SplashVariantRenderBox {
+  refSpan: number;
+  anchorX: number;
+  anchorY: number;
+  fitScale: number;
+}
+
+/**
+ * Espejo puro de `computeSplashVariantLayout` en Kotlin: normaliza el marco de referencia
+ * de un Note Splash evitando que el padding transparente de Sparrow encoja o descentre el destello.
+ */
+export function computeSplashVariantRenderBox(
+  frames: ReadonlyArray<SplashAtlasFrameMetrics>,
+  boxSizePx: number,
+): SplashVariantRenderBox {
+  let peakVis = 1;
+  let maxLogical = 1;
+  let sumCenterX = 0;
+  let sumCenterY = 0;
+  let count = 0;
+
+  for (const frame of frames) {
+    if (frame.width <= 0 || frame.height <= 0) continue;
+    const visW = frame.rotated ? frame.height : frame.width;
+    const visH = frame.rotated ? frame.width : frame.height;
+    peakVis = Math.max(peakVis, visW, visH);
+    const lw = Math.max(frame.frameWidth ?? visW, visW);
+    const lh = Math.max(frame.frameHeight ?? visH, visH);
+    maxLogical = Math.max(maxLogical, lw, lh);
+    sumCenterX += -(frame.frameX ?? 0) + visW * 0.5;
+    sumCenterY += -(frame.frameY ?? 0) + visH * 0.5;
+    count += 1;
+  }
+
+  const refSpan = Math.max(peakVis, Math.min(maxLogical, peakVis * 1.45), 1);
+  const anchorX = count > 0 ? sumCenterX / count : refSpan * 0.5;
+  const anchorY = count > 0 ? sumCenterY / count : refSpan * 0.5;
+  const fitScale = Math.max(0.01, boxSizePx) / refSpan;
+  return { refSpan, anchorX, anchorY, fitScale };
+}
+
+export interface IconSheetGridPlan {
+  cols: number;
+  rows: number;
+  reason: 'manual' | 'strip_3x1' | 'strip_2x1' | 'manual_cols' | 'manual_rows' | 'standard_cell' | 'fallback';
+}
+
+/**
+ * Espejo puro de la heurística de rejilla en `pulse_core::icon_sheet::slice_by_grid_or_gutters`:
+ * deduce columnas y filas para tiras 2x1/3x1, grids estándar (`iconGrid.png`) o ajustes manuales.
+ */
+export function planIconSheetGrid(
+  sheetWidth: number,
+  sheetHeight: number,
+  manualCols?: number,
+  manualRows?: number,
+): IconSheetGridPlan {
+  const safeW = Math.max(1, Math.trunc(sheetWidth));
+  const safeH = Math.max(1, Math.trunc(sheetHeight));
+  const colsOpt = manualCols && manualCols > 0 ? Math.min(32, Math.trunc(manualCols)) : undefined;
+  const rowsOpt = manualRows && manualRows > 0 ? Math.min(32, Math.trunc(manualRows)) : undefined;
+
+  if (colsOpt !== undefined && rowsOpt !== undefined) {
+    return { cols: colsOpt, rows: rowsOpt, reason: 'manual' };
+  }
+
+  const ratio = safeW / safeH;
+  if (colsOpt === undefined && rowsOpt === undefined) {
+    if (ratio >= 2.75 && ratio <= 3.35 && safeW % 3 === 0) {
+      return { cols: 3, rows: 1, reason: 'strip_3x1' };
+    }
+    if (ratio >= 1.85 && ratio <= 2.35 && safeW % 2 === 0) {
+      return { cols: 2, rows: 1, reason: 'strip_2x1' };
+    }
+  }
+
+  if (colsOpt !== undefined) {
+    const cellW = safeW / Math.max(1, colsOpt);
+    const rows = Math.max(1, Math.min(32, Math.round(safeH / Math.max(1, cellW))));
+    return { cols: colsOpt, rows, reason: 'manual_cols' };
+  }
+  if (rowsOpt !== undefined) {
+    const cellH = safeH / Math.max(1, rowsOpt);
+    const cols = Math.max(1, Math.min(32, Math.round(safeW / Math.max(1, cellH))));
+    return { cols, rows: rowsOpt, reason: 'manual_rows' };
+  }
+
+  for (const cell of [150, 128, 160, 256, 200, 100]) {
+    if (safeW >= cell && safeH >= cell && safeW % cell === 0 && safeH % cell === 0) {
+      const cols = safeW / cell;
+      const rows = safeH / cell;
+      if (cols * rows >= 2 && cols <= 24 && rows <= 24) {
+        return { cols, rows, reason: 'standard_cell' };
+      }
+    }
+  }
+
+  const fallbackCols =
+    ratio >= 1.5
+      ? Math.max(2, Math.min(8, Math.round(ratio * 2)))
+      : safeW >= 256 && safeH >= 256 && Math.abs(ratio - 1) < 0.2
+        ? 2
+        : 1;
+  const fallbackRows =
+    safeH >= 256 && fallbackCols === 2 && Math.abs(ratio - 1) < 0.2
+      ? 2
+      : ratio < 0.7
+        ? 2
+        : 1;
+  return { cols: fallbackCols, rows: fallbackRows, reason: 'fallback' };
+}
+
+export type HealthIconState = 'normal' | 'losing' | 'winning';
+
+export interface HealthBarIconsSelection {
+  opponentState: HealthIconState;
+  playerState: HealthIconState;
+}
+
+/**
+ * Espejo puro de la lógica de 3 estados en `GameplayHudOverlay.kt` para los íconos del HUD:
+ * jugador pierde `< 0.20` y gana `> 0.80`; oponente pierde `> 0.80` y gana `< 0.20`.
+ */
+export function selectHealthBarIcons(health: number): HealthBarIconsSelection {
+  const h = Number.isFinite(health) ? Math.max(0, Math.min(1, health)) : 0.5;
+  const opponentState: HealthIconState =
+    h > 0.8 ? 'losing' : h < 0.2 ? 'winning' : 'normal';
+  const playerState: HealthIconState =
+    h < 0.2 ? 'losing' : h > 0.8 ? 'winning' : 'normal';
+  return { opponentState, playerState };
 }
 
 

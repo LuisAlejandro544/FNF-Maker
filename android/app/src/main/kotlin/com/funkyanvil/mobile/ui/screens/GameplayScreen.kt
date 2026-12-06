@@ -92,6 +92,7 @@ fun GameplayScreen(
     fallbackOpponentId: String?,
     entityNormalIcons: Map<String, ImageBitmap>,
     entityLosingIcons: Map<String, ImageBitmap>,
+    entityWinningIcons: Map<String, ImageBitmap> = emptyMap(),
     defaultPlayerNormalIcon: ImageBitmap?,
     defaultPlayerLosingIcon: ImageBitmap?,
     defaultOpponentNormalIcon: ImageBitmap?,
@@ -335,15 +336,25 @@ fun GameplayScreen(
                     }
                 }
 
-                if (frameState.splashEventId != splashPool.lastEventId) {
+                if (frameState.splashEventId == 0 && splashPool.lastEventId != 0) {
+                    splashPool.lastEventId = 0
+                    splashPool.clear()
+                } else if (frameState.splashEventId != 0 && frameState.splashEventId != splashPool.lastEventId) {
                     splashPool.lastEventId = frameState.splashEventId
-                    val slot = splashPool.slots[splashPool.cursor and 7]
-                    slot.variantIndex = splashPool.cursor
-                    splashPool.cursor += 1
-                    slot.active = true
-                    slot.lane = frameState.splashLane.coerceIn(0, 3)
-                    slot.startNano = nowNs
-                    slot.angleOffset = ((splashPool.cursor * 37) % 60 - 30).toFloat()
+                    val mask = (frameState.splashLanesMask and 0xF).let { m ->
+                        if (m != 0) m else (1 shl frameState.splashLane.coerceIn(0, 3))
+                    }
+                    for (lane in 0..3) {
+                        if ((mask and (1 shl lane)) != 0) {
+                            val slot = splashPool.slots[splashPool.cursor and 7]
+                            slot.variantIndex = splashPool.cursor
+                            splashPool.cursor += 1
+                            slot.active = true
+                            slot.lane = lane
+                            slot.startNano = nowNs
+                            slot.angleOffset = ((splashPool.cursor * 37) % 60 - 30).toFloat()
+                        }
+                    }
                 }
 
                 val vw = frameState.virtualWidth.coerceAtLeast(1f)
@@ -432,6 +443,7 @@ fun GameplayScreen(
                 fallbackOpponentId = fallbackOpponentId,
                 entityNormalIcons = entityNormalIcons,
                 entityLosingIcons = entityLosingIcons,
+                entityWinningIcons = entityWinningIcons,
                 defaultPlayerNormalIcon = defaultPlayerNormalIcon,
                 defaultPlayerLosingIcon = defaultPlayerLosingIcon,
                 defaultOpponentNormalIcon = defaultOpponentNormalIcon,

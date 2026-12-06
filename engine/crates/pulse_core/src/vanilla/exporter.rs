@@ -333,6 +333,21 @@ pub fn export_project_vanilla_mod(
                 ent.icon_losing_path = None;
             }
         }
+
+        if let Some(icon_w) = ent.icon_winning_path.clone() {
+            if icon_w.is_file() {
+                let rel = stage_binary_asset(
+                    &icon_w,
+                    "assets/icons",
+                    &format!("{}_winning", ent_stem),
+                    "icon",
+                    true,
+                )?;
+                ent.icon_winning_path = Some(PathBuf::from(rel));
+            } else {
+                ent.icon_winning_path = None;
+            }
+        }
     }
 
     // 2b. Recursos de cuenta regresiva ("2 / Ready?", "1 / Set?", "¡YA! / Go"): imagen, XML opcional y voz/SFX

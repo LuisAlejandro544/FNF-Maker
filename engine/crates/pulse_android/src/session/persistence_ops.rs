@@ -126,6 +126,9 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
         if let Some(p) = &ent.icon_losing_path {
             out.insert(normalize_path_key(p));
         }
+        if let Some(p) = &ent.icon_winning_path {
+            out.insert(normalize_path_key(p));
+        }
     }
     for cd in &project.countdown.slots {
         if let Some(p) = &cd.image_path {
@@ -645,6 +648,7 @@ impl EngineSession {
         self.compiled_countdown_paths.clear();
         self.compiled_icon_normal_paths.clear();
         self.compiled_icon_losing_paths.clear();
+        self.compiled_icon_winning_paths.clear();
         self.compiled_splash_path = None;
         self.compiled_health_bar_path = None;
         self.last_compile_report = None;
@@ -679,6 +683,7 @@ impl EngineSession {
         self.compiled_countdown_paths.clear();
         self.compiled_icon_normal_paths.clear();
         self.compiled_icon_losing_paths.clear();
+        self.compiled_icon_winning_paths.clear();
         self.compiled_splash_path = None;
         self.compiled_health_bar_path = None;
         self.last_compile_report = None;
@@ -750,6 +755,7 @@ impl EngineSession {
             rewrite_prefix_if_matched(&mut ent.raw_image_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut ent.icon_normal_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut ent.icon_losing_path, &old_assets_dir, &new_assets_dir);
+            rewrite_prefix_if_matched(&mut ent.icon_winning_path, &old_assets_dir, &new_assets_dir);
         }
         for cd in &mut cloned.countdown.slots {
             rewrite_prefix_if_matched(&mut cd.image_path, &old_tex_dir, &new_tex_dir);
@@ -819,6 +825,7 @@ impl EngineSession {
         self.compiled_countdown_paths.clear();
         self.compiled_icon_normal_paths.clear();
         self.compiled_icon_losing_paths.clear();
+        self.compiled_icon_winning_paths.clear();
         self.compiled_splash_path = None;
         self.compiled_health_bar_path = None;
         self.last_compile_report = None;
@@ -855,6 +862,7 @@ impl EngineSession {
             self.compiled_countdown_paths.clear();
             self.compiled_icon_normal_paths.clear();
             self.compiled_icon_losing_paths.clear();
+            self.compiled_icon_winning_paths.clear();
             self.compiled_splash_path = None;
             self.compiled_health_bar_path = None;
             self.last_compile_report = None;
@@ -983,6 +991,7 @@ impl EngineSession {
         self.compiled_countdown_paths.clear();
         self.compiled_icon_normal_paths.clear();
         self.compiled_icon_losing_paths.clear();
+        self.compiled_icon_winning_paths.clear();
         self.compiled_splash_path = None;
         self.compiled_health_bar_path = None;
         self.last_compile_report = None;

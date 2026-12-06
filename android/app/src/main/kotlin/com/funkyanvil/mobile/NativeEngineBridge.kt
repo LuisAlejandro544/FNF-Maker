@@ -369,6 +369,21 @@ object NativeEngineBridge {
     ): String
 
     @JvmStatic
+    external fun nativeImportCharacterIconSlot(
+        entityId: String,
+        slot: Int,
+        path: String
+    ): String
+
+    @JvmStatic
+    external fun nativeSliceIconSheet(
+        imagePath: String,
+        xmlPath: String,
+        cols: Int,
+        rows: Int
+    ): String
+
+    @JvmStatic
     external fun nativeClearCharacterIcons(entityId: String): String
 
     @JvmStatic

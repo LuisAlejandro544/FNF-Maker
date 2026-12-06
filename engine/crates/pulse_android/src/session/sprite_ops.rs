@@ -464,6 +464,15 @@ impl EngineSession {
         is_losing: bool,
         path: PathBuf,
     ) -> String {
+        self.import_character_icon_slot(entity_id, if is_losing { 1 } else { 0 }, path)
+    }
+
+    pub fn import_character_icon_slot(
+        &mut self,
+        entity_id: &str,
+        slot: i32,
+        path: PathBuf,
+    ) -> String {
         if !path.is_file() {
             return self.err_response("Archivo de ícono no encontrado");
         }
@@ -473,7 +482,12 @@ impl EngineSession {
         if read_sprite_dimensions(&path).is_none() {
             return self.err_response("Archivo de ícono inválido o corrupto");
         }
-        let stem_hint = format!("{}_{}", entity_id, if is_losing { "losing" } else { "normal" });
+        let (slot_key, label_es) = match slot {
+            1 => ("losing", "Ícono en estado perdiendo asignado"),
+            2 => ("winning", "Ícono bonus ganando (>80%) asignado"),
+            _ => ("normal", "Ícono normal de personaje asignado"),
+        };
+        let stem_hint = format!("{}_{}", entity_id, slot_key);
         let adopted_path = match self.adopt_permanent_asset(&path, "icons", &stem_hint) {
             Ok(p) => p,
             Err(e) => return self.err_response(e),
@@ -481,32 +495,90 @@ impl EngineSession {
 
         let mut old_icon: Option<PathBuf> = None;
         if let Some(ent) = self.project.stage.find_mut(entity_id) {
-            if is_losing {
-                old_icon = ent.icon_losing_path.take();
-                ent.icon_losing_path = Some(adopted_path);
-            } else {
-                old_icon = ent.icon_normal_path.take();
-                ent.icon_normal_path = Some(adopted_path);
+            match slot {
+                1 => {
+                    old_icon = ent.icon_losing_path.take();
+                    ent.icon_losing_path = Some(adopted_path);
+                }
+                2 => {
+                    old_icon = ent.icon_winning_path.take();
+                    ent.icon_winning_path = Some(adopted_path);
+                }
+                _ => {
+                    old_icon = ent.icon_normal_path.take();
+                    ent.icon_normal_path = Some(adopted_path);
+                }
             }
         }
         self.remove_managed_asset_if_unreferenced(old_icon.as_deref());
         self.invalidate_compiled_bundle();
         self.save_active_project_now();
-        self.ok_response(if is_losing {
-            "Ícono en estado perdiendo asignado"
-        } else {
-            "Ícono normal de personaje asignado"
-        })
+        self.ok_response(label_es)
+    }
+
+    pub fn slice_icon_sheet(
+        &self,
+        image_path: PathBuf,
+        xml_path: Option<PathBuf>,
+        cols: i32,
+        rows: i32,
+    ) -> String {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(1);
+        let slices_root = self.cache_dir.join("icon_sheet_slices");
+        // Limpiar sesiones previas de recorte para no acumular miniaturas temporales en caché
+        let _ = std::fs::remove_dir_all(&slices_root);
+        let out_dir = slices_root.join(format!("sheet_{}", stamp));
+
+        let manual_cols = (cols > 0).then_some(cols as usize);
+        let manual_rows = (rows > 0).then_some(rows as usize);
+
+        match pulse_core::slice_icon_sheet_to_dir(
+            &image_path,
+            xml_path.as_deref(),
+            manual_cols,
+            manual_rows,
+            &out_dir,
+        ) {
+            Ok(res) => serde_json::to_string(&res).unwrap_or_else(|e| {
+                format!(
+                    "{{\"ok\":false,\"message\":\"Error serializando recortes: {}\",\"items\":[]}}",
+                    e
+                )
+            }),
+            Err(err) => {
+                let empty = pulse_core::IconSheetSliceResult {
+                    ok: false,
+                    message: err,
+                    sheet_width: 0,
+                    sheet_height: 0,
+                    detected_cols: 0,
+                    detected_rows: 0,
+                    used_xml: xml_path.is_some(),
+                    items: Vec::new(),
+                };
+                serde_json::to_string(&empty)
+                    .unwrap_or_else(|_| "{\"ok\":false,\"message\":\"Error recortando hoja\",\"items\":[]}".to_string())
+            }
+        }
     }
 
     pub fn clear_character_icons(&mut self, entity_id: &str) -> String {
-        let (old_normal, old_losing) = if let Some(ent) = self.project.stage.find_mut(entity_id) {
-            (ent.icon_normal_path.take(), ent.icon_losing_path.take())
-        } else {
-            return self.err_response("Personaje no encontrado en el escenario");
-        };
+        let (old_normal, old_losing, old_winning) =
+            if let Some(ent) = self.project.stage.find_mut(entity_id) {
+                (
+                    ent.icon_normal_path.take(),
+                    ent.icon_losing_path.take(),
+                    ent.icon_winning_path.take(),
+                )
+            } else {
+                return self.err_response("Personaje no encontrado en el escenario");
+            };
         self.remove_managed_asset_if_unreferenced(old_normal.as_deref());
         self.remove_managed_asset_if_unreferenced(old_losing.as_deref());
+        self.remove_managed_asset_if_unreferenced(old_winning.as_deref());
         self.invalidate_compiled_bundle();
         self.save_active_project_now();
         self.ok_response("Íconos SVG predeterminados restaurados")

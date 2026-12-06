@@ -23,6 +23,7 @@ pub(super) fn process_chart_notes(
 ) -> (u8, u8, bool, bool) {
     let mut player_holding_mask: u8 = 0;
     let mut opp_holding_mask: u8 = 0;
+    let mut tick_splash_mask: u8 = 0;
     let mut any_recent_miss = false;
     let mut triggered_instakill = false;
 
@@ -205,8 +206,7 @@ pub(super) fn process_chart_notes(
                         let effective_diff = if bot_should_hit { 0.0 } else { abs_diff };
                         let (mut pts, rating_code, label, acc_weight) =
                             if effective_diff <= HIT_WINDOW_SICK_MS {
-                                session.splash_event_id = session.splash_event_id.wrapping_add(1);
-                                session.splash_lane = lane_idx as u8;
+                                tick_splash_mask |= 1u8 << ((lane_idx as u8) & 0x3);
                                 (350, 1u8, "¡Sick!", 100.0)
                             } else if effective_diff <= HIT_WINDOW_GOOD_MS {
                                 (200, 2u8, "¡Good!", 75.0)
@@ -294,6 +294,13 @@ pub(super) fn process_chart_notes(
             }
             NotePlayState::Hit | NotePlayState::Missed => {}
         }
+    }
+
+    if tick_splash_mask != 0 {
+        let next_id = session.splash_event_id.wrapping_add(1);
+        session.splash_event_id = if next_id == 0 { 1 } else { next_id };
+        session.splash_lanes_mask = tick_splash_mask & 0xF;
+        session.splash_lane = tick_splash_mask.trailing_zeros() as u8;
     }
 
     (

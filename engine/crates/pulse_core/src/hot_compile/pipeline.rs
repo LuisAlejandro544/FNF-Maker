@@ -367,6 +367,7 @@ where
         compiled_countdown_paths: aux_result.countdown_paths,
         compiled_icon_normal_paths: aux_result.icon_normal_paths,
         compiled_icon_losing_paths: aux_result.icon_losing_paths,
+        compiled_icon_winning_paths: aux_result.icon_winning_paths,
         compiled_splash_path: aux_result.splash_path,
         compiled_health_bar_path: aux_result.health_bar_path,
         timeline_windows,

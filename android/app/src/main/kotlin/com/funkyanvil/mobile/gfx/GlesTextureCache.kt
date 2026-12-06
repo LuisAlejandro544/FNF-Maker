@@ -24,7 +24,8 @@ internal class CachedBitmapTexture(
     val height: Int,
     val generationId: Int,
     val bitmapRef: WeakReference<Bitmap>,
-    var lastFrameUsed: Long
+    var lastFrameUsed: Long,
+    var currentLinearFilter: Boolean = true
 )
 
 internal class CachedTextTexture(
@@ -76,7 +77,7 @@ internal class GlesTextureCache(
         }
     }
 
-    fun getOrUploadBitmap(imageBitmap: ImageBitmap?): CachedBitmapTexture? {
+    fun getOrUploadBitmap(imageBitmap: ImageBitmap?, antialiasing: Boolean = true): CachedBitmapTexture? {
         if (imageBitmap == null) return null
         val androidBmp = try {
             imageBitmap.asAndroidBitmap()
@@ -96,6 +97,13 @@ internal class GlesTextureCache(
                 !tracked.isRecycled &&
                 existing.generationId == genId
             ) {
+                if (existing.currentLinearFilter != antialiasing) {
+                    val filter = if (antialiasing) GLES20.GL_LINEAR else GLES20.GL_NEAREST
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, existing.texId)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, filter)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, filter)
+                    existing.currentLinearFilter = antialiasing
+                }
                 existing.lastFrameUsed = frameCounter
                 return existing
             }
@@ -103,7 +111,7 @@ internal class GlesTextureCache(
             bitmapTextures.remove(identityKey)
         }
 
-        val texId = uploadBitmapToGl(androidBmp)
+        val texId = uploadBitmapToGl(androidBmp, antialiasing)
         if (texId == 0) return null
         val entry = CachedBitmapTexture(
             texId = texId,
@@ -111,7 +119,8 @@ internal class GlesTextureCache(
             height = androidBmp.height,
             generationId = genId,
             bitmapRef = WeakReference(androidBmp),
-            lastFrameUsed = frameCounter
+            lastFrameUsed = frameCounter,
+            currentLinearFilter = antialiasing
         )
         bitmapTextures[identityKey] = entry
         return entry
@@ -175,7 +184,7 @@ internal class GlesTextureCache(
         }
     }
 
-    private fun uploadBitmapToGl(bmp: Bitmap): Int {
+    private fun uploadBitmapToGl(bmp: Bitmap, antialiasing: Boolean = true): Int {
         val maxSide = max(bmp.width, bmp.height)
         var uploadBmp = bmp
         var tempScaled: Bitmap? = null
@@ -199,10 +208,11 @@ internal class GlesTextureCache(
             // Limpiar errores previos
         }
 
+        val glFilter = if (antialiasing) GLES20.GL_LINEAR else GLES20.GL_NEAREST
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, glFilter)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, glFilter)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
 

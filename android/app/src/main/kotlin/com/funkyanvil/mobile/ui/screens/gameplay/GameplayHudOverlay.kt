@@ -111,6 +111,7 @@ internal fun BoxScope.GameplayHealthBarAndStats(
     fallbackOpponentId: String?,
     entityNormalIcons: Map<String, ImageBitmap>,
     entityLosingIcons: Map<String, ImageBitmap>,
+    entityWinningIcons: Map<String, ImageBitmap> = emptyMap(),
     defaultPlayerNormalIcon: ImageBitmap?,
     defaultPlayerLosingIcon: ImageBitmap?,
     defaultOpponentNormalIcon: ImageBitmap?,
@@ -241,17 +242,19 @@ internal fun BoxScope.GameplayHealthBarAndStats(
 
                 val plrNormal = activePlayerId?.let { entityNormalIcons[it] } ?: defaultPlayerNormalIcon
                 val plrLosing = activePlayerId?.let { entityLosingIcons[it] } ?: defaultPlayerLosingIcon
+                val plrWinning = activePlayerId?.let { entityWinningIcons[it] }
                 val oppNormal = activeOpponentId?.let { entityNormalIcons[it] } ?: defaultOpponentNormalIcon
                 val oppLosing = activeOpponentId?.let { entityLosingIcons[it] } ?: defaultOpponentLosingIcon
+                val oppWinning = activeOpponentId?.let { entityWinningIcons[it] }
 
                 val beatImpact = (1f - frameState.beatPhase).coerceIn(0f, 1f)
                 val iconSize = 42.dp.toPx() * (1f + 0.14f * beatImpact * beatImpact)
                 val iconCy = barTop + barH * 0.5f
 
-                val oppBmp = if (clampedHealth > 0.80f) {
-                    oppLosing ?: oppNormal
-                } else {
-                    oppNormal
+                val oppBmp = when {
+                    clampedHealth > 0.80f -> oppLosing ?: oppNormal
+                    clampedHealth < 0.20f -> oppWinning ?: oppNormal
+                    else -> oppNormal
                 }
                 if (oppBmp != null) {
                     val oppCx = (splitX - iconSize * 0.48f).coerceIn(iconSize * 0.45f, size.width - iconSize * 0.9f)
@@ -263,10 +266,10 @@ internal fun BoxScope.GameplayHealthBarAndStats(
                     )
                 }
 
-                val plrBmp = if (clampedHealth < 0.20f) {
-                    plrLosing ?: plrNormal
-                } else {
-                    plrNormal
+                val plrBmp = when {
+                    clampedHealth < 0.20f -> plrLosing ?: plrNormal
+                    clampedHealth > 0.80f -> plrWinning ?: plrNormal
+                    else -> plrNormal
                 }
                 if (plrBmp != null) {
                     val plrCx = (splitX + iconSize * 0.48f).coerceIn(iconSize * 0.9f, size.width - iconSize * 0.45f)

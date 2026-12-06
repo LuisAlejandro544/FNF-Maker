@@ -120,6 +120,42 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImpor
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportCharacterIconSlot<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    entity_id: JString<'local>,
+    slot: jint,
+    path: JString<'local>,
+) -> JString<'local> {
+    let eid = read_str(&mut env, &entity_id);
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session()
+        .lock()
+        .import_character_icon_slot(&eid, slot, p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSliceIconSheet<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    image_path: JString<'local>,
+    xml_path: JString<'local>,
+    cols: jint,
+    rows: jint,
+) -> JString<'local> {
+    let img = PathBuf::from(read_str(&mut env, &image_path));
+    let xml_raw = read_str(&mut env, &xml_path);
+    let xml_opt = (!xml_raw.trim().is_empty()).then(|| PathBuf::from(xml_raw));
+    let json = session()
+        .lock()
+        .slice_icon_sheet(img, xml_opt, cols, rows);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearCharacterIcons<'local>(
     mut env: JNIEnv<'local>,
     _cls: JClass<'local>,

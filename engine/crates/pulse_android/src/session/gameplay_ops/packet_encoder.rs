@@ -272,6 +272,7 @@ impl EngineSession {
                 rating_event_id: 0,
                 splash_event_id: 0,
                 splash_lane: 0,
+                splash_lanes_mask: 0,
                 hud_visible: true,
                 hud_opacity: 1.0,
                 hud_zoom: 1.0,
@@ -493,6 +494,7 @@ impl EngineSession {
             rating_event_id: session.rating_event_id,
             splash_event_id: session.splash_event_id,
             splash_lane: session.splash_lane,
+            splash_lanes_mask: session.splash_lanes_mask,
             hud_visible: session.hud_visible,
             hud_opacity: session.hud_opacity,
             hud_zoom: session.hud_zoom,
@@ -845,12 +847,12 @@ impl EngineSession {
         flags |= (blackout_u8 & 0xFF) << 16;
         flags |= (arrows_inv_u8 & 0xFF) << 24;
 
-        let mut masks = (sim.player_holding_mask as u32)
-            | ((sim.opp_holding_mask as u32) << 8)
+        let mut masks = ((sim.player_holding_mask as u32) & 0xF)
+            | (((sim.opp_holding_mask as u32) & 0xF) << 8)
             | (((session.last_rating_code as u32) & 0xF) << 16)
-            | (((session.splash_lane as u32) & 0xF) << 20);
+            | (((session.splash_lanes_mask as u32) & 0xF) << 20);
         if has_hb_packet {
-            masks |= 1 << 22;
+            masks |= 1 << 15;
         }
         if has_video_packet {
             masks |= 1 << 24;
