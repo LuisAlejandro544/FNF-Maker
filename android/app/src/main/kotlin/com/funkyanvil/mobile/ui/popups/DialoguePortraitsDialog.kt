@@ -1,6 +1,7 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/popups/DialoguePortraitsDialog.kt
 // Propósito: Ventana emergente modular para gestionar los retratos de diálogo importados en formato
-// Psych Engine (`characters/*.json` con `animations`, `position`, `scale`, `flip_x`, `image`) o
+// Psych Engine (`characters/*.json` con `animations`, `position`, `scale`, `flip_x`, `image`),
+// V-Slice (`data/dialogue/speakers/*.json` con `assetPath`, `offsets`, `prefix`) o
 // Codename Engine (`<character>` `.xml`) junto con su hoja `.png`/`.webp` y atlas Sparrow `.xml`.
 
 package com.funkyanvil.mobile.ui.popups
@@ -121,7 +122,7 @@ fun DialoguePortraitsDialog(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Importa el .json/.xml de retrato (Psych Engine / Codename) junto con su imagen .png/.webp y atlas Sparrow .xml.",
+                            text = "Importa el .json/.xml de retrato (Psych, V-Slice speakers/*.json o Codename <character>.xml) junto con su .png/.webp y atlas Sparrow .xml.",
                             color = StudioColors.TextMuted,
                             fontSize = 10.5.sp,
                             maxLines = 1,

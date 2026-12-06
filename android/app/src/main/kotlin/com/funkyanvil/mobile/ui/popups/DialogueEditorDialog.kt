@@ -191,7 +191,7 @@ fun DialogueEditorDialog(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Compatible con Psych (.json), V-Slice (.json) y Codename (.xml). Si está desactivado, la canción inicia directo.",
+                            text = "Compatible con Psych (.json/.txt), V-Slice (conversations/speakers .json) y Codename (.xml). Si está desactivado, la canción inicia directo.",
                             color = StudioColors.TextMuted,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -288,7 +288,7 @@ fun DialogueEditorDialog(
                         ) {
                             Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Importar .json/.xml", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Text("Importar .json/.xml/.txt", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
 
                         OutlinedButton(
@@ -419,7 +419,7 @@ fun DialogueEditorDialog(
                                             fontSize = 13.sp
                                         )
                                         Text(
-                                            text = "Importa dialogue.json (Psych / V-Slice), dialogue.xml (Codename) o redacta líneas manualmente en el panel derecho.",
+                                            text = "Importa dialogue.json/.txt (Psych), conversations/*.json o speakers/*.json (V-Slice), dialogue.xml (Codename) o redacta líneas manualmente en el panel derecho.",
                                             color = StudioColors.TextMuted,
                                             fontSize = 11.sp
                                         )
@@ -658,7 +658,7 @@ fun DialogueEditorDialog(
                             }
 
                             if (dialogue.portraits.isNotEmpty()) {
-                                Text("Retrato de diálogo (Psych / Codename):", color = StudioColors.TextMuted, fontSize = 10.5.sp)
+                                Text("Retrato de diálogo (Psych / V-Slice / Codename):", color = StudioColors.TextMuted, fontSize = 10.5.sp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()

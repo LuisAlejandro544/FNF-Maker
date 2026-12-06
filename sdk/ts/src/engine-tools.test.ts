@@ -4080,6 +4080,76 @@ test('parseDialoguePortraitFile and resolvePortraitFramesByPrefix support Psych 
   assert.deepEqual(resolved, ['BF0000', 'BF0001', 'BF0002']);
 });
 
+test('parseDialogueFile and parseDialoguePortraitFile handle V-Slice text arrays, nested wrappers, single line, .txt, and V-Slice speakers', () => {
+  const vsliceTextArrRaw = JSON.stringify({
+    version: '1.0.0',
+    conversation: {
+      events: [
+        {
+          speaker: { id: 'sans', name: 'Sans' },
+          speakerAnimation: 'talk',
+          box: 'normal',
+          text: ['eya.', 'que buen dia hace afuera.'],
+        },
+      ],
+    },
+  });
+  const parsedArr = parseDialogueFile(vsliceTextArrRaw);
+  assert.equal(parsedArr.sourceFormat, 'vslice');
+  assert.equal(parsedArr.lines.length, 2);
+  assert.equal(parsedArr.lines[0].speaker, 'sans');
+  assert.equal(parsedArr.lines[0].text, 'eya.');
+  assert.equal(parsedArr.lines[1].text, 'que buen dia hace afuera.');
+
+  const singleObj = parseDialogueFile(JSON.stringify({ speaker: 'sans', text: 'preparate.' }));
+  assert.equal(singleObj.lines.length, 1);
+  assert.equal(singleObj.lines[0].speaker, 'sans');
+  assert.equal(singleObj.lines[0].text, 'preparate.');
+
+  const colonTxt = parseDialogueFile(':dad:¿Listo?\n:bf:¡Beep boop!');
+  assert.equal(colonTxt.sourceFormat, 'psych');
+  assert.equal(colonTxt.lines.length, 2);
+  assert.equal(colonTxt.lines[0].speaker, 'dad');
+  assert.equal(colonTxt.lines[1].side, 'right');
+  assert.equal(colonTxt.lines[1].text, '¡Beep boop!');
+
+  assert.throws(
+    () => parseDialogueFile(JSON.stringify({ song: { song: 'Test', notes: [] } })),
+    /chart de notas/i,
+  );
+
+  const vsliceSpeaker = parseDialoguePortraitFile(
+    JSON.stringify({
+      version: '1.0.0',
+      name: 'Sans',
+      assetPath: 'dialogue/speakers/sans',
+      offsets: [20, -15],
+      scale: 1.4,
+      isPixel: true,
+      animations: [
+        {
+          name: 'talk',
+          prefix: 'sans talk',
+          frameRate: 18,
+          offsets: [2, -4],
+          looped: true,
+        },
+      ],
+    }),
+    'sans',
+  );
+  assert.equal(vsliceSpeaker.sourceFormat, 'vslice');
+  assert.equal(vsliceSpeaker.id, 'sans');
+  assert.equal(vsliceSpeaker.displayName, 'Sans');
+  assert.equal(vsliceSpeaker.imageStem, 'sans');
+  assert.deepEqual(vsliceSpeaker.position, [20, -15]);
+  assert.equal(vsliceSpeaker.noAntialiasing, true);
+  assert.equal(vsliceSpeaker.animations.length, 1);
+  assert.equal(vsliceSpeaker.animations[0].idleName, 'sans talk');
+  assert.equal(vsliceSpeaker.animations[0].loopName, 'sans talk');
+  assert.equal(vsliceSpeaker.animations[0].fps, 18);
+});
+
 test('decodeBinaryGameplayFrame decodes BFGP trailing dialogue payload inside hasHudStrings', () => {
   const enc = new TextEncoder();
   const hudEmpty = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(0), new Uint8Array(0)];

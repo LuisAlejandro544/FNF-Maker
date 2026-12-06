@@ -102,10 +102,10 @@ impl EngineSession {
                     let hint = path_stem_hint(&path);
                     if let Ok(parsed_portrait) = parse_dialogue_portrait_str(&raw, &hint) {
                         let display_name = friendly_import_name(&path);
-                        let fmt_label = if parsed_portrait.source_format == "codename" {
-                            "Codename XML"
-                        } else {
-                            "Psych Engine"
+                        let fmt_label = match parsed_portrait.source_format.as_str() {
+                            "codename" => "Codename XML",
+                            "vslice" => "V-Slice Speaker",
+                            _ => "Psych Engine",
                         };
                         let anim_count = parsed_portrait.animations.len();
                         let saved_id =
@@ -122,7 +122,7 @@ impl EngineSession {
         }
     }
 
-    /// Importa un descriptor de retrato/personaje de diálogo (Psych Engine `.json` o Codename `.xml`).
+    /// Importa un descriptor de retrato/personaje de diálogo (Psych `.json`, V-Slice `speakers/*.json` o Codename `.xml`).
     pub fn import_dialogue_portrait_config(&mut self, portrait_id: &str, path: PathBuf) -> String {
         let raw = match std::fs::read_to_string(&path) {
             Ok(s) => s,
@@ -138,10 +138,10 @@ impl EngineSession {
             Err(e) => return self.err_response(e),
         };
         let anim_count = parsed.animations.len();
-        let fmt_label = if parsed.source_format == "codename" {
-            "Codename XML"
-        } else {
-            "Psych JSON"
+        let fmt_label = match parsed.source_format.as_str() {
+            "codename" => "Codename XML",
+            "vslice" => "V-Slice JSON",
+            _ => "Psych JSON",
         };
         let config_name = friendly_import_name(&path);
         let saved_id = self.upsert_parsed_portrait(parsed, portrait_id, config_name);

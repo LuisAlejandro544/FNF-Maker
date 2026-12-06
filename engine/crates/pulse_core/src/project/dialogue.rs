@@ -630,7 +630,10 @@ fn parse_codename_dialogue_xml(cleaned: &str) -> Result<(DialogueConfig, &'stati
         .map_err(|e| format!("XML de diálogo Codename inválido: {}", e))?;
     let root = doc.root_element();
     let root_name = root.tag_name().name().to_ascii_lowercase();
-    if root_name != "dialogue" && root_name != "conversation" {
+    if !matches!(
+        root_name.as_str(),
+        "dialogue" | "conversation" | "dialog" | "cutscene"
+    ) {
         return Err(format!(
             "Elemento raíz XML <{}> no reconocido para diálogo (esperado <dialogue>)",
             root.tag_name().name()
@@ -679,13 +682,17 @@ fn parse_codename_dialogue_xml(cleaned: &str) -> Result<(DialogueConfig, &'stati
     let mut lines: Vec<DialogueLine> = Vec::new();
     for node in root.children().filter(|n| n.is_element()) {
         let tag = node.tag_name().name().to_ascii_lowercase();
-        if tag != "line" && tag != "dialogueline" {
+        if !matches!(
+            tag.as_str(),
+            "line" | "dialogueline" | "say" | "entry" | "page" | "message" | "speech"
+        ) {
             continue;
         }
         let speaker = node
             .attribute("char")
             .or_else(|| node.attribute("speaker"))
             .or_else(|| node.attribute("portrait"))
+            .or_else(|| node.attribute("character"))
             .unwrap_or("dad")
             .trim()
             .to_string();
@@ -693,6 +700,7 @@ fn parse_codename_dialogue_xml(cleaned: &str) -> Result<(DialogueConfig, &'stati
             .attribute("text")
             .or_else(|| node.attribute("line"))
             .or_else(|| node.attribute("message"))
+            .or_else(|| node.attribute("content"))
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
@@ -770,25 +778,236 @@ fn parse_codename_dialogue_xml(cleaned: &str) -> Result<(DialogueConfig, &'stati
     Ok((cfg, "codename"))
 }
 
+const DIALOGUE_ARRAY_KEYS: &[&str] = &[
+    "dialogue",
+    "lines",
+    "conversation",
+    "conversations",
+    "entries",
+    "messages",
+    "dialogues",
+    "script",
+    "events",
+    "pages",
+    "steps",
+    "blocks",
+    "cutscene",
+    "nodes",
+    "items",
+    "chat",
+    "speech",
+    "speeches",
+    "scenes",
+    "story",
+    "sequence",
+    "talk",
+    "text",
+];
+
+const DIALOGUE_WRAPPER_KEYS: &[&str] = &[
+    "data",
+    "dialogue",
+    "conversation",
+    "cutscene",
+    "story",
+    "dialogueData",
+    "dialogue_data",
+    "config",
+    "info",
+    "meta",
+    "content",
+];
+
 fn find_dialogue_array<'a>(obj: &'a serde_json::Map<String, Value>) -> Option<&'a Vec<Value>> {
-    for key in [
-        "dialogue",
-        "lines",
-        "conversation",
-        "entries",
-        "messages",
-        "dialogues",
-        "script",
-    ] {
-        if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
+    for key in DIALOGUE_ARRAY_KEYS {
+        if let Some(arr) = obj.get(*key).and_then(|v| v.as_array()) {
             return Some(arr);
         }
     }
     None
 }
 
-/// Parsea automáticamente archivos de diálogo de **Psych Engine** (`.json`),
-/// **V-Slice** (`dialogue.json` / `conversation.json`), **Codename Engine** (`dialogue.xml`)
+fn extract_dialogue_array_recursive<'a>(
+    obj: &'a serde_json::Map<String, Value>,
+    depth: usize,
+) -> Option<(&'a Vec<Value>, &'a serde_json::Map<String, Value>)> {
+    if let Some(list) = find_dialogue_array(obj) {
+        return Some((list, obj));
+    }
+    if depth >= 3 {
+        return None;
+    }
+    for key in DIALOGUE_WRAPPER_KEYS {
+        if let Some(inner) = obj.get(*key).and_then(|v| v.as_object()) {
+            if let Some(found) = extract_dialogue_array_recursive(inner, depth + 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn extract_text_from_value(val: &Value) -> Option<String> {
+    match val {
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Value::Object(map) => {
+            for key in [
+                "text",
+                "line",
+                "message",
+                "content",
+                "str",
+                "body",
+                "value",
+                "en",
+                "es",
+                "txt",
+            ] {
+                if let Some(found) = map.get(key).and_then(extract_text_from_value) {
+                    return Some(found);
+                }
+            }
+            map.values().find_map(extract_text_from_value)
+        }
+        _ => None,
+    }
+}
+
+fn extract_speaker_from_value(val: Option<&Value>) -> Option<String> {
+    match val? {
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Value::Object(map) => {
+            for key in ["id", "name", "speaker", "portrait", "character", "displayName"] {
+                if let Some(Value::String(s)) = map.get(key) {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn extract_entry_text_list(obj: &serde_json::Map<String, Value>) -> Option<Vec<String>> {
+    for key in ["lines", "texts", "text", "messages", "pages", "linesList"] {
+        if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
+            let collected: Vec<String> = arr.iter().filter_map(extract_text_from_value).collect();
+            if !collected.is_empty() {
+                return Some(collected);
+            }
+        }
+    }
+    None
+}
+
+fn extract_entry_single_text(obj: &serde_json::Map<String, Value>) -> Option<String> {
+    for key in [
+        "text",
+        "line",
+        "message",
+        "content",
+        "str",
+        "body",
+        "value",
+        "dialog",
+        "dialogueText",
+        "dialogue_text",
+        "msg",
+        "caption",
+        "speech",
+        "say",
+        "subtitle",
+        "sentence",
+        "quote",
+        "txt",
+        "en",
+        "es",
+    ] {
+        if let Some(found) = obj.get(key).and_then(extract_text_from_value) {
+            return Some(found);
+        }
+    }
+    if let Some(dlg_val) = obj.get("dialogue") {
+        if !dlg_val.is_array() {
+            if let Some(found) = extract_text_from_value(dlg_val) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn parse_colon_txt_dialogue(cleaned: &str) -> Option<(DialogueConfig, &'static str)> {
+    let mut lines: Vec<DialogueLine> = Vec::new();
+    let mut colon_hits = 0usize;
+
+    for raw_line in cleaned.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix(':') {
+            if let Some((raw_spk, raw_txt)) = rest.split_once(':') {
+                let speaker = raw_spk.trim();
+                let text = raw_txt.trim();
+                if !text.is_empty() {
+                    let eff_speaker = if speaker.is_empty() { "dad" } else { speaker };
+                    let side = DialogueSide::infer_from_speaker(eff_speaker);
+                    let mut line = DialogueLine {
+                        speaker: eff_speaker.to_string(),
+                        display_name: humanize_speaker_name(eff_speaker),
+                        side,
+                        text: text.to_string(),
+                        expression: default_expression(),
+                        box_state: default_box_state(),
+                        speed: default_dialogue_speed(),
+                        sound: String::new(),
+                        portrait_entity_id: None,
+                    };
+                    line.sanitize();
+                    lines.push(line);
+                    colon_hits += 1;
+                }
+            }
+        }
+    }
+
+    if colon_hits == 0 || lines.is_empty() {
+        return None;
+    }
+
+    let mut cfg = DialogueConfig {
+        enabled: true,
+        skip_allowed: true,
+        box_style: default_box_state(),
+        source_format: Some("psych".to_string()),
+        source_name: None,
+        lines,
+        portraits: Vec::new(),
+    };
+    cfg.sanitize();
+    Some((cfg, "psych"))
+}
+
+/// Parsea automáticamente archivos de diálogo de **Psych Engine** (`.json` y `.txt`),
+/// **V-Slice** (`conversations/*.json` / `dialogue.json`), **Codename Engine** (`dialogue.xml`)
 /// o el formato nativo de **FunkyAnvil**.
 pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), String> {
     let cleaned = raw.trim_start_matches('\u{feff}').trim();
@@ -798,27 +1017,38 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
     if cleaned.starts_with('<') {
         return parse_codename_dialogue_xml(cleaned);
     }
+    if !cleaned.starts_with('{') && !cleaned.starts_with('[') {
+        if let Some(parsed_txt) = parse_colon_txt_dialogue(cleaned) {
+            return Ok(parsed_txt);
+        }
+    }
 
     let root = parse_lenient_json(cleaned)?;
 
-    let (arr, root_obj) = if let Some(list) = root.as_array() {
-        (list, None)
-    } else if let Some(obj) = root.as_object() {
-        if let Some(list) = find_dialogue_array(obj) {
-            (list, Some(obj))
-        } else if let Some(inner_obj) = obj.get("data").and_then(|v| v.as_object()) {
-            let list = find_dialogue_array(inner_obj).ok_or_else(|| {
-                "JSON de diálogo inválido: falta el arreglo 'dialogue' o 'lines'".to_string()
-            })?;
-            (list, Some(inner_obj))
+    let mut single_line_storage: Option<Vec<Value>> = None;
+    let (arr, root_obj): (&Vec<Value>, Option<&serde_json::Map<String, Value>>) =
+        if let Some(list) = root.as_array() {
+            (list, None)
+        } else if let Some(obj) = root.as_object() {
+            if let Some((list, holder)) = extract_dialogue_array_recursive(obj, 0) {
+                (list, Some(holder))
+            } else if extract_entry_single_text(obj).is_some()
+                || extract_entry_text_list(obj).is_some()
+            {
+                single_line_storage = Some(vec![root.clone()]);
+                (single_line_storage.as_ref().unwrap(), Some(obj))
+            } else if obj.get("song").is_some() || obj.get("notes").is_some() {
+                return Err(
+                    "Este archivo parece un chart de notas, no un diálogo (impórtalo en Chart -> Importar)".to_string(),
+                );
+            } else {
+                return Err(
+                    "JSON de diálogo inválido: falta el arreglo 'dialogue', 'lines' o 'conversation'".to_string(),
+                );
+            }
         } else {
-            return Err(
-                "JSON de diálogo inválido: falta el arreglo 'dialogue' o 'lines'".to_string(),
-            );
-        }
-    } else {
-        return Err("Formato JSON de diálogo no reconocido".to_string());
-    };
+            return Err("Formato JSON de diálogo no reconocido".to_string());
+        };
 
     let has_vslice_root = root_obj.is_some_and(|o| o.contains_key("version"));
     let has_vslice_entry = arr.iter().any(|item| {
@@ -827,6 +1057,7 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
                 || o.contains_key("speakerAnimation")
                 || o.contains_key("lines")
                 || o.contains_key("boxAnimation")
+                || o.get("text").is_some_and(|v| v.is_array())
         })
     });
     let has_native_entry = root_obj.is_some_and(|o| o.contains_key("skipAllowed"))
@@ -882,20 +1113,24 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
         let Some(obj) = item.as_object() else {
             continue;
         };
-        let speaker = value_as_str(
+        let speaker = extract_speaker_from_value(
             obj.get("speaker")
                 .or_else(|| obj.get("portrait"))
                 .or_else(|| obj.get("character"))
                 .or_else(|| obj.get("char"))
                 .or_else(|| obj.get("who"))
-                .or_else(|| obj.get("author")),
+                .or_else(|| obj.get("author"))
+                .or_else(|| obj.get("actor")),
         )
-        .unwrap_or("dad")
-        .to_string();
+        .unwrap_or_else(|| "dad".to_string());
 
-        let display_name = value_as_str(obj.get("displayName").or_else(|| obj.get("name")))
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| humanize_speaker_name(&speaker));
+        let display_name = value_as_str(
+            obj.get("displayName")
+                .or_else(|| obj.get("speakerName"))
+                .or_else(|| obj.get("name")),
+        )
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| humanize_speaker_name(&speaker));
 
         let side = value_as_str(obj.get("side").or_else(|| obj.get("position")))
             .map(DialogueSide::from_str_loose)
@@ -904,6 +1139,7 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
         let expression = value_as_str(
             obj.get("expression")
                 .or_else(|| obj.get("speakerAnimation"))
+                .or_else(|| obj.get("animation"))
                 .or_else(|| obj.get("anim"))
                 .or_else(|| obj.get("emotion")),
         )
@@ -931,54 +1167,35 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
         )
         .map(|s| s.to_string());
 
-        // V-Slice / formatos personalizados pueden agrupar múltiples párrafos dentro de `lines`/`texts: ["...", "..."]`
-        if let Some(sub_lines) = obj
-            .get("lines")
-            .or_else(|| obj.get("texts"))
-            .and_then(|v| v.as_array())
-        {
-            let mut pushed_any = false;
-            for raw_sub in sub_lines {
-                if let Some(txt) = raw_sub.as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                    let mut line = DialogueLine {
-                        speaker: speaker.clone(),
-                        display_name: display_name.clone(),
-                        side,
-                        text: txt.to_string(),
-                        expression: expression.clone(),
-                        box_state: box_state.clone(),
-                        speed,
-                        sound: sound.clone(),
-                        portrait_entity_id: portrait_entity_id.clone(),
-                    };
-                    line.sanitize();
-                    lines.push(line);
-                    pushed_any = true;
-                }
+        // V-Slice / formatos personalizados pueden agrupar múltiples párrafos dentro de
+        // `lines`, `texts`, `text: ["...", "..."]`, `messages` o `pages`
+        if let Some(sub_lines) = extract_entry_text_list(obj) {
+            for txt in sub_lines {
+                let mut line = DialogueLine {
+                    speaker: speaker.clone(),
+                    display_name: display_name.clone(),
+                    side,
+                    text: txt,
+                    expression: expression.clone(),
+                    box_state: box_state.clone(),
+                    speed,
+                    sound: sound.clone(),
+                    portrait_entity_id: portrait_entity_id.clone(),
+                };
+                line.sanitize();
+                lines.push(line);
             }
-            if pushed_any {
-                continue;
-            }
+            continue;
         }
 
-        let Some(text) = value_as_str(
-            obj.get("text")
-                .or_else(|| obj.get("line"))
-                .or_else(|| obj.get("message"))
-                .or_else(|| obj.get("content"))
-                .or_else(|| obj.get("str"))
-                .or_else(|| obj.get("body"))
-                .or_else(|| obj.get("value"))
-                .or_else(|| obj.get("dialog"))
-                .or_else(|| obj.get("dialogue").filter(|v| v.is_string())),
-        ) else {
+        let Some(text) = extract_entry_single_text(obj) else {
             continue;
         };
         let mut line = DialogueLine {
             speaker,
             display_name,
             side,
-            text: text.to_string(),
+            text,
             expression,
             box_state,
             speed,
@@ -1006,31 +1223,52 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
     Ok((cfg, detected_format))
 }
 
-fn parse_psych_dialogue_portrait_json(
+fn parse_dialogue_portrait_json(
     obj: &serde_json::Map<String, Value>,
     id_hint: &str,
 ) -> Result<DialoguePortraitAsset, String> {
-    let looks_like_psych_portrait = obj.contains_key("dialogue_pos")
+    let is_vslice_speaker = obj.contains_key("assetPath")
+        || obj.contains_key("isPixel")
+        || obj.get("animations").and_then(|v| v.as_array()).is_some_and(|arr| {
+            arr.iter().any(|item| {
+                item.as_object()
+                    .is_some_and(|a| a.contains_key("prefix") && a.contains_key("name"))
+            })
+        });
+    let has_psych_fields = obj.contains_key("dialogue_pos")
         || obj.contains_key("dialoguePos")
-        || obj
-            .get("animations")
-            .and_then(|v| v.as_array())
-            .is_some_and(|arr| {
-                arr.iter().any(|item| {
-                    item.as_object().is_some_and(|a| {
-                        a.contains_key("idle_name")
-                            || a.contains_key("loop_name")
-                            || a.contains_key("anim")
-                    })
+        || obj.get("animations").and_then(|v| v.as_array()).is_some_and(|arr| {
+            arr.iter().any(|item| {
+                item.as_object().is_some_and(|a| {
+                    a.contains_key("idle_name")
+                        || a.contains_key("loop_name")
+                        || a.contains_key("anim")
+                        || a.contains_key("prefix")
                 })
-            });
-    if !looks_like_psych_portrait {
-        return Err("El JSON no corresponde a un personaje de diálogo Psych Engine".to_string());
+            })
+        });
+    let has_image_and_anims = (obj.contains_key("image")
+        || obj.contains_key("sprite")
+        || obj.contains_key("assetPath"))
+        && obj.contains_key("animations");
+
+    if !is_vslice_speaker && !has_psych_fields && !has_image_and_anims {
+        return Err(
+            "El JSON no corresponde a un retrato de diálogo (Psych Engine o V-Slice speaker)"
+                .to_string(),
+        );
     }
 
+    let raw_asset_path = value_as_str(obj.get("assetPath"));
     let image_stem = value_as_str(obj.get("image").or_else(|| obj.get("sprite")))
+        .or_else(|| {
+            raw_asset_path
+                .and_then(|p| p.rsplit('/').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(str::to_string);
-    let derived_id = value_as_str(obj.get("id").or_else(|| obj.get("name")))
+    let derived_id = value_as_str(obj.get("id"))
         .or_else(|| {
             let trimmed = id_hint.trim();
             if trimmed.is_empty() {
@@ -1039,6 +1277,7 @@ fn parse_psych_dialogue_portrait_json(
                 Some(trimmed)
             }
         })
+        .or_else(|| value_as_str(obj.get("name")))
         .or(image_stem.as_deref())
         .unwrap_or("portrait");
     let clean_id = sanitize_dialogue_portrait_id(derived_id);
@@ -1054,12 +1293,19 @@ fn parse_psych_dialogue_portrait_json(
         DialogueSide::infer_from_speaker(image_stem.as_deref().unwrap_or(&clean_id))
     });
 
-    let position = value_as_xy(obj.get("position").filter(|v| v.is_array()));
+    let position = if obj.get("position").is_some_and(|v| v.is_array()) {
+        value_as_xy(obj.get("position"))
+    } else if obj.get("offsets").is_some_and(|v| v.is_array()) {
+        value_as_xy(obj.get("offsets"))
+    } else {
+        [0.0, 0.0]
+    };
     let scale = value_as_f32(obj.get("scale")).unwrap_or(1.0);
     let flip_x = value_as_bool(obj.get("flipX").or_else(|| obj.get("flip_x"))).unwrap_or(false);
     let no_antialiasing = value_as_bool(
         obj.get("no_antialiasing")
-            .or_else(|| obj.get("noAntialiasing")),
+            .or_else(|| obj.get("noAntialiasing"))
+            .or_else(|| obj.get("isPixel")),
     )
     .unwrap_or(false);
 
@@ -1086,18 +1332,33 @@ fn parse_psych_dialogue_portrait_json(
             } else {
                 idle_name
             };
-            let idle_offsets =
-                value_as_xy(a.get("idle_offsets").or_else(|| a.get("idleOffsets")));
-            let loop_offsets =
-                value_as_xy(a.get("loop_offsets").or_else(|| a.get("loopOffsets")));
-            let fps = value_as_f32(a.get("fps")).unwrap_or_else(default_portrait_fps);
+            let base_offsets = value_as_xy(a.get("offsets"));
+            let idle_offsets = if a.contains_key("idle_offsets") || a.contains_key("idleOffsets") {
+                value_as_xy(a.get("idle_offsets").or_else(|| a.get("idleOffsets")))
+            } else {
+                base_offsets
+            };
+            let loop_offsets = if a.contains_key("loop_offsets") || a.contains_key("loopOffsets") {
+                value_as_xy(a.get("loop_offsets").or_else(|| a.get("loopOffsets")))
+            } else {
+                base_offsets
+            };
+            let fps = value_as_f32(a.get("fps").or_else(|| a.get("frameRate")))
+                .unwrap_or_else(default_portrait_fps);
             let looped = value_as_bool(a.get("loop").or_else(|| a.get("looped")))
                 .unwrap_or_else(|| loop_name.is_some());
+            let resolved_loop = if loop_name.is_some() {
+                loop_name
+            } else if looped {
+                Some(effective_idle.clone())
+            } else {
+                None
+            };
 
             let mut parsed = DialoguePortraitAnim {
                 name,
                 idle_name: effective_idle,
-                loop_name,
+                loop_name: resolved_loop,
                 idle_offsets,
                 loop_offsets,
                 fps,
@@ -1108,9 +1369,17 @@ fn parse_psych_dialogue_portrait_json(
         }
     }
 
+    let source_format = if is_vslice_speaker && !obj.contains_key("dialogue_pos") {
+        "vslice"
+    } else {
+        "psych"
+    };
+
     let mut asset = DialoguePortraitAsset {
         id: clean_id.clone(),
-        display_name: humanize_speaker_name(&clean_id),
+        display_name: value_as_str(obj.get("name"))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| humanize_speaker_name(&clean_id)),
         side,
         image_stem,
         image_path: None,
@@ -1120,7 +1389,7 @@ fn parse_psych_dialogue_portrait_json(
         scale,
         flip_x,
         no_antialiasing,
-        source_format: "psych".to_string(),
+        source_format: source_format.to_string(),
         animations,
         atlas: None,
     };
@@ -1296,7 +1565,8 @@ fn parse_codename_dialogue_portrait_xml(
 }
 
 /// Parsea configuraciones de personaje/retrato de diálogo de **Psych Engine** (`.json` con
-/// `dialogue_pos`, `animations`, `idle_name`/`loop_name`) o **Codename Engine** (`<character>` `.xml`).
+/// `dialogue_pos`, `animations`, `idle_name`/`loop_name`), **V-Slice** (`speakers/*.json` con
+/// `assetPath`, `offsets`, `animations` + `prefix`) o **Codename Engine** (`<character>` `.xml`).
 pub fn parse_dialogue_portrait_str(
     raw: &str,
     id_hint: &str,
@@ -1312,7 +1582,7 @@ pub fn parse_dialogue_portrait_str(
     let obj = root
         .as_object()
         .ok_or_else(|| "El archivo de retrato debe ser un objeto JSON".to_string())?;
-    parse_psych_dialogue_portrait_json(obj, id_hint)
+    parse_dialogue_portrait_json(obj, id_hint)
 }
 
 /// Exporta el diálogo actual a formato compatible con Psych Engine (`dialogue.json`).
@@ -1520,6 +1790,78 @@ mod tests {
             Some("Dad Talk")
         );
         assert_eq!(portrait.animations[0].loop_offsets, [4.0, -2.0]);
+    }
+
+    #[test]
+    fn parses_vslice_text_array_nested_wrappers_single_entry_and_colon_txt() {
+        // Caso real de V-Slice `ConversationData` o mods con `text: ["...", "..."]` y wrapper `conversation`
+        let vslice_text_arr = r#"{
+            "version": "1.0.0",
+            "conversation": {
+                "events": [
+                    {
+                        "speaker": { "id": "sans", "name": "Sans" },
+                        "speakerAnimation": "talk",
+                        "box": "normal",
+                        "text": ["eya.", "que buen dia hace afuera."]
+                    }
+                ]
+            }
+        }"#;
+        let (cfg_arr, fmt_arr) = parse_dialogue_str(vslice_text_arr).unwrap();
+        assert_eq!(fmt_arr, "vslice");
+        assert_eq!(cfg_arr.lines.len(), 2);
+        assert_eq!(cfg_arr.lines[0].speaker, "sans");
+        assert_eq!(cfg_arr.lines[0].text, "eya.");
+        assert_eq!(cfg_arr.lines[1].text, "que buen dia hace afuera.");
+
+        // Objeto de línea única sin arreglo envolvente
+        let single_obj = r#"{ "speaker": "sans", "text": "preparate." }"#;
+        let (cfg_single, _) = parse_dialogue_str(single_obj).unwrap();
+        assert_eq!(cfg_single.lines.len(), 1);
+        assert_eq!(cfg_single.lines[0].speaker, "sans");
+        assert_eq!(cfg_single.lines[0].text, "preparate.");
+
+        // Formato clásico .txt (:personaje:texto) de Psych / mods legacy
+        let colon_txt = ":dad:¿Listo?\n:bf:¡Beep boop!";
+        let (cfg_txt, fmt_txt) = parse_dialogue_str(colon_txt).unwrap();
+        assert_eq!(fmt_txt, "psych");
+        assert_eq!(cfg_txt.lines.len(), 2);
+        assert_eq!(cfg_txt.lines[0].speaker, "dad");
+        assert_eq!(cfg_txt.lines[1].side, DialogueSide::Right);
+        assert_eq!(cfg_txt.lines[1].text, "¡Beep boop!");
+    }
+
+    #[test]
+    fn parses_vslice_speaker_json_portrait() {
+        let raw = r#"{
+            "version": "1.0.0",
+            "name": "Sans",
+            "assetPath": "dialogue/speakers/sans",
+            "offsets": [20, -15],
+            "scale": 1.4,
+            "isPixel": true,
+            "animations": [
+                {
+                    "name": "talk",
+                    "prefix": "sans talk",
+                    "frameRate": 18,
+                    "offsets": [2, -4],
+                    "looped": true
+                }
+            ]
+        }"#;
+        let portrait = parse_dialogue_portrait_str(raw, "sans").unwrap();
+        assert_eq!(portrait.source_format, "vslice");
+        assert_eq!(portrait.id, "sans");
+        assert_eq!(portrait.display_name, "Sans");
+        assert_eq!(portrait.image_stem.as_deref(), Some("sans"));
+        assert_eq!(portrait.position, [20.0, -15.0]);
+        assert!(portrait.no_antialiasing);
+        assert_eq!(portrait.animations.len(), 1);
+        assert_eq!(portrait.animations[0].idle_name, "sans talk");
+        assert_eq!(portrait.animations[0].loop_name.as_deref(), Some("sans talk"));
+        assert!((portrait.animations[0].fps - 18.0).abs() < 0.001);
     }
 
     #[test]

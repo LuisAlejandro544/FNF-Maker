@@ -118,11 +118,11 @@ private val MOD_GUIDE_ENTRIES = listOf(
         note = "Cada paso del conteo es independiente: puedes subir solo imágenes, PNG + Sparrow .xml animado y/o audios separados (.ogg/.wav/.mp3)."
     ),
     ModFileGuideEntry(
-        title = "11. Diálogos Previos a la Canción (Opcional)",
+        title = "11. Diálogos Previos y Retratos (Psych / V-Slice / Codename)",
         accent = StudioColors.AccentCyan,
-        whereInStudio = "Pestaña Chart -> Botón Diálogos",
-        whereInModFolders = "data/<cancion>/dialogue.json (Psych / V-Slice), dialogue.xml (Codename) o crea las líneas manualmente dentro de la app",
-        note = "Totalmente opcional (desactivado por defecto). Compatible con cajas normal/angry/thought/shouting, enfoque de cámara por lado y botón Saltar."
+        whereInStudio = "Chart -> Botón Diálogos (Importar) y botón Retratos (Config + PNG + XML)",
+        whereInModFolders = "Psych: data/<cancion>/dialogue.json (o .txt) + images/dialogue/ · V-Slice: data/dialogue/conversations/*.json + data/dialogue/speakers/*.json + images/dialogue/speakers/ · Codename: data/songs/<cancion>/dialogue.xml + data/dialogue/characters/*.xml + images/dialogue/characters/",
+        note = "Opcional (desactivado por defecto). Si importas un archivo de retrato/speaker en Diálogos, se guarda automáticamente en Retratos. Soporta cajas normal/angry/thought/shouting y botón Saltar."
     ),
     ModFileGuideEntry(
         title = "12. Video Animaciones (.mp4 / Cinemáticas Intro, En Canción y Outro)",

@@ -8890,18 +8890,187 @@ function parseLenientJson(cleaned: string): unknown {
   }
 }
 
+const DIALOGUE_ARRAY_KEYS = [
+  'dialogue',
+  'lines',
+  'conversation',
+  'conversations',
+  'entries',
+  'messages',
+  'dialogues',
+  'script',
+  'events',
+  'pages',
+  'steps',
+  'blocks',
+  'cutscene',
+  'nodes',
+  'items',
+  'chat',
+  'speech',
+  'speeches',
+  'scenes',
+  'story',
+  'sequence',
+  'talk',
+  'text',
+] as const;
+
+const DIALOGUE_WRAPPER_KEYS = [
+  'data',
+  'dialogue',
+  'conversation',
+  'cutscene',
+  'story',
+  'dialogueData',
+  'dialogue_data',
+  'config',
+  'info',
+  'meta',
+  'content',
+] as const;
+
 function findDialogueArrayInObject(obj: Record<string, unknown>): unknown[] | null {
-  for (const key of ['dialogue', 'lines', 'conversation', 'entries', 'messages', 'dialogues', 'script']) {
+  for (const key of DIALOGUE_ARRAY_KEYS) {
     const candidate = obj[key];
     if (Array.isArray(candidate)) return candidate;
   }
   return null;
 }
 
+function extractDialogueArrayRecursive(
+  obj: Record<string, unknown>,
+  depth = 0,
+): { arr: unknown[]; holder: Record<string, unknown> } | null {
+  const top = findDialogueArrayInObject(obj);
+  if (top) return { arr: top, holder: obj };
+  if (depth >= 3) return null;
+  for (const key of DIALOGUE_WRAPPER_KEYS) {
+    const inner = obj[key];
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+      const found = extractDialogueArrayRecursive(inner as Record<string, unknown>, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function extractTextFromValue(val: unknown): string | null {
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    const map = val as Record<string, unknown>;
+    for (const key of ['text', 'line', 'message', 'content', 'str', 'body', 'value', 'en', 'es', 'txt']) {
+      const found = extractTextFromValue(map[key]);
+      if (found) return found;
+    }
+    for (const v of Object.values(map)) {
+      const found = extractTextFromValue(v);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function extractSpeakerFromValue(val: unknown): string | null {
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    const map = val as Record<string, unknown>;
+    for (const key of ['id', 'name', 'speaker', 'portrait', 'character', 'displayName']) {
+      const v = map[key];
+      if (typeof v === 'string' && v.trim().length > 0) return v.trim();
+    }
+  }
+  return null;
+}
+
+function extractEntryTextList(obj: Record<string, unknown>): string[] | null {
+  for (const key of ['lines', 'texts', 'text', 'messages', 'pages', 'linesList']) {
+    const candidate = obj[key];
+    if (Array.isArray(candidate)) {
+      const collected = candidate.map(extractTextFromValue).filter((s): s is string => s !== null);
+      if (collected.length > 0) return collected;
+    }
+  }
+  return null;
+}
+
+function extractEntrySingleText(obj: Record<string, unknown>): string | null {
+  for (const key of [
+    'text',
+    'line',
+    'message',
+    'content',
+    'str',
+    'body',
+    'value',
+    'dialog',
+    'dialogueText',
+    'dialogue_text',
+    'msg',
+    'caption',
+    'speech',
+    'say',
+    'subtitle',
+    'sentence',
+    'quote',
+    'txt',
+    'en',
+    'es',
+  ]) {
+    const found = extractTextFromValue(obj[key]);
+    if (found) return found;
+  }
+  if (obj.dialogue !== undefined && !Array.isArray(obj.dialogue)) {
+    const found = extractTextFromValue(obj.dialogue);
+    if (found) return found;
+  }
+  return null;
+}
+
+function parseColonTxtDialogue(cleaned: string): ParsedDialogueConfig | null {
+  const lines: DialogueLineSpec[] = [];
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+    if (!trimmed.startsWith(':')) continue;
+    const rest = trimmed.slice(1);
+    const sepIdx = rest.indexOf(':');
+    if (sepIdx < 0) continue;
+    const speaker = rest.slice(0, sepIdx).trim() || 'dad';
+    const text = rest.slice(sepIdx + 1).trim();
+    if (!text) continue;
+    lines.push({
+      speaker,
+      displayName: humanizeDialogueSpeaker(speaker),
+      side: inferDialogueSideFromSpeaker(speaker),
+      text,
+      expression: 'normal',
+      boxState: 'normal',
+      speed: 0.045,
+      sound: '',
+      portraitEntityId: null,
+    });
+  }
+  if (lines.length === 0) return null;
+  return {
+    enabled: true,
+    skipAllowed: true,
+    boxStyle: 'normal',
+    sourceFormat: 'psych',
+    lines,
+  };
+}
+
 /**
  * Espejo puro de `pulse_core::project::dialogue::parse_dialogue_str`:
- * soporta Psych Engine `.json`, V-Slice `.json`, Codename Engine `.xml` y FunkyAnvil nativo,
- * tolerando comentarios de línea o bloque, comas finales y claves alternativas usadas por mods.
+ * soporta Psych Engine `.json`/`.txt`, V-Slice `conversations/*.json`, Codename Engine `.xml` y FunkyAnvil nativo,
+ * tolerando comentarios de línea o bloque, comas finales, wrappers anidados y `text: ["...", "..."]`.
  */
 export function parseDialogueFile(raw: string): ParsedDialogueConfig {
   const cleaned = raw.replace(/^\uFEFF/, '').trim();
@@ -8910,7 +9079,7 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
   }
 
   if (cleaned.startsWith('<')) {
-    const rootMatch = cleaned.match(/<\s*(dialogue|conversation)\b([^>]*)>/i);
+    const rootMatch = cleaned.match(/<\s*(dialogue|conversation|dialog|cutscene)\b([^>]*)>/i);
     if (!rootMatch) {
       throw new Error('Elemento raíz XML no reconocido para diálogo (esperado <dialogue>)');
     }
@@ -8935,11 +9104,12 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
     }
 
     const lines: DialogueLineSpec[] = [];
-    const lineRe = /<\s*(?:line|dialogueLine)\b([^>]*)(?:\/>|>([\s\S]*?)<\s*\/\s*(?:line|dialogueLine)\s*>)/gi;
+    const lineRe =
+      /<\s*(?:line|dialogueLine|say|entry|page|message|speech)\b([^>]*)(?:\/>|>([\s\S]*?)<\s*\/\s*(?:line|dialogueLine|say|entry|page|message|speech)\s*>)/gi;
     let lineMatch: RegExpExecArray | null;
     while ((lineMatch = lineRe.exec(cleaned)) !== null) {
       const attrs = parseXmlAttrMap(lineMatch[1] ?? '');
-      const speaker = (attrs.char ?? attrs.speaker ?? attrs.portrait ?? 'dad').trim();
+      const speaker = (attrs.char ?? attrs.speaker ?? attrs.portrait ?? attrs.character ?? 'dad').trim();
       const bodyRaw = lineMatch[2] ?? '';
       const bodyNormalized = decodeXmlEntities(
         bodyRaw
@@ -8949,7 +9119,7 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
           .filter((l) => l.length > 0)
           .join(' '),
       ).trim();
-      const text = (attrs.text ?? attrs.line ?? attrs.message ?? '').trim() || bodyNormalized;
+      const text = (attrs.text ?? attrs.line ?? attrs.message ?? attrs.content ?? '').trim() || bodyNormalized;
       if (!text) continue;
 
       const charInfo = charMap.get(speaker.toLowerCase());
@@ -8992,6 +9162,11 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
     };
   }
 
+  if (!cleaned.startsWith('{') && !cleaned.startsWith('[')) {
+    const parsedTxt = parseColonTxtDialogue(cleaned);
+    if (parsedTxt) return parsedTxt;
+  }
+
   const parsed = parseLenientJson(cleaned);
 
   let rootObj: Record<string, unknown> | null = null;
@@ -9000,21 +9175,21 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
     arr = parsed;
   } else if (parsed && typeof parsed === 'object') {
     const obj = parsed as Record<string, unknown>;
-    const topArr = findDialogueArrayInObject(obj);
-    if (topArr) {
+    const found = extractDialogueArrayRecursive(obj, 0);
+    if (found) {
+      rootObj = found.holder;
+      arr = found.arr;
+    } else if (extractEntrySingleText(obj) !== null || extractEntryTextList(obj) !== null) {
       rootObj = obj;
-      arr = topArr;
-    } else if (obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)) {
-      const inner = obj.data as Record<string, unknown>;
-      const innerArr = findDialogueArrayInObject(inner);
-      if (innerArr) {
-        rootObj = inner;
-        arr = innerArr;
-      }
+      arr = [obj];
+    } else if ('song' in obj || 'notes' in obj) {
+      throw new Error(
+        'Este archivo parece un chart de notas, no un diálogo (impórtalo en Chart -> Importar)',
+      );
     }
   }
   if (!arr) {
-    throw new Error("JSON de diálogo inválido: falta el arreglo 'dialogue' o 'lines'");
+    throw new Error("JSON de diálogo inválido: falta el arreglo 'dialogue', 'lines' o 'conversation'");
   }
 
   const hasVsliceRoot = Boolean(rootObj && 'version' in rootObj);
@@ -9025,7 +9200,8 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
       ('speaker' in item ||
         'speakerAnimation' in item ||
         'lines' in item ||
-        'boxAnimation' in item),
+        'boxAnimation' in item ||
+        Array.isArray((item as Record<string, unknown>).text)),
   );
   const hasNativeEntry =
     Boolean(rootObj && 'skipAllowed' in rootObj) ||
@@ -9080,11 +9256,15 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
       return undefined;
     };
 
-    const speaker = pickStr('speaker', 'portrait', 'character', 'char', 'who', 'author') ?? 'dad';
-    const displayName = pickStr('displayName', 'name') ?? humanizeDialogueSpeaker(speaker);
+    const speaker =
+      extractSpeakerFromValue(
+        obj.speaker ?? obj.portrait ?? obj.character ?? obj.char ?? obj.who ?? obj.author ?? obj.actor,
+      ) ?? 'dad';
+    const displayName = pickStr('displayName', 'speakerName', 'name') ?? humanizeDialogueSpeaker(speaker);
     const sideRaw = pickStr('side', 'position');
     const side = sideRaw ? parseDialogueSideLoose(sideRaw) : inferDialogueSideFromSpeaker(speaker);
-    const expression = pickStr('expression', 'speakerAnimation', 'anim', 'emotion') ?? 'normal';
+    const expression =
+      pickStr('expression', 'speakerAnimation', 'animation', 'anim', 'emotion') ?? 'normal';
     const boxState = normalizeDialogueBoxState(
       pickStr('boxState', 'boxAnimation', 'box', 'bubble', 'style') ?? boxStyle,
     );
@@ -9092,33 +9272,25 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
     const sound = pickStr('sound', 'sfx') ?? '';
     const portraitEntityId = pickStr('portraitEntityId', 'entityId', 'portraitId') ?? null;
 
-    const subArr = Array.isArray(obj.lines)
-      ? obj.lines
-      : Array.isArray(obj.texts)
-        ? obj.texts
-        : null;
+    const subArr = extractEntryTextList(obj);
     if (subArr) {
-      let pushed = false;
-      for (const sub of subArr) {
-        if (typeof sub === 'string' && sub.trim().length > 0) {
-          lines.push({
-            speaker,
-            displayName,
-            side,
-            text: sub.trim(),
-            expression,
-            boxState,
-            speed,
-            sound,
-            portraitEntityId,
-          });
-          pushed = true;
-        }
+      for (const subText of subArr) {
+        lines.push({
+          speaker,
+          displayName,
+          side,
+          text: subText,
+          expression,
+          boxState,
+          speed,
+          sound,
+          portraitEntityId,
+        });
       }
-      if (pushed) continue;
+      continue;
     }
 
-    const text = pickStr('text', 'line', 'message', 'content', 'str', 'body', 'value', 'dialog', 'dialogue');
+    const text = extractEntrySingleText(obj);
     if (!text) continue;
     lines.push({
       speaker,
@@ -9134,7 +9306,7 @@ export function parseDialogueFile(raw: string): ParsedDialogueConfig {
   }
 
   if (lines.length === 0) {
-    throw new Error('El archivo de diálogo no contiene líneas válidas con texto');
+    throw new Error('No se encontraron líneas válidas con texto en el diálogo');
   }
 
   return {
@@ -9190,7 +9362,7 @@ export interface DialoguePortraitSpec {
   scale: number;
   flipX: boolean;
   noAntialiasing: boolean;
-  sourceFormat: 'psych' | 'codename' | 'manual';
+  sourceFormat: 'psych' | 'vslice' | 'codename' | 'manual';
   animations: DialoguePortraitAnimSpec[];
 }
 
@@ -9229,7 +9401,8 @@ function parseXyPair(val: unknown): [number, number] {
 
 /**
  * Espejo puro de `pulse_core::project::dialogue::parse_dialogue_portrait_str`:
- * soporta personajes/retratos de diálogo de Psych Engine (`.json` con `dialogue_pos` + `idle_name`/`loop_name`)
+ * soporta personajes/retratos de diálogo de Psych Engine (`.json`),
+ * V-Slice (`speakers/*.json` con `assetPath`, `offsets`, `isPixel`, `prefix`, `frameRate`)
  * y Codename Engine (`<character>` `.xml` con `<anim>`).
  */
 export function parseDialoguePortraitFile(raw: string, idHint = ''): DialoguePortraitSpec {
@@ -9320,6 +9493,12 @@ export function parseDialoguePortraitFile(raw: string, idHint = ''): DialoguePor
   }
   const obj = parsed as Record<string, unknown>;
   const rawAnims = Array.isArray(obj.animations) ? obj.animations : [];
+  const isVsliceSpeaker =
+    'assetPath' in obj ||
+    'isPixel' in obj ||
+    rawAnims.some(
+      (item) => item && typeof item === 'object' && 'prefix' in item && 'name' in item,
+    );
   const looksPsych =
     'dialogue_pos' in obj ||
     'dialoguePos' in obj ||
@@ -9327,18 +9506,28 @@ export function parseDialoguePortraitFile(raw: string, idHint = ''): DialoguePor
       (item) =>
         item &&
         typeof item === 'object' &&
-        ('idle_name' in item || 'loop_name' in item || 'anim' in item),
+        ('idle_name' in item || 'loop_name' in item || 'anim' in item || 'prefix' in item),
     );
-  if (!looksPsych) {
-    throw new Error('El JSON no corresponde a un personaje de diálogo Psych Engine');
+  const hasImageAndAnims =
+    ('image' in obj || 'sprite' in obj || 'assetPath' in obj) && 'animations' in obj;
+  if (!isVsliceSpeaker && !looksPsych && !hasImageAndAnims) {
+    throw new Error('El JSON no corresponde a un retrato de diálogo (Psych Engine o V-Slice speaker)');
   }
 
-  const imageStemRaw = typeof obj.image === 'string' ? obj.image : typeof obj.sprite === 'string' ? obj.sprite : '';
+  const assetPathStr = typeof obj.assetPath === 'string' ? obj.assetPath.trim() : '';
+  const imageStemRaw =
+    typeof obj.image === 'string'
+      ? obj.image
+      : typeof obj.sprite === 'string'
+        ? obj.sprite
+        : assetPathStr
+          ? assetPathStr.split('/').pop() ?? ''
+          : '';
   const imageStem = imageStemRaw.trim() || null;
   const rawId =
     (typeof obj.id === 'string' && obj.id.trim()) ||
-    (typeof obj.name === 'string' && obj.name.trim()) ||
     idHint.trim() ||
+    (typeof obj.name === 'string' && obj.name.trim()) ||
     imageStem ||
     'portrait';
   const id = sanitizePortraitId(rawId);
@@ -9357,11 +9546,16 @@ export function parseDialoguePortraitFile(raw: string, idHint = ''): DialoguePor
     ? parseDialogueSideLoose(sideRaw)
     : inferDialogueSideFromSpeaker(imageStem ?? id);
 
-  const position = parseXyPair(obj.position);
+  const position = Array.isArray(obj.position)
+    ? parseXyPair(obj.position)
+    : Array.isArray(obj.offsets)
+      ? parseXyPair(obj.offsets)
+      : ([0, 0] as [number, number]);
   const scaleRaw = parseLooseNum(obj.scale) ?? 1;
   const scale = Math.min(6, Math.max(0.1, scaleRaw));
   const flipX = parseLooseBool(obj.flipX ?? obj.flip_x) ?? false;
-  const noAntialiasing = parseLooseBool(obj.no_antialiasing ?? obj.noAntialiasing) ?? false;
+  const noAntialiasing =
+    parseLooseBool(obj.no_antialiasing ?? obj.noAntialiasing ?? obj.isPixel) ?? false;
 
   const animations: DialoguePortraitAnimSpec[] = [];
   for (const item of rawAnims) {
@@ -9381,27 +9575,47 @@ export function parseDialoguePortraitFile(raw: string, idHint = ''): DialoguePor
       (typeof a.loopName === 'string' && a.loopName.trim()) ||
       '';
     if (!idleRaw && !loopRaw) continue;
+    const looped = parseLooseBool(a.loop ?? a.looped) ?? loopRaw.length > 0;
+    const effectiveIdle = idleRaw || loopRaw;
+    const resolvedLoop = loopRaw || (looped ? effectiveIdle : null);
+    const baseOffsets = parseXyPair(a.offsets);
+    const idleOffsets =
+      'idle_offsets' in a || 'idleOffsets' in a
+        ? parseXyPair(a.idle_offsets ?? a.idleOffsets)
+        : baseOffsets;
+    const loopOffsets =
+      'loop_offsets' in a || 'loopOffsets' in a
+        ? parseXyPair(a.loop_offsets ?? a.loopOffsets)
+        : baseOffsets;
     animations.push({
       name,
-      idleName: idleRaw || loopRaw,
-      loopName: loopRaw || null,
-      idleOffsets: parseXyPair(a.idle_offsets ?? a.idleOffsets),
-      loopOffsets: parseXyPair(a.loop_offsets ?? a.loopOffsets),
-      fps: Math.min(60, Math.max(1, parseLooseNum(a.fps) ?? 24)),
-      looped: parseLooseBool(a.loop ?? a.looped) ?? loopRaw.length > 0,
+      idleName: effectiveIdle,
+      loopName: resolvedLoop,
+      idleOffsets,
+      loopOffsets,
+      fps: Math.min(60, Math.max(1, parseLooseNum(a.fps ?? a.frameRate) ?? 24)),
+      looped,
     });
   }
 
+  const sourceFormat: DialoguePortraitSpec['sourceFormat'] =
+    isVsliceSpeaker && !('dialogue_pos' in obj) ? 'vslice' : 'psych';
+
+  const displayName =
+    typeof obj.name === 'string' && obj.name.trim().length > 0
+      ? obj.name.trim()
+      : humanizeDialogueSpeaker(id);
+
   return {
     id,
-    displayName: humanizeDialogueSpeaker(id),
+    displayName,
     side,
     imageStem,
     position,
     scale,
     flipX,
     noAntialiasing,
-    sourceFormat: 'psych',
+    sourceFormat,
     animations,
   };
 }
