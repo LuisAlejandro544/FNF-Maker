@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -333,10 +334,26 @@ internal class GameplayGlesRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        if (!glInitializedOk || viewW <= 1f || viewH <= 1f) return
+        if (!glInitializedOk || viewW <= 1f || viewH <= 1f) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            return
+        }
 
         snap.copyFrom(frameState)
+        val isCutsceneClearBlack = snap.drawTick < 0L ||
+            (snap.videoActive && (snap.videoPhase == 1 || snap.videoPhase == 3 || snap.videoLayer == 2))
+        if (isCutsceneClearBlack) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+        } else {
+            GLES20.glClearColor(
+                StudioColors.BgDark.red,
+                StudioColors.BgDark.green,
+                StudioColors.BgDark.blue,
+                1.0f
+            )
+        }
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (snap.drawTick < 0L) return
 
         renderCurrentSnapshot()
@@ -449,6 +466,14 @@ internal class GameplayGlesRenderer(
         }
 
         val isCutsceneOverAll = videoActive && (snap.videoPhase == 1 || snap.videoPhase == 3 || snap.videoLayer == 2)
+        if (isCutsceneOverAll) {
+            // En cinemáticas de intro/outro o video sobre HUD no dibujamos escenario ni strums detrás:
+            // garantiza cobertura negra total de borde a borde incluso en zonas de muesca o cámara dinámica.
+            drawOesVideoPass(drawBlackBackdrop = true)
+            batch.endFrame()
+            return
+        }
+
         val drawBgVideoInScene = videoActive && snap.videoPhase == 2 && snap.videoLayer == 0
         val drawAboveStageVideo = videoActive && snap.videoPhase == 2 && snap.videoLayer == 1
 
@@ -463,18 +488,14 @@ internal class GameplayGlesRenderer(
         drawClassicHitboxColumns(pressedMask)
         drawStrumsNotesAndSplashes(pressedMask, nowNs, u, offsetX, offsetY)
 
-        if (isCutsceneOverAll) {
-            drawOesVideoPass(drawBlackBackdrop = true)
-        }
-
         batch.endFrame()
     }
 
     private fun drawOesVideoPass(drawBlackBackdrop: Boolean) {
         if (drawBlackBackdrop) {
             batch.pushMatrix()
-            batch.resetMatrix()
-            batch.drawSolidRect(0f, 0f, viewW, viewH, 0xFF000000.toInt(), alphaScale = 1f)
+            batch.setTopIdentity()
+            batch.drawSolidRect(-4f, -4f, viewW + 8f, viewH + 8f, 0xFF000000.toInt(), alphaScale = 1f)
             batch.popMatrix()
         }
         batch.flush()
@@ -1375,7 +1396,9 @@ internal fun GameplayGlesSurface(
             renderer.videoNaturalH = videoNaturalHeight
             try {
                 GLSurfaceView(context).apply {
-                    // Surface opaca: evita agujeros o velos negros por composición alfa sobre DecorView
+                    // Surface opaca de borde a borde sin márgenes automáticos por recorte de cámara
+                    fitsSystemWindows = false
+                    ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets -> insets }
                     holder.setFormat(PixelFormat.OPAQUE)
                     setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
                     setEGLContextFactory(

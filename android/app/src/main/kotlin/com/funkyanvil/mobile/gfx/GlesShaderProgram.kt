@@ -305,6 +305,17 @@ internal class Gles2dBatch {
         matStack[5] = 0f
     }
 
+    /** Restaura únicamente la matriz superior de la pila a identidad sin perder las matrices apiladas. */
+    fun setTopIdentity() {
+        val off = stackTop * 6
+        matStack[off] = 1f
+        matStack[off + 1] = 0f
+        matStack[off + 2] = 0f
+        matStack[off + 3] = 1f
+        matStack[off + 4] = 0f
+        matStack[off + 5] = 0f
+    }
+
     fun pushMatrix() {
         if (stackTop + 1 >= MATRIX_STACK_DEPTH) return
         val src = stackTop * 6

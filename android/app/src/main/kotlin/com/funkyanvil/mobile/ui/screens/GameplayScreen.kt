@@ -247,13 +247,16 @@ fun GameplayScreen(
     val isClassicHitbox = hud.controlMode == MobileControlMode.ClassicHitbox.key
     val isCutsceneVideo = hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3)
     val canvasVideoActive = !useGlesSurface && hud.video.active && !hud.gameOver && !hud.finished
+    val isOpaqueOverlayVideo = hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3 || hud.video.layer == 2)
     val videoAspect = videoNaturalWidth.coerceAtLeast(1).toFloat() / videoNaturalHeight.coerceAtLeast(1).toFloat()
 
     Box(
-        modifier = if (useGlesSurface) {
-            Modifier.fillMaxSize()
-        } else {
-            Modifier
+        modifier = when {
+            useGlesSurface -> Modifier.fillMaxSize()
+            isOpaqueOverlayVideo -> Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+            else -> Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
         }
@@ -304,19 +307,20 @@ fun GameplayScreen(
             val showBgCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 0
             val showMidCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 1
 
-            if (showBgCanvasVideo) {
-                GameplayCanvas2dVideoHost(
-                    visible = true,
-                    fit16_9 = hud.video.fit16_9,
-                    opaqueBackdrop = true,
-                    videoAspectRatio = videoAspect,
-                    onSurfaceReady = { surf -> videoController.attachSurface(surf) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            if (!isOpaqueOverlayVideo) {
+                if (showBgCanvasVideo) {
+                    GameplayCanvas2dVideoHost(
+                        visible = true,
+                        fit16_9 = hud.video.fit16_9,
+                        opaqueBackdrop = true,
+                        videoAspectRatio = videoAspect,
+                        onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-            // Capa escena/mundo
-            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Capa escena/mundo
+                Canvas(modifier = Modifier.fillMaxSize()) {
                 if (frameState.drawTick < 0L) return@Canvas
                 val nowNs = System.nanoTime()
 
@@ -425,6 +429,7 @@ fun GameplayScreen(
                     dynamicTextPaint = dynamicTextPaint
                 )
             }
+            }
         }
 
         GameplayTouchOverlay(
@@ -455,7 +460,7 @@ fun GameplayScreen(
         // cubre escenario, flechas y barra de vida, pero conserva visible el conteo "2, 1, ¡YA!" y Pausa.
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (frameState.drawTick < 0L) return@Canvas
-            if (frameState.vignetteOverHud) {
+            if (!isOpaqueOverlayVideo && frameState.vignetteOverHud) {
                 drawCameraSideVignette(frameState)
             }
             val blackoutAlpha = frameState.screenBlackoutAlpha.coerceIn(0f, 1f)

@@ -178,6 +178,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        configureImmersiveLandscape()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            configureImmersiveLandscape()
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         studioViewModel.flushSave()
@@ -190,6 +202,12 @@ class MainActivity : ComponentActivity() {
 
     private fun configureImmersiveLandscape() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = AndroidColor.TRANSPARENT
+        window.navigationBarColor = AndroidColor.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
@@ -251,13 +269,10 @@ private fun FunkyAnvilRootContent(
 
     Row(
         modifier = when {
-            isGlesGameplayScreen -> Modifier
-                .fillMaxSize()
-                .imePadding()
+            isGlesGameplayScreen -> Modifier.fillMaxSize()
             isGameplayScreen -> Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
-                .imePadding()
             else -> Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
