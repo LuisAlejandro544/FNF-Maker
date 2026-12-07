@@ -6,7 +6,6 @@
 
 package com.funkyanvil.mobile
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
@@ -45,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.funkyanvil.mobile.ai.AiAssistantUiState
 import com.funkyanvil.mobile.gfx.RenderBackendKind
@@ -245,35 +242,18 @@ private fun FunkyAnvilRootContent(
     updateState: AppUpdateUiState,
     viewModel: StudioViewModel
 ) {
-    val context = LocalContext.current
     val isGameplayScreen = state.initialized &&
         !state.isLoadingProject &&
         state.hasSelectedProject &&
         state.currentScreen == StudioScreen.Gameplay
-    val isGlesGameplayScreen = isGameplayScreen &&
-        RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend) != RenderBackendKind.Canvas2d
-
-    val hostActivity = context as? Activity
-    DisposableEffect(hostActivity, isGlesGameplayScreen) {
-        val window = hostActivity?.window
-        if (window != null && isGlesGameplayScreen) {
-            // Quitar el fondo opaco de PhoneWindow para permitir el hole-punching del GLSurfaceView
-            window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-        }
-        onDispose {
-            if (window != null && isGlesGameplayScreen) {
-                window.setBackgroundDrawable(ColorDrawable(0xFF101012.toInt()))
-            }
-        }
-    }
 
     Row(
-        modifier = when {
-            isGlesGameplayScreen -> Modifier.fillMaxSize()
-            isGameplayScreen -> Modifier
+        modifier = if (isGameplayScreen) {
+            Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
-            else -> Modifier
+        } else {
+            Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
                 .displayCutoutPadding()

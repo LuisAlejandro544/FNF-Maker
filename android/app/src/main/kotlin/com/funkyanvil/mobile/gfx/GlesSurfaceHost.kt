@@ -1,25 +1,40 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/gfx/GlesSurfaceHost.kt
-// Propósito: Host modular basado en `GLSurfaceView` para inicializar un contexto GPU
-// OpenGL ES 3.0 por defecto con selección estricta de configuración RGBA8888 (sin MSAA
-// ni profundidad innecesaria) y fallback automático a OpenGL ES 2.0 sobre Compose (`AndroidView`).
+// Propósito: Host modular basado en `TextureView` + `EGL10` (`StudioGlTextureView`) para
+// inicializar un contexto GPU OpenGL ES 3.0 por defecto con selección estricta de
+// configuración RGBA8888 (sin MSAA ni profundidad innecesaria) y fallback automático a
+// OpenGL ES 2.0 sobre Compose (`AndroidView`), evitando el recorte por muesca/cámara dinámica
+// que provocan las ventanas con `SurfaceView` / `GLSurfaceView`.
 
 package com.funkyanvil.mobile.gfx
 
-import android.graphics.PixelFormat
+import android.content.Context
+import android.graphics.SurfaceTexture
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.view.TextureView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import java.util.ArrayDeque
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLContext
 import javax.microedition.khronos.egl.EGLDisplay
+import javax.microedition.khronos.egl.EGLSurface
 import javax.microedition.khronos.opengles.GL10
+import kotlin.concurrent.withLock
 
 private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
 private const val EGL_OPENGL_ES2_BIT = 0x0004
 private const val EGL_OPENGL_ES3_BIT_KHR = 0x0040
+private const val EGL_CONTEXT_LOST_ERR = 0x300E
 
 /**
  * Selector estricto de configuración EGL compatible con Mali / Adreno / PowerVR en ES 3.0 y 2.0:
@@ -166,6 +181,623 @@ fun parseGlMajorVersion(versionStr: String): Int {
     return if (parsed != null && parsed >= 3) 3 else 2
 }
 
+/**
+ * Vista OpenGL ES 2.0/3.0 sobre `TextureView` + hilo dedicado `EGL10`:
+ * se compone dentro del árbol HWUI estándar (sin `SurfaceView` ni hole-punching de `PhoneWindow`),
+ * logrando pantalla completa real bajo cámaras perforadas / islas dinámicas igual que Canvas 2D.
+ */
+class StudioGlTextureView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+
+    private var configChooser: GLSurfaceView.EGLConfigChooser = StudioGlesConfigChooser(preferEs3 = true)
+    private var contextFactory: GLSurfaceView.EGLContextFactory = StudioGlesContextFactory(preferEs3 = true)
+    private var renderer: GLSurfaceView.Renderer? = null
+    private var onFatalErrorListener: ((String) -> Unit)? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var glThread: GlRenderThread? = null
+    private var detached = false
+    private var currentSurfaceTexture: SurfaceTexture? = null
+    private var currentSurfaceWidth: Int = 0
+    private var currentSurfaceHeight: Int = 0
+
+    @Volatile
+    var preserveEGLContextOnPause: Boolean = true
+
+    @Volatile
+    var renderMode: Int = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        set(value) {
+            field = value
+            glThread?.setRenderMode(value)
+        }
+
+    init {
+        isOpaque = true
+        fitsSystemWindows = false
+        surfaceTextureListener = this
+    }
+
+    fun setEGLConfigChooser(chooser: GLSurfaceView.EGLConfigChooser) {
+        check(glThread == null) { "setEGLConfigChooser debe llamarse antes de setRenderer" }
+        configChooser = chooser
+    }
+
+    fun setEGLContextFactory(factory: GLSurfaceView.EGLContextFactory) {
+        check(glThread == null) { "setEGLContextFactory debe llamarse antes de setRenderer" }
+        contextFactory = factory
+    }
+
+    fun setOnFatalErrorListener(listener: ((String) -> Unit)?) {
+        onFatalErrorListener = listener
+    }
+
+    fun setRenderer(renderer: GLSurfaceView.Renderer) {
+        check(this.renderer == null) { "setRenderer ya fue configurado en StudioGlTextureView" }
+        this.renderer = renderer
+        startThreadIfNeeded()
+    }
+
+    fun requestRender() {
+        glThread?.requestRender()
+    }
+
+    fun onPause() {
+        glThread?.onPause()
+    }
+
+    fun onResume() {
+        glThread?.onResume()
+    }
+
+    fun queueEvent(runnable: Runnable) {
+        glThread?.queueEvent(runnable)
+    }
+
+    fun releaseAndStop(cleanupOnGlThread: Runnable? = null) {
+        glThread?.requestExit(cleanupOnGlThread)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (detached && renderer != null && (glThread == null || glThread?.isExited() == true)) {
+            startThreadIfNeeded()
+            val st = currentSurfaceTexture ?: surfaceTexture
+            if (st != null && isAvailable && width > 0 && height > 0) {
+                glThread?.onSurfaceAvailable(st, width, height)
+            }
+        }
+        detached = false
+    }
+
+    override fun onDetachedFromWindow() {
+        glThread?.requestExitAndWait()
+        detached = true
+        super.onDetachedFromWindow()
+    }
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        currentSurfaceTexture = surface
+        currentSurfaceWidth = width.coerceAtLeast(1)
+        currentSurfaceHeight = height.coerceAtLeast(1)
+        glThread?.onSurfaceAvailable(surface, currentSurfaceWidth, currentSurfaceHeight)
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        currentSurfaceTexture = surface
+        currentSurfaceWidth = width.coerceAtLeast(1)
+        currentSurfaceHeight = height.coerceAtLeast(1)
+        glThread?.onWindowResize(surface, currentSurfaceWidth, currentSurfaceHeight)
+    }
+
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        if (currentSurfaceTexture === surface) {
+            currentSurfaceTexture = null
+        }
+        glThread?.onSurfaceDestroyed(surface)
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+
+    private fun startThreadIfNeeded() {
+        val activeRenderer = renderer ?: return
+        val thread = GlRenderThread(
+            configChooser = configChooser,
+            contextFactory = contextFactory,
+            renderer = activeRenderer,
+            initialRenderMode = renderMode,
+            preserveContextProvider = { preserveEGLContextOnPause },
+            onFatalError = { reason ->
+                mainHandler.post { onFatalErrorListener?.invoke(reason) }
+            }
+        )
+        glThread = thread
+        thread.start()
+        val st = currentSurfaceTexture ?: surfaceTexture
+        if (st != null && isAvailable && width > 0 && height > 0) {
+            thread.onSurfaceAvailable(st, width.coerceAtLeast(1), height.coerceAtLeast(1))
+        }
+    }
+
+    private class GlRenderThread(
+        private val configChooser: GLSurfaceView.EGLConfigChooser,
+        private val contextFactory: GLSurfaceView.EGLContextFactory,
+        private val renderer: GLSurfaceView.Renderer,
+        initialRenderMode: Int,
+        private val preserveContextProvider: () -> Boolean,
+        private val onFatalError: (String) -> Unit
+    ) : Thread("StudioGlTextureThread") {
+
+        private val lock = ReentrantLock()
+        private val condition = lock.newCondition()
+        private var shouldExit = false
+        private var exited = false
+        private var paused = false
+        private var hasSurface = false
+        private var pendingSurfaceTexture: SurfaceTexture? = null
+        private var activeSurfaceTexture: SurfaceTexture? = null
+        private var viewWidth = 0
+        private var viewHeight = 0
+        private var sizeChanged = false
+        private var renderRequested = true
+        private var surfaceDestroyedAcknowledged = true
+        private var activeRenderMode = initialRenderMode
+        private val eventQueue = ArrayDeque<Runnable>()
+
+        fun isExited(): Boolean = lock.withLock { exited }
+
+        fun setRenderMode(mode: Int) {
+            lock.withLock {
+                activeRenderMode = mode
+                if (mode == GLSurfaceView.RENDERMODE_CONTINUOUSLY) {
+                    renderRequested = true
+                }
+                condition.signalAll()
+            }
+        }
+
+        fun requestRender() {
+            lock.withLock {
+                renderRequested = true
+                condition.signalAll()
+            }
+        }
+
+        fun onPause() {
+            lock.withLock {
+                paused = true
+                condition.signalAll()
+            }
+        }
+
+        fun onResume() {
+            lock.withLock {
+                paused = false
+                renderRequested = true
+                condition.signalAll()
+            }
+        }
+
+        fun queueEvent(runnable: Runnable) {
+            lock.withLock {
+                if (!exited) {
+                    eventQueue.addLast(runnable)
+                    condition.signalAll()
+                }
+            }
+        }
+
+        fun requestExit(cleanupOnGlThread: Runnable?) {
+            var runDirectlyAfterExit = false
+            lock.withLock {
+                if (cleanupOnGlThread != null) {
+                    if (!exited) {
+                        eventQueue.addLast(cleanupOnGlThread)
+                    } else {
+                        runDirectlyAfterExit = true
+                    }
+                }
+                shouldExit = true
+                condition.signalAll()
+            }
+            if (runDirectlyAfterExit) {
+                try {
+                    cleanupOnGlThread?.run()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        fun onSurfaceAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+            lock.withLock {
+                pendingSurfaceTexture = surface
+                hasSurface = true
+                viewWidth = width.coerceAtLeast(1)
+                viewHeight = height.coerceAtLeast(1)
+                sizeChanged = true
+                renderRequested = true
+                surfaceDestroyedAcknowledged = true
+                condition.signalAll()
+            }
+        }
+
+        fun onWindowResize(surface: SurfaceTexture, width: Int, height: Int) {
+            lock.withLock {
+                pendingSurfaceTexture = surface
+                hasSurface = true
+                viewWidth = width.coerceAtLeast(1)
+                viewHeight = height.coerceAtLeast(1)
+                sizeChanged = true
+                renderRequested = true
+                condition.signalAll()
+            }
+        }
+
+        fun onSurfaceDestroyed(surface: SurfaceTexture) {
+            val deadlineMs = System.currentTimeMillis() + 1500L
+            lock.withLock {
+                hasSurface = false
+                if (pendingSurfaceTexture === surface) {
+                    pendingSurfaceTexture = null
+                }
+                surfaceDestroyedAcknowledged = false
+                condition.signalAll()
+                while (!exited && !surfaceDestroyedAcknowledged) {
+                    val remaining = deadlineMs - System.currentTimeMillis()
+                    if (remaining <= 0L) break
+                    try {
+                        condition.await(remaining, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        currentThread().interrupt()
+                        break
+                    }
+                }
+            }
+        }
+
+        fun requestExitAndWait() {
+            val deadlineMs = System.currentTimeMillis() + 1500L
+            lock.withLock {
+                shouldExit = true
+                condition.signalAll()
+                while (!exited) {
+                    val remaining = deadlineMs - System.currentTimeMillis()
+                    if (remaining <= 0L) break
+                    try {
+                        condition.await(remaining, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        currentThread().interrupt()
+                        break
+                    }
+                }
+            }
+        }
+
+        override fun run() {
+            var egl: EGL10? = null
+            var display: EGLDisplay = EGL10.EGL_NO_DISPLAY
+            var config: EGLConfig? = null
+            var context: EGLContext = EGL10.EGL_NO_CONTEXT
+            var surface: EGLSurface = EGL10.EGL_NO_SURFACE
+            var surfaceIsCurrent = false
+            var createGlInterface = true
+            var lostContext = false
+
+            fun releaseSurfaceOnly() {
+                val e = egl
+                if (e != null && display !== EGL10.EGL_NO_DISPLAY) {
+                    if (surfaceIsCurrent) {
+                        e.eglMakeCurrent(
+                            display,
+                            EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_CONTEXT
+                        )
+                        surfaceIsCurrent = false
+                    }
+                    if (surface !== EGL10.EGL_NO_SURFACE) {
+                        e.eglDestroySurface(display, surface)
+                    }
+                }
+                surface = EGL10.EGL_NO_SURFACE
+                activeSurfaceTexture = null
+                lock.withLock {
+                    if (!hasSurface) {
+                        surfaceDestroyedAcknowledged = true
+                        condition.signalAll()
+                    }
+                }
+            }
+
+            fun releaseContextOnly() {
+                val e = egl
+                if (e != null && display !== EGL10.EGL_NO_DISPLAY && context !== EGL10.EGL_NO_CONTEXT) {
+                    if (surfaceIsCurrent) {
+                        e.eglMakeCurrent(
+                            display,
+                            EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_SURFACE,
+                            EGL10.EGL_NO_CONTEXT
+                        )
+                        surfaceIsCurrent = false
+                    }
+                    contextFactory.destroyContext(e, display, context)
+                }
+                context = EGL10.EGL_NO_CONTEXT
+                createGlInterface = true
+            }
+
+            try {
+                while (true) {
+                    var event: Runnable? = null
+                    var doSizeChanged = false
+                    var w = 0
+                    var h = 0
+                    var stToBind: SurfaceTexture? = null
+                    var teardownSurface = false
+                    var teardownContext = false
+                    var exitLoop = false
+
+                    lock.withLock {
+                        while (true) {
+                            if (eventQueue.isNotEmpty() &&
+                                (shouldExit || (context !== EGL10.EGL_NO_CONTEXT && surface !== EGL10.EGL_NO_SURFACE))
+                            ) {
+                                event = eventQueue.removeFirst()
+                                break
+                            }
+
+                            if (lostContext) {
+                                teardownSurface = true
+                                teardownContext = true
+                                lostContext = false
+                                break
+                            }
+
+                            if (!hasSurface || activeSurfaceTexture !== pendingSurfaceTexture) {
+                                if (surface !== EGL10.EGL_NO_SURFACE) {
+                                    teardownSurface = true
+                                    break
+                                } else if (!hasSurface && !surfaceDestroyedAcknowledged) {
+                                    surfaceDestroyedAcknowledged = true
+                                    condition.signalAll()
+                                }
+                            }
+
+                            if ((paused || !hasSurface) && !preserveContextProvider() && context !== EGL10.EGL_NO_CONTEXT) {
+                                teardownSurface = surface !== EGL10.EGL_NO_SURFACE
+                                teardownContext = true
+                                break
+                            }
+
+                            if (shouldExit) {
+                                if (eventQueue.isNotEmpty()) {
+                                    event = eventQueue.removeFirst()
+                                    break
+                                }
+                                exitLoop = true
+                                break
+                            }
+
+                            val st = pendingSurfaceTexture
+                            val readyToDraw = !paused && hasSurface && st != null && viewWidth > 0 && viewHeight > 0
+                            if (readyToDraw) {
+                                val needsDraw =
+                                    context === EGL10.EGL_NO_CONTEXT ||
+                                        surface === EGL10.EGL_NO_SURFACE ||
+                                        sizeChanged ||
+                                        renderRequested ||
+                                        activeRenderMode == GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                                if (needsDraw) {
+                                    stToBind = st
+                                    w = viewWidth
+                                    h = viewHeight
+                                    if (sizeChanged) {
+                                        doSizeChanged = true
+                                        sizeChanged = false
+                                    }
+                                    renderRequested = false
+                                    break
+                                }
+                            }
+
+                            try {
+                                condition.await()
+                            } catch (_: InterruptedException) {
+                                currentThread().interrupt()
+                                exitLoop = true
+                                break
+                            }
+                        }
+                    }
+
+                    if (event != null) {
+                        val pendingEvent = event!!
+                        if (egl != null &&
+                            display !== EGL10.EGL_NO_DISPLAY &&
+                            context !== EGL10.EGL_NO_CONTEXT &&
+                            surface !== EGL10.EGL_NO_SURFACE &&
+                            !surfaceIsCurrent
+                        ) {
+                            surfaceIsCurrent = egl!!.eglMakeCurrent(display, surface, surface, context)
+                        }
+                        try {
+                            pendingEvent.run()
+                        } catch (_: Throwable) {
+                        }
+                        continue
+                    }
+
+                    if (teardownSurface) {
+                        releaseSurfaceOnly()
+                    }
+                    if (teardownContext) {
+                        releaseContextOnly()
+                    }
+                    if (teardownSurface || teardownContext) {
+                        continue
+                    }
+
+                    if (exitLoop) {
+                        break
+                    }
+
+                    val targetSt = stToBind ?: continue
+                    if (targetSt.isReleased) continue
+
+                    if (egl == null) {
+                        val eglInstance = EGLContext.getEGL() as? EGL10
+                        if (eglInstance == null) {
+                            onFatalError("EGL10 no disponible en este dispositivo")
+                            break
+                        }
+                        val disp = eglInstance.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY)
+                        if (disp === EGL10.EGL_NO_DISPLAY) {
+                            onFatalError("No se pudo abrir EGLDisplay")
+                            break
+                        }
+                        val ver = IntArray(2)
+                        if (!eglInstance.eglInitialize(disp, ver)) {
+                            onFatalError("Fallo al inicializar EGLDisplay")
+                            break
+                        }
+                        egl = eglInstance
+                        display = disp
+                    }
+
+                    val activeEgl = egl!!
+
+                    if (context === EGL10.EGL_NO_CONTEXT) {
+                        try {
+                            val chosen = configChooser.chooseConfig(activeEgl, display)
+                            val created = contextFactory.createContext(activeEgl, display, chosen)
+                            if (created === EGL10.EGL_NO_CONTEXT) {
+                                onFatalError("No se pudo crear el contexto EGL")
+                                break
+                            }
+                            config = chosen
+                            context = created
+                            createGlInterface = true
+                        } catch (t: Throwable) {
+                            onFatalError(t.message ?: "Error creando contexto OpenGL ES")
+                            break
+                        }
+                    }
+
+                    val activeCfg = config ?: continue
+
+                    if (surface === EGL10.EGL_NO_SURFACE) {
+                        activeEgl.eglGetError()
+                        val createdSurface = try {
+                            activeEgl.eglCreateWindowSurface(display, activeCfg, targetSt, null)
+                        } catch (_: Throwable) {
+                            EGL10.EGL_NO_SURFACE
+                        }
+                        val surfErr = activeEgl.eglGetError()
+                        if (createdSurface == null ||
+                            createdSurface === EGL10.EGL_NO_SURFACE ||
+                            surfErr != EGL10.EGL_SUCCESS
+                        ) {
+                            if (createdSurface != null && createdSurface !== EGL10.EGL_NO_SURFACE) {
+                                activeEgl.eglDestroySurface(display, createdSurface)
+                            }
+                            val surfaceStillValid = lock.withLock { hasSurface && pendingSurfaceTexture === targetSt }
+                            if (!surfaceStillValid || targetSt.isReleased) {
+                                continue
+                            }
+                            onFatalError("No se pudo crear EGLSurface en TextureView (error=$surfErr)")
+                            break
+                        }
+                        surface = createdSurface
+                        activeSurfaceTexture = targetSt
+                        surfaceIsCurrent = false
+                        doSizeChanged = true
+                    }
+
+                    if (!surfaceIsCurrent) {
+                        activeEgl.eglGetError()
+                        if (!activeEgl.eglMakeCurrent(display, surface, surface, context)) {
+                            val mcErr = activeEgl.eglGetError()
+                            if (mcErr == EGL_CONTEXT_LOST_ERR) {
+                                lostContext = true
+                            } else {
+                                releaseSurfaceOnly()
+                            }
+                            continue
+                        }
+                        surfaceIsCurrent = true
+                    }
+
+                    val gl10 = context.getGL() as? GL10
+                    if (createGlInterface) {
+                        renderer.onSurfaceCreated(gl10, activeCfg)
+                        createGlInterface = false
+                        doSizeChanged = true
+                    }
+                    if (doSizeChanged) {
+                        renderer.onSurfaceChanged(gl10, w, h)
+                    }
+
+                    renderer.onDrawFrame(gl10)
+
+                    if (!activeEgl.eglSwapBuffers(display, surface)) {
+                        val swapErr = activeEgl.eglGetError()
+                        if (swapErr == EGL_CONTEXT_LOST_ERR) {
+                            lostContext = true
+                        } else if (swapErr == EGL10.EGL_BAD_SURFACE || swapErr == EGL10.EGL_BAD_NATIVE_WINDOW) {
+                            releaseSurfaceOnly()
+                        }
+                    }
+                }
+            } finally {
+                val remainingEvents = ArrayList<Runnable>()
+                lock.withLock {
+                    while (eventQueue.isNotEmpty()) {
+                        remainingEvents.add(eventQueue.removeFirst())
+                    }
+                }
+                if (remainingEvents.isNotEmpty()) {
+                    val activeEgl = egl
+                    if (activeEgl != null &&
+                        display !== EGL10.EGL_NO_DISPLAY &&
+                        context !== EGL10.EGL_NO_CONTEXT &&
+                        surface !== EGL10.EGL_NO_SURFACE &&
+                        !surfaceIsCurrent
+                    ) {
+                        try {
+                            surfaceIsCurrent = activeEgl.eglMakeCurrent(display, surface, surface, context)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    for (pending in remainingEvents) {
+                        try {
+                            pending.run()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+
+                releaseSurfaceOnly()
+                releaseContextOnly()
+
+                val activeEgl = egl
+                if (activeEgl != null && display !== EGL10.EGL_NO_DISPLAY) {
+                    try {
+                        activeEgl.eglTerminate(display)
+                    } catch (_: Throwable) {
+                    }
+                    display = EGL10.EGL_NO_DISPLAY
+                }
+
+                lock.withLock {
+                    exited = true
+                    surfaceDestroyedAcknowledged = true
+                    condition.signalAll()
+                }
+            }
+        }
+    }
+}
+
 class StudioGlesClearRenderer(
     private val red: Float = 0.063f,
     private val green: Float = 0.063f,
@@ -205,18 +837,26 @@ fun GlesSurfaceHost(
     targetEsVersion: Int = 3,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val preferEs3 = targetEsVersion >= 3
+    val glTextureView = remember(context, preferEs3) {
+        StudioGlTextureView(context).apply {
+            setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
+            setEGLContextFactory(StudioGlesContextFactory(preferEs3 = preferEs3))
+            preserveEGLContextOnPause = true
+            setRenderer(StudioGlesClearRenderer())
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        }
+    }
+
+    DisposableEffect(glTextureView) {
+        onDispose {
+            glTextureView.releaseAndStop()
+        }
+    }
+
     AndroidView(
         modifier = modifier,
-        factory = { context ->
-            GLSurfaceView(context).apply {
-                holder.setFormat(PixelFormat.OPAQUE)
-                setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
-                setEGLContextFactory(StudioGlesContextFactory(preferEs3 = preferEs3))
-                preserveEGLContextOnPause = true
-                setRenderer(StudioGlesClearRenderer())
-                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-            }
-        }
+        factory = { glTextureView }
     )
 }

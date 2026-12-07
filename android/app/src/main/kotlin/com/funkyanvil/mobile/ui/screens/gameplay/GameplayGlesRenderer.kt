@@ -7,7 +7,6 @@
 
 package com.funkyanvil.mobile.ui.screens.gameplay
 
-import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
@@ -29,7 +28,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,6 +42,7 @@ import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.gfx.Gles2dBatch
 import com.funkyanvil.mobile.gfx.GlesTextureCache
 import com.funkyanvil.mobile.gfx.GlesVideoQuadDrawer
+import com.funkyanvil.mobile.gfx.StudioGlTextureView
 import com.funkyanvil.mobile.gfx.StudioGlesConfigChooser
 import com.funkyanvil.mobile.gfx.StudioGlesContextFactory
 import com.funkyanvil.mobile.gfx.parseGlMajorVersion
@@ -1366,7 +1365,7 @@ internal fun GameplayGlesSurface(
     val currentOnVideoSurfaceReady by rememberUpdatedState(onVideoSurfaceReady)
 
     key(preferEs3) {
-        val glViewRef = remember(preferEs3) { arrayOfNulls<GLSurfaceView>(1) }
+        val glViewRef = remember(preferEs3) { arrayOfNulls<StudioGlTextureView>(1) }
         val renderer = remember(frameState, touchMaskState, ratingPool, splashPool, preferEs3) {
             GameplayGlesRenderer(
                 frameState = frameState,
@@ -1395,11 +1394,8 @@ internal fun GameplayGlesSurface(
             renderer.videoNaturalW = videoNaturalWidth
             renderer.videoNaturalH = videoNaturalHeight
             try {
-                GLSurfaceView(context).apply {
-                    // Surface opaca de borde a borde sin márgenes automáticos por recorte de cámara
-                    fitsSystemWindows = false
-                    ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets -> insets }
-                    holder.setFormat(PixelFormat.OPAQUE)
+                StudioGlTextureView(context).apply {
+                    // TextureView opaca compuesta en HWUI sin hole-punching de SurfaceView ni recorte por muesca
                     setEGLConfigChooser(StudioGlesConfigChooser(preferEs3 = preferEs3))
                     setEGLContextFactory(
                         StudioGlesContextFactory(preferEs3 = preferEs3) { actualMajor, fellBack ->
@@ -1407,13 +1403,14 @@ internal fun GameplayGlesSurface(
                             renderer.eglFellBackToEs2 = fellBack
                         }
                     )
+                    setOnFatalErrorListener { reason -> currentOnFatalFallback(reason) }
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
                     renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
                     glViewRef[0] = this
                 }
             } catch (err: Throwable) {
-                currentOnFatalFallback(err.message ?: "Error creando GLSurfaceView")
+                currentOnFatalFallback(err.message ?: "Error creando StudioGlTextureView")
                 null
             }
         }
@@ -1475,9 +1472,9 @@ internal fun GameplayGlesSurface(
                 }
                 lifecycleOwner.lifecycle.removeObserver(observer)
                 glViewRef[0] = null
-                view?.queueEvent {
+                view?.releaseAndStop(Runnable {
                     renderer.releaseGl()
-                }
+                })
             }
         }
 
@@ -1485,7 +1482,7 @@ internal fun GameplayGlesSurface(
             modifier = modifier,
             factory = { ctx -> glView ?: View(ctx) },
             update = { view ->
-                val activeGlView = view as? GLSurfaceView ?: return@AndroidView
+                val activeGlView = view as? StudioGlTextureView ?: return@AndroidView
                 if (activeGlView.renderMode != desiredMode) {
                     activeGlView.renderMode = desiredMode
                 }

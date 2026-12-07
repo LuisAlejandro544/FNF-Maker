@@ -251,12 +251,12 @@ fun GameplayScreen(
     val videoAspect = videoNaturalWidth.coerceAtLeast(1).toFloat() / videoNaturalHeight.coerceAtLeast(1).toFloat()
 
     Box(
-        modifier = when {
-            useGlesSurface -> Modifier.fillMaxSize()
-            isOpaqueOverlayVideo -> Modifier
+        modifier = if (isOpaqueOverlayVideo) {
+            Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-            else -> Modifier
+        } else {
+            Modifier
                 .fillMaxSize()
                 .background(StudioColors.BgDark)
         }
