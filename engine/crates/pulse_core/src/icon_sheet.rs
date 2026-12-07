@@ -4,7 +4,7 @@
 //! y asigne manualmente cada ícono extraído a `Normal`, `Perdiendo (<20%)` o `Ganando (>80%)`.
 
 use crate::astc_loader::load_sprite_image;
-use image::{DynamicImage, GenericImageView, ImageFormat, Rgba, RgbaImage, imageops};
+use image::{DynamicImage, ImageFormat, Rgba, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;

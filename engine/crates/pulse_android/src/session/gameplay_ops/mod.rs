@@ -1299,7 +1299,7 @@ end
         let n = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
         assert!(n > BINARY_HEADER_SIZE as i32);
         let masks = u32::from_le_bytes(buf[12..16].try_into().unwrap());
-        assert_ne!(masks & (1 << 22), 0);
+        assert_ne!(masks & (1 << 15), 0);
 
         let hb_off = (n as usize) - 21;
         assert_eq!(buf[hb_off] & 1, 0);
