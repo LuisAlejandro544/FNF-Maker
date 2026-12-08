@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -242,6 +243,7 @@ private fun FunkyAnvilRootContent(
     updateState: AppUpdateUiState,
     viewModel: StudioViewModel
 ) {
+    val context = LocalContext.current
     val isGameplayScreen = state.initialized &&
         !state.isLoadingProject &&
         state.hasSelectedProject &&
