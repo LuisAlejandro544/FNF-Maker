@@ -596,6 +596,8 @@ private fun FunkyAnvilRootContent(
                         onRemoveCustomModel = { viewModel.removeAiCustomModel(it) },
                         onUpdateSystemPrompt = { viewModel.updateAiSystemPrompt(it) },
                         onRestoreDefaultSystemPrompt = { viewModel.restoreDefaultAiSystemPrompt() },
+                        onToggleWebSearch = { viewModel.toggleAiWebSearch(it) },
+                        onUpdateWebSearchEndpoint = { viewModel.updateAiWebSearchEndpoint(it) },
                         onToggleSkill = { id, enabled -> viewModel.toggleAiSkill(id, enabled) }
                     )
 

@@ -187,8 +187,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── gradle.properties
 │   ├── gradle/wrapper/gradle-wrapper.properties
 │   └── app/
-│       ├── build.gradle.kts             # Splits 32b/64b (+ universal en Release), v1.0.0, R8/ShrinkResources, firma Release desde env vars, syncChangelogToAssets y cargo-ndk
-│       ├── proguard-rules.pro           # Reglas JNI para NativeEngineBridge, SafFileBridge, update/**, audio/**, gfx/**, models/** y FileProvider
+│       ├── build.gradle.kts             # Splits 32b/64b (+ universal en Release), v1.1.0, R8/ShrinkResources, OkHttp, Jsoup + Readability4J, syncChangelogToAssets y cargo-ndk
+│       ├── proguard-rules.pro           # Reglas JNI/R8 para NativeEngineBridge, OkHttp, Readability4J, Jsoup, SLF4J y FileProvider
 │       └── src/main/
 │           ├── AndroidManifest.xml      # `sensorLandscape`, `REQUEST_INSTALL_PACKAGES`, `FileProvider`, `<uses-feature>` GLES/Vulkan y permisos Android 8..15
 │           ├── res/
@@ -214,7 +214,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── StudioJsonHelpers.kt # Helpers internos `org.json` (mapas, listas, cámara, countdown, timeline windows y acústica)
 │               │   └── StudioJsonParser.kt # Deserializador principal `StudioJsonParser` hacia snapshots Kotlin
 │               ├── StudioUiState.kt     # Estado reactivo (`hasSelectedProject`, `isLoadingProject`, `changelogDialogOpen`, `debug*`, `stagedArrowAtlas*`) y `LoadedEntityBitmap`
-│               ├── StudioViewModel.kt   # Coordinador principal (`StateFlow`) que delega en `viewmodel/*`, `ai/*` y `update/*` sobre `Dispatchers.IO`
+│               ├── StudioViewModel.kt     # Coordinador principal (`StateFlow`) que delega en `viewmodel/*`, `ai/*` y `update/*` sobre `Dispatchers.IO`
 │               ├── update/              # Subsistema de novedades (`CHANGELOG.md`) y actualizador automático Release-only (GitHub Releases)
 │               │   ├── AppUpdateModels.kt          # Modelos inmutables (`AppUpdateReleaseInfo`, `GitHubReleaseAsset`, `AppUpdateUiState`, `ChangelogSection`)
 │               │   ├── GitHubReleaseUpdateChecker.kt # Cliente OkHttp + SemVer estricto (rechaza drafts/pre-releases/mismo tag) + selector `arm64-v8a`/`armeabi-v7a`/`universal`
@@ -222,13 +222,15 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   └── AppUpdateCoordinator.kt     # Cartel de bienvenida en primer inicio y descarga/instalación `FileProvider` solo en `!BuildConfig.DEBUG`
 │               ├── audio/               # Sondeo físico del audio de Android (sin bloqueos en UI)
 │               │   └── AndroidAudioDeviceProbe.kt # Consulta `AudioManager` + cruce exacto `AudioDeviceInfo.id == aaudioDeviceId` en `Dispatchers.IO` (`aaudioMatched`)
-│               ├── ai/                  # Subsistema del Asistente IA (OpenRouter SSE streaming + tool calling + Skills .md)
-│               │   ├── AiModels.kt                # Modelos de configuración, selector (`openrouter/free`), chat y herramientas
-│               │   ├── AiPreferencesStore.kt      # Almacenamiento local (`SharedPreferences`) de API Key, modelos y System Prompt editable
+│               ├── ai/                  # Subsistema del Asistente IA (OpenRouter SSE streaming + tool calling + búsqueda web segura + Skills .md)
+│               │   ├── AiModels.kt                # Modelos de configuración (`webSearchEnabled`, `webSearchEndpoint`), selector (`openrouter/free`), chat y herramientas
+│               │   ├── AiPreferencesStore.kt      # Almacenamiento local (`SharedPreferences`) de API Key, modelos, búsqueda web y System Prompt editable
+│               │   ├── AiPromptInjectionGuard.kt  # Guardia anti-SSRF (DNS/red pública), limpieza de nodos ocultos CSS/DOM y sanitizador anti-prompt-injection
+│               │   ├── AiWebSearchClient.kt       # Buscador DuckDuckGo HTML (sin anuncios) y lector limpio Readability4J + Jsoup en texto puro
 │               │   ├── AiSkillsRepository.kt      # Lector desde assets de los módulos `/skills/beatforge_ai/*/SKILL.md`
-│               │   ├── AiPatchEngine.kt           # Herramientas: `list_scripts`, `read_script`, `patch_script`, `create_script`, `list_stage_sprites` (sin imágenes), `get_chart_timing_info`, `read_skill`
+│               │   ├── AiPatchEngine.kt           # Herramientas: scripts, `list_stage_sprites`, `get_chart_timing_info`, `read_skill`, `web_search` y `read_webpage`
 │               │   ├── OpenRouterSseClient.kt     # Cliente OkHttp-SSE (Apache-2.0) con streaming en vivo y fragmentos `tool_calls`
-│               │   └── AiAssistantCoordinator.kt  # Bucle agéntico asíncrono en `Dispatchers.IO`
+│               │   └── AiAssistantCoordinator.kt  # Bucle agéntico asíncrono en `Dispatchers.IO` con frontera de aislamiento web
 │               ├── gfx/                 # Subsistema GPU OpenGL ES 3.0 -> 2.0 + sondeo Vulkan + quads OES de video
 │               │   ├── RenderBackendModels.kt # Modelos Kotlin de backend (`Gles3` por defecto, `Gles2`, `Canvas2d`, `Vulkan`) y capacidades
 │               │   ├── VulkanProbeBridge.kt   # Sondeo ligero Android PackageManager (GLES / Vulkan) enlazado con el reporte Rust
@@ -329,15 +331,16 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── 01_scripting_api/SKILL.md        # Callbacks, Watchdog, HUD/FX, audio, tweens, timers y objetos dinámicos
 │   ├── 02_psych_migration/SKILL.md      # Guía de traducción Psych Engine -> FunkyAnvil Mobile
 │   ├── 03_stage_sprites_camera/SKILL.md # Lienzo 1280×720, sprites, animaciones/RAM y multicámara
-│   └── 04_chart_events_dev_api/SKILL.md # Chart, bloques protegidos, countdown 2-1-¡YA! y API de desarrollo
+│   ├── 04_chart_events_dev_api/SKILL.md # Chart, bloques protegidos, countdown 2-1-¡YA! y API de desarrollo
+│   └── 05_web_search_tools/SKILL.md     # Guía de `web_search` (DuckDuckGo HTML), `read_webpage` (Readability4J) y defensa anti-inyección
 │
 ├── sdk/                                 # Recursos y SDK para creadores de mods y pruebas locales
 │   ├── assets/arrows/                   # Flechas SVG originales libres de derechos (`left`, `down`, `up`, `right`, `hurt_x`)
 │   ├── samples/                         # Scripts de muestra (.lua, .ts, .js)
 │   └── ts/src/
 │       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`setHealthBarColors`, `setHealthBarVisible`, `setHealthBarOffset`, `tweenHealthBarOffset`, `switchCamera`, `setCameraVignette`, `playVideo`, `triggerGameOver`, `noteType`)
-│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI, Note Splashes/Barra de vida (`detectHealthBarFillInsetsFromRgba`, `parseNoteSplashConfigSummary`), `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2 (incl. `1<<22` barra de vida y `1<<24` video)
-│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test` (96 tests)
+│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI, búsqueda web segura/anti-SSRF/anti-inyección, Note Splashes/Barra de vida, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2
+│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test` (104 tests)
 │
 ├── branding/                            # Recursos gráficos vectoriales maestros e íconos PNG de tienda/miniatura
 │   ├── generate_pngs.mjs                # Conversor automático SVG -> PNG (resvg-js) para Android y tiendas

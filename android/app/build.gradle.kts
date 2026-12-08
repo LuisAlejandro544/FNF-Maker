@@ -161,6 +161,14 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
+    // Parser HTML (MIT), extractor Readability4J (Apache-2.0) y puente SLF4J silencioso (MIT)
+    // para búsqueda web DuckDuckGo HTML y limpieza de artículos sin anuncios/scripts.
+    implementation("org.jsoup:jsoup:1.14.3")
+    implementation("net.dankito.readability4j:readability4j:1.0.8") {
+        exclude(group = "org.jsoup", module = "jsoup")
+    }
+    implementation("org.slf4j:slf4j-nop:1.7.36")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 

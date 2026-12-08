@@ -54,6 +54,8 @@ class AiPreferencesStore(context: Context) {
         }
 
         val disabledSkills = prefs.getStringSet(KEY_DISABLED_SKILLS, emptySet())?.toSet() ?: emptySet()
+        val webSearchEnabled = prefs.getBoolean(KEY_WEB_SEARCH_ENABLED, true)
+        val webSearchEndpoint = prefs.getString(KEY_WEB_SEARCH_ENDPOINT, "")?.trim().orEmpty()
 
         return AiSettings(
             provider = "openrouter",
@@ -61,7 +63,9 @@ class AiPreferencesStore(context: Context) {
             selectedModel = migratedModel,
             customModels = customModels,
             systemPrompt = systemPrompt,
-            disabledSkillIds = disabledSkills
+            disabledSkillIds = disabledSkills,
+            webSearchEnabled = webSearchEnabled,
+            webSearchEndpoint = webSearchEndpoint
         )
     }
 
@@ -80,6 +84,8 @@ class AiPreferencesStore(context: Context) {
                 settings.systemPrompt.ifBlank { DEFAULT_AI_SYSTEM_PROMPT }
             )
             .putStringSet(KEY_DISABLED_SKILLS, settings.disabledSkillIds)
+            .putBoolean(KEY_WEB_SEARCH_ENABLED, settings.webSearchEnabled)
+            .putString(KEY_WEB_SEARCH_ENDPOINT, settings.webSearchEndpoint.trim())
             .apply()
     }
 
@@ -89,6 +95,8 @@ class AiPreferencesStore(context: Context) {
         private const val KEY_CUSTOM_MODELS = "openrouter_custom_models"
         private const val KEY_SYSTEM_PROMPT = "ai_system_prompt"
         private const val KEY_DISABLED_SKILLS = "ai_disabled_skills"
+        private const val KEY_WEB_SEARCH_ENABLED = "ai_web_search_enabled"
+        private const val KEY_WEB_SEARCH_ENDPOINT = "ai_web_search_endpoint"
         private const val KEY_MIGRATED_OPENROUTER_FREE_V1 = "migrated_default_openrouter_free_v1"
         private const val LEGACY_DEFAULT_MODEL = "baidu/ernie-5.5-flash-preview:free"
         private val REMOVED_PRESET_MODELS = setOf(

@@ -33,7 +33,8 @@ class AiSkillsRepository(private val context: Context) {
             "01_scripting_api",
             "02_psych_migration",
             "03_stage_sprites_camera",
-            "04_chart_events_dev_api"
+            "04_chart_events_dev_api",
+            "05_web_search_tools"
         )
         val dirs = if (discoveredDirs.isNotEmpty()) discoveredDirs else fallbackDirs
 

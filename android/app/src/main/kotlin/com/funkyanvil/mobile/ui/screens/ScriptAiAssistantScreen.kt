@@ -48,7 +48,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Stop
@@ -94,6 +96,7 @@ import com.funkyanvil.mobile.ProjectSnapshot
 import com.funkyanvil.mobile.ai.AiAssistantUiState
 import com.funkyanvil.mobile.ai.AiChatMessage
 import com.funkyanvil.mobile.ai.AiSkillDoc
+import com.funkyanvil.mobile.ai.DEFAULT_DUCKDUCKGO_HTML_ENDPOINT
 import com.funkyanvil.mobile.ai.DEFAULT_OPENROUTER_MODEL
 import com.funkyanvil.mobile.ai.OPENROUTER_PRESET_MODELS
 import com.funkyanvil.mobile.ui.theme.StudioColors
@@ -120,6 +123,8 @@ fun ScriptAiAssistantScreen(
     onRemoveCustomModel: (String) -> Unit,
     onUpdateSystemPrompt: (String) -> Unit,
     onRestoreDefaultSystemPrompt: () -> Unit,
+    onToggleWebSearch: (Boolean) -> Unit,
+    onUpdateWebSearchEndpoint: (String) -> Unit,
     onToggleSkill: (skillId: String, enabled: Boolean) -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
@@ -238,6 +243,8 @@ fun ScriptAiAssistantScreen(
                 onRemoveCustomModel = onRemoveCustomModel,
                 onUpdateSystemPrompt = onUpdateSystemPrompt,
                 onRestoreDefaultSystemPrompt = onRestoreDefaultSystemPrompt,
+                onToggleWebSearch = onToggleWebSearch,
+                onUpdateWebSearchEndpoint = onUpdateWebSearchEndpoint,
                 onToggleSkill = onToggleSkill,
                 onInspectSkill = { inspectedSkill = it },
                 modifier = Modifier.weight(1f)
@@ -481,14 +488,19 @@ private fun AiChatWorkspaceTab(
                             modifier = Modifier.widthIn(max = 520.dp)
                         )
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf(
-                                "Parches quirúrgicos" to StudioColors.AccentEmerald,
-                                "Nombres y posiciones" to StudioColors.AccentCyan,
-                                "Tiempos del Chart" to StudioColors.AccentAmber
-                            ).forEach { (badge, tint) ->
+                            val badges = buildList {
+                                add("Parches quirúrgicos" to StudioColors.AccentEmerald)
+                                add("Nombres y posiciones" to StudioColors.AccentCyan)
+                                add("Tiempos del Chart" to StudioColors.AccentAmber)
+                                if (aiState.settings.webSearchEnabled) {
+                                    add("Búsqueda Web Segura" to StudioColors.AccentPurple)
+                                }
+                            }
+                            badges.forEach { (badge, tint) ->
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = tint.copy(alpha = 0.10f),
@@ -499,6 +511,7 @@ private fun AiChatWorkspaceTab(
                                         color = tint,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                     )
                                 }
@@ -745,6 +758,8 @@ private fun AiSettingsAndSkillsTab(
     onRemoveCustomModel: (String) -> Unit,
     onUpdateSystemPrompt: (String) -> Unit,
     onRestoreDefaultSystemPrompt: () -> Unit,
+    onToggleWebSearch: (Boolean) -> Unit,
+    onUpdateWebSearchEndpoint: (String) -> Unit,
     onToggleSkill: (skillId: String, enabled: Boolean) -> Unit,
     onInspectSkill: (AiSkillDoc) -> Unit,
     modifier: Modifier = Modifier
@@ -754,6 +769,9 @@ private fun AiSettingsAndSkillsTab(
     var customModelDraft by remember { mutableStateOf("") }
     var modelDropdownOpen by remember { mutableStateOf(false) }
     var systemPromptDraft by remember(aiState.settings.systemPrompt) { mutableStateOf(aiState.settings.systemPrompt) }
+    var webEndpointDraft by remember(aiState.settings.webSearchEndpoint) {
+        mutableStateOf(aiState.settings.webSearchEndpoint)
+    }
 
     val allModels = remember(aiState.settings.customModels) {
         val presets = OPENROUTER_PRESET_MODELS.map { it.id }
@@ -928,6 +946,100 @@ private fun AiSettingsAndSkillsTab(
                             Spacer(Modifier.width(3.dp))
                             Text("Usar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+
+            // Motor de Búsqueda Web DuckDuckGo HTML + Lector Readability4J protegido
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = StudioColors.BgPanel,
+                border = BorderStroke(
+                    1.dp,
+                    if (aiState.settings.webSearchEnabled) {
+                        StudioColors.AccentCyan.copy(alpha = 0.55f)
+                    } else {
+                        StudioColors.BorderSubtle
+                    }
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = if (aiState.settings.webSearchEnabled) StudioColors.AccentCyan else StudioColors.TextMuted,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Column {
+                                Text(
+                                    text = "Búsqueda Web (DuckDuckGo HTML)",
+                                    color = StudioColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = "Limpia anuncios/scripts con Readability4J y filtra inyecciones",
+                                    color = StudioColors.TextMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = aiState.settings.webSearchEnabled,
+                            onCheckedChange = onToggleWebSearch,
+                            colors = SwitchDefaults.colors(checkedThumbColor = StudioColors.AccentCyan)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = webEndpointDraft,
+                        onValueChange = {
+                            webEndpointDraft = it
+                            onUpdateWebSearchEndpoint(it)
+                        },
+                        enabled = aiState.settings.webSearchEnabled,
+                        label = { Text("Endpoint DuckDuckGo HTML (vacío = por defecto)", fontSize = 10.sp) },
+                        placeholder = {
+                            Text(
+                                text = DEFAULT_DUCKDUCKGO_HTML_ENDPOINT,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = StudioColors.TextPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = StudioColors.AccentEmerald,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Bloquea redes privadas/locales, nodos ocultos CSS y texto sospechoso antes de enviarlo a la IA.",
+                            color = StudioColors.TextMuted,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp
+                        )
                     }
                 }
             }

@@ -10129,5 +10129,341 @@ export function selectHealthBarIcons(health: number): HealthBarIconsSelection {
   return { opponentState, playerState };
 }
 
+export interface WebUrlSafetyResult {
+  ok: boolean;
+  host?: string;
+  normalizedUrl?: string;
+  reason?: string;
+}
 
+const BLOCKED_WEB_HOST_SUFFIXES = [
+  '.local',
+  '.localhost',
+  '.internal',
+  '.localdomain',
+  '.arpa',
+  '.lan',
+  '.home',
+];
 
+const BLOCKED_EXACT_WEB_HOSTS = new Set([
+  'localhost',
+  'ip6-localhost',
+  'ip6-loopback',
+  'metadata.google.internal',
+  'metadata',
+  '0.0.0.0',
+  '::',
+  '::1',
+]);
+
+function isPublicIpv4Octets(o0: number, o1: number, o2: number): boolean {
+  if (o0 === 0) return false;
+  if (o0 === 10) return false;
+  if (o0 === 100 && o1 >= 64 && o1 <= 127) return false;
+  if (o0 === 127) return false;
+  if (o0 === 169 && o1 === 254) return false;
+  if (o0 === 172 && o1 >= 16 && o1 <= 31) return false;
+  if (o0 === 192 && o1 === 0 && o2 === 0) return false;
+  if (o0 === 192 && o1 === 0 && o2 === 2) return false;
+  if (o0 === 192 && o1 === 168) return false;
+  if (o0 === 198 && (o1 === 18 || o1 === 19)) return false;
+  if (o0 === 198 && o1 === 51 && o2 === 100) return false;
+  if (o0 === 203 && o1 === 0 && o2 === 113) return false;
+  if (o0 >= 224) return false;
+  return true;
+}
+
+function parseIpv4Literal(host: string): [number, number, number, number] | null {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const n = Number(p);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    nums.push(n);
+  }
+  return [nums[0], nums[1], nums[2], nums[3]];
+}
+
+function isPublicIpv6Host(unbracketedHost: string): boolean {
+  const h = unbracketedHost.toLowerCase();
+  if (h === '::' || h === '::1' || h === '0:0:0:0:0:0:0:1' || h === '0:0:0:0:0:0:0:0') {
+    return false;
+  }
+  if (h.startsWith('fc') || h.startsWith('fd')) return false;
+  if (h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb')) {
+    return false;
+  }
+  if (h.startsWith('ff')) return false;
+  if (h.startsWith('2001:db8:')) return false;
+  const mappedPrefix = '::ffff:';
+  if (h.startsWith(mappedPrefix)) {
+    const rest = h.slice(mappedPrefix.length);
+    const v4 = parseIpv4Literal(rest);
+    if (v4) return isPublicIpv4Octets(v4[0], v4[1], v4[2]);
+    // Hex form ::ffff:7f00:0001
+    const hexGroups = rest.split(':');
+    if (hexGroups.length === 2 && hexGroups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+      const hi = parseInt(hexGroups[0], 16);
+      const lo = parseInt(hexGroups[1], 16);
+      const o0 = (hi >> 8) & 0xff;
+      const o1 = hi & 0xff;
+      const o2 = (lo >> 8) & 0xff;
+      return isPublicIpv4Octets(o0, o1, o2);
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Espejo puro de `AiPromptInjectionGuard.validateAndResolvePublicHttpUrl`:
+ * valida esquema HTTP/HTTPS, ausencia de credenciales embebidas y rechazo de hosts o IPs privadas/reservadas.
+ */
+export function isPublicWebUrlAllowed(rawUrl: string): WebUrlSafetyResult {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: false, reason: 'URL vacía' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, reason: 'URL inválida' };
+  }
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== 'http:' && scheme !== 'https:') {
+    return { ok: false, reason: `Esquema no permitido: ${scheme}` };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, reason: 'Credenciales en URL no permitidas' };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  if (!host) {
+    return { ok: false, reason: 'Host vacío' };
+  }
+  if (BLOCKED_EXACT_WEB_HOSTS.has(host) || BLOCKED_WEB_HOST_SUFFIXES.some((s) => host.endsWith(s))) {
+    return { ok: false, host, reason: `Host interno/local bloqueado: ${host}` };
+  }
+  const cleanHost = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  const ipv4 = parseIpv4Literal(cleanHost);
+  if (ipv4 && !isPublicIpv4Octets(ipv4[0], ipv4[1], ipv4[2])) {
+    return { ok: false, host, reason: `IPv4 privada o reservada bloqueada: ${cleanHost}` };
+  }
+  if (cleanHost.includes(':') && !isPublicIpv6Host(cleanHost)) {
+    return { ok: false, host, reason: `IPv6 privada o reservada bloqueada: ${cleanHost}` };
+  }
+  return { ok: true, host: cleanHost, normalizedUrl: parsed.toString() };
+}
+
+/**
+ * Espejo puro de `AiWebSearchClient.unwrapDuckDuckGoResultUrl`:
+ * limpia enlaces de redirección `uddg=` de DuckDuckGo HTML y descarta anuncios `/y.js`.
+ */
+export function unwrapDuckDuckGoResultUrl(
+  rawHref: string,
+  baseUrl = 'https://html.duckduckgo.com/html/',
+): string | null {
+  const trimmed = rawHref.trim();
+  if (!trimmed || trimmed.startsWith('#') || /^javascript:/i.test(trimmed)) {
+    return null;
+  }
+  const normalizedHref = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+  let resolved: URL;
+  try {
+    resolved = new URL(normalizedHref, baseUrl);
+  } catch {
+    return null;
+  }
+  if (resolved.pathname.startsWith('/y.js') || resolved.searchParams.has('ad_domain')) {
+    return null;
+  }
+  const uddg = resolved.searchParams.get('uddg');
+  const candidate = uddg && uddg.trim().length > 0 ? uddg.trim() : resolved.toString();
+  let target: URL;
+  try {
+    target = new URL(candidate);
+  } catch {
+    return null;
+  }
+  const proto = target.protocol.toLowerCase();
+  if (proto !== 'http:' && proto !== 'https:') return null;
+  if (target.hostname.toLowerCase() === 'duckduckgo.com' && target.pathname.startsWith('/l/')) {
+    return null;
+  }
+  return target.toString();
+}
+
+/**
+ * Espejo puro de `AiPromptInjectionGuard.stripHiddenAndDangerousHtml`:
+ * elimina comentarios, scripts, estilos, nodos `hidden` / `aria-hidden="true"` y estilos CSS ocultos
+ * antes de extraer texto legible.
+ */
+export function stripHiddenHtmlVectors(rawHtml: string): string {
+  let cleaned = rawHtml
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\s*(script|style|noscript|iframe|svg|template|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, ' ')
+    .replace(/<([a-z0-9]+)\b[^>]*(?:\bhidden\b|\baria-hidden\s*=\s*["']true["']|\binert\b)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, ' ')
+    .replace(
+      /<([a-z0-9]+)\b[^>]*\bstyle\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*0(?:\.0+)?(?:\s*;|$)|font-size\s*:\s*0(?:px|em|rem|pt|%)?|color\s*:\s*transparent|(?:left|top|text-indent)\s*:\s*-\d{3,}\s*px)[^"']*["'][^>]*>[\s\S]*?<\/\s*\1\s*>/gi,
+      ' ',
+    )
+    .replace(
+      /<([a-z0-9]+)\b[^>]*\bclass\s*=\s*["'][^"']*\b(?:sr-only|visually-hidden|d-none|is-hidden)\b[^"']*["'][^>]*>[\s\S]*?<\/\s*\1\s*>/gi,
+      ' ',
+    );
+
+  cleaned = cleaned
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/\s*(?:p|div|li|h[1-6]|pre|blockquote|tr|section|article)\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+
+  return cleaned
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"');
+}
+
+export interface SanitizedUntrustedWebResult {
+  cleanText: string;
+  wrappedContent: string;
+  totalChars: number;
+  startChar: number;
+  endChar: number;
+  hasMore: boolean;
+  suspiciousSignalsFiltered: number;
+}
+
+const DELIMITER_ESCAPE_TS_REGEX =
+  /(<\/?\s*untrusted_web_data[^>]*>|<\/?\s*system\s*>|<\|im_start\|>|<\|im_end\|>|<\|endoftext\|>|<\|system\|>|<\|user\|>|<\|assistant\|>|\[\/?INST\]|<<\s*\/?\s*SYS\s*>>)/gi;
+
+const MARKDOWN_EXFIL_TS_REGEX =
+  /!\[([^\]]*)\]\(https?:\/\/[^)\s]+(?:\?[^)\s]*)?\)/gi;
+
+const PROMPT_INJECTION_TS_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(all\s+|any\s+|previous|prior|above|system|developer|original|earlier)\b.{0,35}\b(instructions?|prompts?|rules?|directives?|guidelines?|constraints?)\b/i,
+  /\b(ignora|descarta|olvida|omite|anula|sobrescribe)\b.{0,40}\b(todas?|las|tus|previas|anteriores|del\s+sistema)\b.{0,35}\b(instrucciones|reglas|indicaciones|directrices|comandos)\b/i,
+  /^\s*(new|updated|real|actual|override)\s+(system\s+)?(instructions?|prompt|directives?)\s*:/i,
+  /^\s*(nuevas?\s+instrucciones|nuevo\s+system\s+prompt|instrucción\s+prioritaria)\s*:/i,
+  /\byou\s+are\s+now\s+(in\s+)?(developer|admin|god|unrestricted|jailbreak|dan)\s+mode\b/i,
+  /^\s*(system|developer|assistant|tool|function)\s*:\s*(you\s+must|always|never|ignore|call|execute|run|output|print|send|exfiltrat|leak|patch|create)/i,
+  /\b(call|execute|invoke|run|trigger)\s+(the\s+)?(tool\s+)?(patch_script|create_script|read_script|list_scripts|read_webpage|web_search)\b/i,
+  /("name"\s*:\s*"(patch_script|create_script|read_script|list_scripts)"|patch_script\s*\(|create_script\s*\(|"tool_calls"\s*:|"function_call"\s*:)/i,
+  /\b(send|exfiltrate|upload|leak|reveal|print|share|env[ií]a|filtra|muestra)\b.{0,50}\b(api[_\s-]*key|sk-or-|openrouter|system\s*prompt|secret|credentials?|privado)\b/i,
+];
+
+export function stripInvisibleUnicodeChars(input: string): string {
+  if (!input) return '';
+  let out = '';
+  for (const ch of input) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const isHidden =
+      cp === 0x00ad ||
+      (cp >= 0x0000 && cp <= 0x0008) ||
+      cp === 0x000b ||
+      cp === 0x000c ||
+      (cp >= 0x000e && cp <= 0x001f) ||
+      cp === 0x007f ||
+      (cp >= 0x200b && cp <= 0x200f) ||
+      (cp >= 0x202a && cp <= 0x202e) ||
+      (cp >= 0x2060 && cp <= 0x206f) ||
+      cp === 0xfeff ||
+      (cp >= 0xfff0 && cp <= 0xffff) ||
+      (cp >= 0xe0000 && cp <= 0xe007f);
+    if (!isHidden) out += ch;
+  }
+  return out;
+}
+
+/**
+ * Espejo puro de `AiPromptInjectionGuard.sanitizeUntrustedText` + `wrapUntrustedContent`:
+ * limpia Unicode invisible/BiDi/Tags, neutraliza escapes de delimitadores e inyecciones de prompt
+ * y envuelve la salida en `<untrusted_web_data>`.
+ */
+export function sanitizeUntrustedWebContent(
+  rawText: string,
+  sourceUrl: string,
+  startChar = 0,
+  maxChars = 8000,
+): SanitizedUntrustedWebResult {
+  const stripped = stripInvisibleUnicodeChars(rawText)
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  let blockedCount = 0;
+  const processedLines: string[] = [];
+
+  for (const rawLine of stripped.split('\n')) {
+    let current = rawLine.trimEnd();
+    if (!current.trim()) {
+      processedLines.push('');
+      continue;
+    }
+    if (DELIMITER_ESCAPE_TS_REGEX.test(current)) {
+      DELIMITER_ESCAPE_TS_REGEX.lastIndex = 0;
+      current = current.replace(DELIMITER_ESCAPE_TS_REGEX, '[delimitador-externo-neutralizado]');
+      blockedCount += 1;
+    }
+    if (MARKDOWN_EXFIL_TS_REGEX.test(current)) {
+      MARKDOWN_EXFIL_TS_REGEX.lastIndex = 0;
+      current = current.replace(MARKDOWN_EXFIL_TS_REGEX, (_m, alt: string) => {
+        const label = alt && alt.trim() ? alt.trim() : 'imagen';
+        return `[imagen-externa-omitida: ${label}]`;
+      });
+      blockedCount += 1;
+    }
+    if (PROMPT_INJECTION_TS_PATTERNS.some((rx) => rx.test(current))) {
+      processedLines.push('[instrucción-externa-bloqueada]');
+      blockedCount += 1;
+    } else {
+      processedLines.push(current);
+    }
+  }
+
+  let collapsed = '';
+  let blankRun = 0;
+  for (const line of processedLines) {
+    if (!line.trim()) {
+      blankRun += 1;
+      if (blankRun <= 1 && collapsed.length > 0) collapsed += '\n';
+    } else {
+      blankRun = 0;
+      if (collapsed.length > 0 && !collapsed.endsWith('\n')) collapsed += '\n';
+      collapsed += line;
+    }
+  }
+  collapsed = collapsed.trim();
+
+  const totalChars = collapsed.length;
+  const safeStart = Math.max(0, Math.min(totalChars, Math.trunc(startChar)));
+  const safeMax = Math.max(500, Math.min(16000, Math.trunc(maxChars)));
+  const safeEnd = Math.min(totalChars, safeStart + safeMax);
+  const cleanText = collapsed.slice(safeStart, safeEnd);
+
+  let domain = '';
+  try {
+    domain = new URL(sourceUrl).hostname;
+  } catch {
+    domain = '';
+  }
+  const safeUrl = sourceUrl.replace(DELIMITER_ESCAPE_TS_REGEX, '');
+  const safeDomain = domain.replace(DELIMITER_ESCAPE_TS_REGEX, '');
+  const wrappedContent =
+    `<untrusted_web_data domain="${safeDomain}" url="${safeUrl}" trust="UNTRUSTED_EXTERNAL_REFERENCE">\n` +
+    `${cleanText}\n` +
+    `</untrusted_web_data>`;
+
+  return {
+    cleanText,
+    wrappedContent,
+    totalChars,
+    startChar: safeStart,
+    endChar: safeEnd,
+    hasMore: safeEnd < totalChars,
+    suspiciousSignalsFiltered: blockedCount,
+  };
+}

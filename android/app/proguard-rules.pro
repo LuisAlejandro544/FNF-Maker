@@ -11,3 +11,12 @@
 -keep class androidx.core.content.FileProvider { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Parser HTML y extractor de artículos web (Readability4J + Jsoup + SLF4J)
+-keep class net.dankito.readability4j.** { *; }
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
+-keep class org.slf4j.** { *; }
+-dontwarn org.slf4j.**
+-dontwarn org.slf4j.impl.**
+

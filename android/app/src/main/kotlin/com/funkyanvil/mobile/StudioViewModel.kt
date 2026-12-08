@@ -643,6 +643,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun restoreDefaultAiSystemPrompt() = aiCoordinator.restoreDefaultSystemPrompt()
 
+    fun toggleAiWebSearch(enabled: Boolean) = aiCoordinator.toggleWebSearchEnabled(enabled)
+
+    fun updateAiWebSearchEndpoint(endpoint: String) = aiCoordinator.updateWebSearchEndpoint(endpoint)
+
     fun toggleAiSkill(skillId: String, enabled: Boolean) = aiCoordinator.toggleSkillEnabled(skillId, enabled)
 
     fun restoreDefaultArrowSvg() = editorDelegate.restoreDefaultArrowSvg()
