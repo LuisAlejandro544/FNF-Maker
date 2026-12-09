@@ -48,6 +48,18 @@ internal class GameplayVideoController(
         }
     }
 
+    fun detachSurface(surface: Surface?) {
+        if (surface != null && currentSurface !== surface) {
+            return
+        }
+        currentSurface = null
+        val mp = activePlayer ?: return
+        try {
+            mp.setSurface(null)
+        } catch (_: Throwable) {
+        }
+    }
+
     fun syncPreload(preloadNonce: Int, preloadFilePath: String) {
         if (isReleased) return
         if (preloadNonce <= 0 || preloadFilePath.isBlank()) return

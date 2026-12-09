@@ -244,8 +244,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(dialogueDialogOpen = open) }
     }
 
-    fun setVideoCutscenesDialogOpen(open: Boolean) {
-        _uiState.update { it.copy(videoCutscenesDialogOpen = open) }
+    fun setVideoCutscenesDialogOpen(open: Boolean, initialTab: Int = 0) {
+        _uiState.update {
+            it.copy(
+                videoCutscenesDialogOpen = open,
+                videoCutscenesInitialTab = if (open) initialTab.coerceIn(0, 2) else it.videoCutscenesInitialTab
+            )
+        }
     }
 
     fun setDevApiDialogOpen(open: Boolean) {

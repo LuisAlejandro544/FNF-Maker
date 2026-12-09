@@ -218,6 +218,13 @@ internal class GlesVideoQuadDrawer(
         if (nonce != lastDrawnNonce) {
             lastDrawnNonce = nonce
             hasDecodedFrame = false
+            if (frameAvailable) {
+                frameAvailable = false
+                try {
+                    surfaceTexture?.updateTexImage()
+                } catch (_: Throwable) {
+                }
+            }
         }
     }
 

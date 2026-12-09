@@ -1,7 +1,8 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/popups/VideoCutscenesDialog.kt
 // Propósito: Ventana emergente modal con 3 pestañas (`Intro .mp4`, `Clips en Canción`, `Outro .mp4`)
-// para importar video animaciones `.mp4` mediante Android SAF, ajustar capa visual, mezcla de audio,
-// pausa de canción, botón de salto, relación 16:9 y disparadores rápidos en `0:00`.
+// para importar video animaciones `.mp4` mediante Android SAF. Permite añadir múltiples clips
+// distintos sin sobrescribir los existentes, programarlos en `0:00` o cualquier Sección/Paso `#`,
+// quitar eventos programados y ajustar capa visual, mezcla de audio, pausa de canción y relación 16:9.
 
 package com.funkyanvil.mobile.ui.popups
 
@@ -9,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,12 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.funkyanvil.mobile.ChartSnapshot
 import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.ProjectVideosSnapshot
 import com.funkyanvil.mobile.VideoClipSnapshot
 import com.funkyanvil.mobile.VideoSlotSnapshot
+import com.funkyanvil.mobile.ui.screens.chart.ChartTimelineRow
+import com.funkyanvil.mobile.ui.screens.chart.buildChartTimeline
 import com.funkyanvil.mobile.ui.theme.StudioColors
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private val VIDEO_ACCENT = Color(0xFFEC4899)
@@ -73,6 +78,8 @@ private val VIDEO_ACCENT = Color(0xFFEC4899)
 @Composable
 fun VideoCutscenesDialog(
     videos: ProjectVideosSnapshot,
+    chart: ChartSnapshot = ChartSnapshot(),
+    initialTab: Int = 0,
     onRequestImport: (ImportKind) -> Unit,
     onClearIntroVideo: () -> Unit,
     onUpdateIntroVideoSettings: (
@@ -102,10 +109,15 @@ fun VideoCutscenesDialog(
         fit16_9: Boolean
     ) -> Unit,
     onRemoveVideoClip: (clipId: String) -> Unit,
-    onQuickTriggerClipAtZero: (clip: VideoClipSnapshot) -> Unit,
+    onAddChartEvent: (timeMs: Double, name: String, value1: String, value2: String) -> Unit,
+    onRemoveChartEvent: (index: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
+
+    val stepRows = remember(chart.sections, chart.notes, chart.events, chart.bpm) {
+        buildChartTimeline(chart).first.filterIsInstance<ChartTimelineRow.StepRow>()
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -144,7 +156,7 @@ fun VideoCutscenesDialog(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Intro antes del conteo, clips en cualquier Step # o 0:00 (con script o eventos) y Outro al terminar.",
+                            text = "Usa 1 Intro (antes del conteo), todos los clips distintos que quieras dentro de la canción y 1 Outro final.",
                             color = StudioColors.TextMuted,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -162,21 +174,21 @@ fun VideoCutscenesDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     VideoTabChip(
-                        label = if (videos.intro.enabled) "Intro · Activo" else "Intro (.mp4)",
+                        label = if (videos.intro.enabled) "1. Intro · Activo" else "1. Intro (Antes)",
                         selected = selectedTab == 0,
                         accent = StudioColors.AccentCyan,
                         onClick = { selectedTab = 0 },
                         modifier = Modifier.weight(1f)
                     )
                     VideoTabChip(
-                        label = "Clips en Canción (${videos.clips.size})",
+                        label = "2. Clips en Canción (${videos.clips.size})",
                         selected = selectedTab == 1,
                         accent = VIDEO_ACCENT,
                         onClick = { selectedTab = 1 },
-                        modifier = Modifier.weight(1.25f)
+                        modifier = Modifier.weight(1.35f)
                     )
                     VideoTabChip(
-                        label = if (videos.outro.enabled) "Outro · Activo" else "Outro (.mp4)",
+                        label = if (videos.outro.enabled) "3. Outro · Activo" else "3. Outro (Final)",
                         selected = selectedTab == 2,
                         accent = StudioColors.AccentEmerald,
                         onClick = { selectedTab = 2 },
@@ -189,10 +201,12 @@ fun VideoCutscenesDialog(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (selectedTab) {
                         0 -> CutsceneSlotTab(
-                            title = "Cinemática Intro (Antes de iniciar la canción)",
-                            description = "Se reproduce a pantalla completa al entrar al escenario, antes del diálogo previo y de '2 · 1 · ¡YA!'.",
+                            title = "Cinemática Intro (1 video antes de iniciar la canción)",
+                            description = "Se reproduce a pantalla completa antes del diálogo y de '2 · 1 · ¡YA!'. Si quieres añadir MÁS videos durante la canción, usa la pestaña '2. Clips en Canción'.",
                             slot = videos.intro,
                             accent = StudioColors.AccentCyan,
+                            clipsCount = videos.clips.size,
+                            onGoToClipsTab = { selectedTab = 1 },
                             onImport = { onRequestImport(ImportKind.VideoIntro) },
                             onClear = onClearIntroVideo,
                             onUpdateSettings = onUpdateIntroVideoSettings
@@ -200,17 +214,22 @@ fun VideoCutscenesDialog(
 
                         1 -> InSongVideoClipsTab(
                             clips = videos.clips,
+                            chart = chart,
+                            stepRows = stepRows,
                             onRequestImportClip = { kind -> onRequestImport(kind) },
                             onUpdateClip = onUpdateVideoClipSettings,
                             onRemoveClip = onRemoveVideoClip,
-                            onQuickTriggerClipAtZero = onQuickTriggerClipAtZero
+                            onAddChartEvent = onAddChartEvent,
+                            onRemoveChartEvent = onRemoveChartEvent
                         )
 
                         else -> CutsceneSlotTab(
-                            title = "Cinemática Outro (Al finalizar la canción)",
-                            description = "Se reproduce automáticamente al terminar todas las notas/pistas, justo antes de mostrar la pantalla de resultados.",
+                            title = "Cinemática Outro (1 video al finalizar la canción)",
+                            description = "Se reproduce automáticamente al terminar todas las notas/pistas, justo antes de mostrar resultados.",
                             slot = videos.outro,
                             accent = StudioColors.AccentEmerald,
+                            clipsCount = videos.clips.size,
+                            onGoToClipsTab = { selectedTab = 1 },
                             onImport = { onRequestImport(ImportKind.VideoOutro) },
                             onClear = onClearOutroVideo,
                             onUpdateSettings = onUpdateOutroVideoSettings
@@ -256,6 +275,8 @@ private fun CutsceneSlotTab(
     description: String,
     slot: VideoSlotSnapshot,
     accent: Color,
+    clipsCount: Int,
+    onGoToClipsTab: () -> Unit,
     onImport: () -> Unit,
     onClear: () -> Unit,
     onUpdateSettings: (
@@ -273,6 +294,35 @@ private fun CutsceneSlotTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = VIDEO_ACCENT.copy(alpha = 0.09f),
+            border = BorderStroke(1.dp, VIDEO_ACCENT.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "¿Quieres poner varios videos distintos dentro del mod/canción? Agrégalos en 'Clips en Canción' (${clipsCount} guardados).",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = onGoToClipsTab,
+                    border = BorderStroke(1.dp, VIDEO_ACCENT),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Text("Ir a Clips (${clipsCount})", color = VIDEO_ACCENT, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = StudioColors.BgCard,
@@ -319,7 +369,7 @@ private fun CutsceneSlotTab(
                         Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (hasFile) "Cambiar .mp4" else "Importar .mp4",
+                            text = if (hasFile) "Reemplazar este .mp4" else "Importar .mp4",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -455,6 +505,8 @@ private fun CutsceneSlotTab(
 @Composable
 private fun InSongVideoClipsTab(
     clips: List<VideoClipSnapshot>,
+    chart: ChartSnapshot,
+    stepRows: List<ChartTimelineRow.StepRow>,
     onRequestImportClip: (ImportKind.VideoClip) -> Unit,
     onUpdateClip: (
         clipId: String,
@@ -468,7 +520,8 @@ private fun InSongVideoClipsTab(
         fit16_9: Boolean
     ) -> Unit,
     onRemoveClip: (clipId: String) -> Unit,
-    onQuickTriggerClipAtZero: (clip: VideoClipSnapshot) -> Unit
+    onAddChartEvent: (timeMs: Double, name: String, value1: String, value2: String) -> Unit,
+    onRemoveChartEvent: (index: Int) -> Unit
 ) {
     var newClipName by remember { mutableStateOf("") }
     var newClipLayer by remember { mutableStateOf("above_stage") }
@@ -478,15 +531,16 @@ private fun InSongVideoClipsTab(
     var newClipSkip by remember { mutableStateOf(false) }
     var newClipFit by remember { mutableStateOf(true) }
     var newClipVol by remember { mutableFloatStateOf(1.0f) }
+    var stepPickerTargetClip by remember { mutableStateOf<VideoClipSnapshot?>(null) }
 
     Row(
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Panel izquierdo: importar nuevo clip
+        // Panel izquierdo: importar nuevo clip independiente (botón principal siempre visible arriba)
         Surface(
             modifier = Modifier
-                .weight(0.45f)
+                .weight(0.44f)
                 .fillMaxHeight(),
             shape = RoundedCornerShape(10.dp),
             color = StudioColors.BgCard,
@@ -499,25 +553,52 @@ private fun InSongVideoClipsTab(
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
-                    text = "Nuevo Clip .mp4 para Canción",
+                    text = "Agregar Nuevo Clip .mp4",
                     color = VIDEO_ACCENT,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
+                Button(
+                    onClick = {
+                        onRequestImportClip(
+                            ImportKind.VideoClip(
+                                clipId = "",
+                                clipName = newClipName.trim(),
+                                defaultLayer = newClipLayer,
+                                defaultPauseSong = newClipPause,
+                                defaultMuteAudio = newClipMute,
+                                defaultLoop = newClipLoop,
+                                skipAllowed = newClipSkip,
+                                volume = newClipVol,
+                                fit16_9 = newClipFit
+                            )
+                        )
+                        newClipName = ""
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = VIDEO_ACCENT, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Importar Nuevo Clip .mp4", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                }
                 Text(
-                    text = "Usa estos clips en cualquier Paso '#' del Chart o en scripts con playVideo(id, capa, pausa, mute, loop).",
+                    text = "Cada .mp4 que importes aquí se suma como un clip distinto (${clips.size} actuales). No reemplaza tu Intro ni clips anteriores.",
                     color = StudioColors.TextMuted,
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.5.sp
                 )
+
+                HorizontalDivider(color = StudioColors.BorderSubtle)
+
                 OutlinedTextField(
                     value = newClipName,
                     onValueChange = { newClipName = it },
-                    label = { Text("Nombre del clip (opcional)", fontSize = 11.sp) },
+                    label = { Text("Nombre antes de importar (opcional)", fontSize = 10.5.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Capa por defecto:", color = StudioColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Capa al reproducir:", color = StudioColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("background" to "Fondo", "above_stage" to "Escena", "over_hud" to "HUD").forEach { (k, lbl) ->
                         val sel = newClipLayer == k
@@ -550,38 +631,13 @@ private fun InSongVideoClipsTab(
                     Text("Volumen: ${(newClipVol * 100f).roundToInt()}%", color = StudioColors.TextPrimary, fontSize = 10.5.sp)
                     Slider(value = newClipVol, onValueChange = { newClipVol = it }, valueRange = 0f..1f)
                 }
-
-                Button(
-                    onClick = {
-                        onRequestImportClip(
-                            ImportKind.VideoClip(
-                                clipId = "",
-                                clipName = newClipName.trim(),
-                                defaultLayer = newClipLayer,
-                                defaultPauseSong = newClipPause,
-                                defaultMuteAudio = newClipMute,
-                                defaultLoop = newClipLoop,
-                                skipAllowed = newClipSkip,
-                                volume = newClipVol,
-                                fit16_9 = newClipFit
-                            )
-                        )
-                        newClipName = ""
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = VIDEO_ACCENT, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Importar Clip .mp4", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-                }
             }
         }
 
-        // Panel derecho: lista de clips importados
+        // Panel derecho: lista de clips distintos + en qué momento de la canción suena cada uno
         Surface(
             modifier = Modifier
-                .weight(0.55f)
+                .weight(0.56f)
                 .fillMaxHeight(),
             shape = RoundedCornerShape(10.dp),
             color = StudioColors.BgCard,
@@ -589,7 +645,7 @@ private fun InSongVideoClipsTab(
         ) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Clips Importados (${clips.size})",
+                    text = "Clips Distintos en Canción (${clips.size})",
                     color = StudioColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
@@ -604,7 +660,7 @@ private fun InSongVideoClipsTab(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Aún no tienes clips en canción. Importa un .mp4 a la izquierda y luego podrás dispararlo en el paso '#' que quieras, al iniciar (0:00) o desde Lua/TS.",
+                            text = "Aún no tienes clips dentro de la canción. Pulsa 'Importar Nuevo Clip .mp4' arriba a la izquierda para agregar el primero y luego prográmalo en 0:00 o en cualquier Paso '#'.",
                             color = StudioColors.TextMuted,
                             fontSize = 11.sp
                         )
@@ -616,9 +672,19 @@ private fun InSongVideoClipsTab(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        clips.forEach { clip ->
+                        clips.forEachIndexed { idx, clip ->
+                            val scheduledCues = remember(clip, clips, chart.events, stepRows) {
+                                collectScheduledCuesForClip(
+                                    clip = clip,
+                                    allClips = clips,
+                                    chartEvents = chart.events,
+                                    stepRows = stepRows
+                                )
+                            }
                             VideoClipCard(
+                                indexNumber = idx + 1,
                                 clip = clip,
+                                scheduledCues = scheduledCues,
                                 onReplaceFile = {
                                     onRequestImportClip(
                                         ImportKind.VideoClip(
@@ -636,13 +702,39 @@ private fun InSongVideoClipsTab(
                                 },
                                 onUpdateClip = onUpdateClip,
                                 onRemoveClip = { onRemoveClip(clip.id) },
-                                onQuickTriggerAtZero = { onQuickTriggerClipAtZero(clip) }
+                                onScheduleAtZero = {
+                                    onAddChartEvent(
+                                        0.0,
+                                        "Play Video",
+                                        clip.id,
+                                        buildPlayVideoEventValue2(clip)
+                                    )
+                                },
+                                onOpenStepPicker = { stepPickerTargetClip = clip },
+                                onRemoveCue = onRemoveChartEvent
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    val targetClip = stepPickerTargetClip
+    if (targetClip != null) {
+        ScheduleClipStepPickerDialog(
+            clip = targetClip,
+            stepRows = stepRows,
+            onScheduleAtTimeMs = { targetMs ->
+                onAddChartEvent(
+                    targetMs,
+                    "Play Video",
+                    targetClip.id,
+                    buildPlayVideoEventValue2(targetClip)
+                )
+            },
+            onDismiss = { stepPickerTargetClip = null }
+        )
     }
 }
 
@@ -660,7 +752,9 @@ private fun CompactClipSwitch(label: String, checked: Boolean, onCheckedChange: 
 
 @Composable
 private fun VideoClipCard(
+    indexNumber: Int,
     clip: VideoClipSnapshot,
+    scheduledCues: List<ScheduledVideoCueInfo>,
     onReplaceFile: () -> Unit,
     onUpdateClip: (
         clipId: String,
@@ -674,12 +768,14 @@ private fun VideoClipCard(
         fit16_9: Boolean
     ) -> Unit,
     onRemoveClip: () -> Unit,
-    onQuickTriggerAtZero: () -> Unit
+    onScheduleAtZero: () -> Unit,
+    onOpenStepPicker: () -> Unit,
+    onRemoveCue: (chartEventIndex: Int) -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(9.dp),
         color = StudioColors.BgPanel,
-        border = BorderStroke(1.dp, StudioColors.BorderSubtle)
+        border = BorderStroke(1.dp, if (scheduledCues.isNotEmpty()) VIDEO_ACCENT.copy(alpha = 0.55f) else StudioColors.BorderSubtle)
     ) {
         Column(
             modifier = Modifier.padding(9.dp),
@@ -692,7 +788,7 @@ private fun VideoClipCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = clip.name.ifBlank { clip.id },
+                        text = "Clip #$indexNumber: ${clip.name.ifBlank { clip.id }}",
                         color = StudioColors.TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
@@ -700,7 +796,7 @@ private fun VideoClipCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "ID script: \"${clip.id}\" · ${clip.fileName ?: "archivo.mp4"}",
+                        text = "ID: \"${clip.id}\" · Archivo: ${clip.fileName ?: "archivo.mp4"}",
                         color = VIDEO_ACCENT,
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -709,23 +805,90 @@ private fun VideoClipCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(
-                        onClick = onQuickTriggerAtZero,
-                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
-                        modifier = Modifier.height(27.dp)
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = StudioColors.AccentAmber, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(2.dp))
-                        Text("En 0:00", fontSize = 9.5.sp, color = StudioColors.AccentAmber)
-                    }
-                    OutlinedButton(
                         onClick = onReplaceFile,
                         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
                         modifier = Modifier.height(27.dp)
                     ) {
-                        Text("Cambiar .mp4", fontSize = 9.5.sp)
+                        Text("Reemplazar", fontSize = 9.5.sp)
                     }
                     IconButton(onClick = onRemoveClip, modifier = Modifier.size(27.dp)) {
                         Icon(Icons.Rounded.DeleteOutline, "Eliminar", tint = StudioColors.AccentCoral, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+
+            // Programación rápida de este clip en 0:00 o cualquier Paso '#'
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onScheduleAtZero,
+                    border = BorderStroke(1.dp, StudioColors.AccentAmber.copy(alpha = 0.65f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.weight(1f).height(27.dp)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = StudioColors.AccentAmber, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("+ En 0:00", fontSize = 9.5.sp, color = StudioColors.AccentAmber, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onOpenStepPicker,
+                    border = BorderStroke(1.dp, StudioColors.AccentCyan.copy(alpha = 0.65f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.weight(1.25f).height(27.dp)
+                ) {
+                    Icon(Icons.Rounded.Schedule, null, tint = StudioColors.AccentCyan, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("+ En Paso #...", fontSize = 9.5.sp, color = StudioColors.AccentCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (scheduledCues.isEmpty()) {
+                Text(
+                    text = "Sin programar en el chart (usa '+ En 0:00' o '+ En Paso #...' para colocarlo).",
+                    color = StudioColors.TextMuted,
+                    fontSize = 9.5.sp
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Suena en:",
+                        color = StudioColors.AccentEmerald,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    scheduledCues.forEach { cue ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(StudioColors.AccentEmerald.copy(alpha = 0.14f))
+                                .border(1.dp, StudioColors.AccentEmerald.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = cue.label,
+                                color = StudioColors.TextPrimary,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Quitar evento",
+                                tint = StudioColors.AccentCoral,
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clickable { onRemoveCue(cue.chartEventIndex) }
+                            )
+                        }
                     }
                 }
             }

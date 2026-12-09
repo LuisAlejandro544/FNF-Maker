@@ -40,8 +40,11 @@ import {
   buildUiBlackoutEventParams,
   clampEntityScale,
   classifySafImportStorage,
+  collectScheduledCuesForClip,
   compareNaturalFrameNames,
   computeBpmSyncedIdleCadence,
+  resolveClipForPlayVideoQuery,
+  selectNextUpcomingVideoPreloadClip,
   computeCameraCaptureBox,
   computeChartPlayheadFollowAction,
   computeChartSustainGridCells,
@@ -4543,4 +4546,63 @@ test('sanitizeUntrustedWebContent strips invisible Unicode/Tags, neutralizes pro
   assert.equal(page2.startChar, 500);
   assert.ok(page2.cleanText.length > 0);
 });
+
+test('selectNextUpcomingVideoPreloadClip preloads nearest distinct clip without overwriting it with later clips in 4s window', () => {
+  const clips = [
+    { id: 'clip_flashback', name: 'Flashback', fileName: 'flashback.mp4', playable: true },
+    { id: 'clip_boss', name: 'Transformación', fileName: 'boss_phase2.mp4', playable: true },
+    { id: 'clip_ending', name: 'Cierre', fileName: 'ending.mp4', playable: true },
+  ];
+  const events = [
+    { timeMs: 0, name: 'Play Video', value1: 'clip_flashback' },
+    { timeMs: 2500, name: 'Play Video', value1: 'clip_boss' },
+    { timeMs: 9500, name: 'Play Video', value1: 'clip_ending' },
+  ];
+
+  // Durante el conteo (-1500ms), tanto 0ms como 2500ms están dentro de +4000ms: debe elegir clip_flashback primero.
+  const firstPreload = selectNextUpcomingVideoPreloadClip(events, 0, clips, -1500, false, '');
+  assert.equal(firstPreload?.id, 'clip_flashback');
+
+  // Una vez que se dispara clip_flashback y nextEventIdx avanza a 1, precarga el segundo clip distinto.
+  const secondPreload = selectNextUpcomingVideoPreloadClip(events, 1, clips, 50, true, 'clip_flashback');
+  assert.equal(secondPreload?.id, 'clip_boss');
+
+  // Cuando clip_boss está activo a los 3000ms, clip_ending (9500ms) sigue fuera de ventana (+4000ms = 7000ms).
+  const outOfWindow = selectNextUpcomingVideoPreloadClip(events, 2, clips, 3000, true, 'clip_boss');
+  assert.equal(outOfWindow, null);
+
+  // Al entrar en la ventana (5600ms -> horizonte 9600ms), precarga clip_ending.
+  const thirdPreload = selectNextUpcomingVideoPreloadClip(events, 2, clips, 5600, true, 'clip_boss');
+  assert.equal(thirdPreload?.id, 'clip_ending');
+});
+
+test('collectScheduledCuesForClip resolves distinct multi-video cues across 0:00 and chart steps', () => {
+  const clips = [
+    { id: 'clip_1', name: 'Antes Drop', fileName: 'drop_a.mp4' },
+    { id: 'clip_2', name: 'Solo Guitarra', fileName: 'solo_b.mp4' },
+  ];
+  const steps = [
+    { sectionIndex: 0, stepInSec: 0, stepTimeMs: 0, stepMs: 125 },
+    { sectionIndex: 1, stepInSec: 4, stepTimeMs: 2500, stepMs: 125 },
+    { sectionIndex: 2, stepInSec: 8, stepTimeMs: 5000, stepMs: 125 },
+  ];
+  const events = [
+    { timeMs: 0, name: 'Play Video', value1: 'clip_1' },
+    { timeMs: 2500, name: 'Play Video', value1: 'Solo Guitarra' },
+    { timeMs: 5000, name: 'Play Video', value1: 'drop_a.mp4' },
+  ];
+
+  assert.equal(resolveClipForPlayVideoQuery(clips, 'solo_b')?.id, 'clip_2');
+  const cues1 = collectScheduledCuesForClip(clips[0], clips, events, steps);
+  assert.deepEqual(cues1, [
+    { chartEventIndex: 0, timeMs: 0, label: '0:00 (¡YA!)' },
+    { chartEventIndex: 2, timeMs: 5000, label: 'Sec.3 · #8 (5.0s)' },
+  ]);
+
+  const cues2 = collectScheduledCuesForClip(clips[1], clips, events, steps);
+  assert.deepEqual(cues2, [
+    { chartEventIndex: 1, timeMs: 2500, label: 'Sec.2 · #4 (2.5s)' },
+  ]);
+});
+
 

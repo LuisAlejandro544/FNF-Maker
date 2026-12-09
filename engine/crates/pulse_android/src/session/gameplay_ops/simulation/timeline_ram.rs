@@ -60,25 +60,53 @@ fn collect_preload_targets_from_event(
     }
 }
 
+/// Selecciona el primer evento futuro `"Play Video"` dentro de la ventana lookahead de 4 segundos
+/// que no corresponda al clip que ya está reproduciéndose actualmente. Así, dos clips distintos
+/// dentro de 4 segundos no se pisan entre sí: primero se precarga el más próximo y, en cuanto se
+/// dispara, el siguiente frame precarga el segundo clip.
+pub(in crate::session::gameplay_ops) fn find_next_upcoming_video_preload_clip<'a>(
+    events: &[ChartEvent],
+    next_event_idx: usize,
+    videos: &'a ProjectVideosConfig,
+    song_pos_ms: f64,
+    active_video: bool,
+    active_clip_id: &str,
+) -> Option<&'a pulse_core::project::ProjectVideoClip> {
+    let horizon_ms = song_pos_ms + PRELOAD_LOOKAHEAD_MS;
+    for ev in events.get(next_event_idx..).unwrap_or(&[]) {
+        if ev.time_ms > horizon_ms {
+            break;
+        }
+        if !is_play_video_event_name(&ev.name) {
+            continue;
+        }
+        let Some(clip) = videos.find_clip(&ev.value1) else {
+            continue;
+        };
+        if active_video && clip.id.eq_ignore_ascii_case(active_clip_id) {
+            continue;
+        }
+        if clip.file_path.as_ref().is_some_and(|p| p.is_file()) {
+            return Some(clip);
+        }
+    }
+    None
+}
+
 /// Avanza la precarga anticipada por eventos (sprites y videos `.mp4`) y la cola temporal compilada.
-pub(super) fn advance_timeline_preload_and_retire(
+pub(in crate::session::gameplay_ops) fn advance_timeline_preload_and_retire(
     session: &mut GameplayRuntimeState,
     events: &[ChartEvent],
     videos: &ProjectVideosConfig,
     song_pos_ms: f64,
     duration_ms: f64,
 ) {
-    // Precarga anticipada (4 segundos antes) de sprites ocultos y videos `.mp4` futuros
+    // Precarga anticipada (4 segundos antes) de sprites ocultos por eventos futuros
     let mut preload_ids_buf: Vec<String> = Vec::new();
     while session.next_preload_event_idx < events.len() {
         let ev = &events[session.next_preload_event_idx];
         if ev.time_ms > song_pos_ms + PRELOAD_LOOKAHEAD_MS {
             break;
-        }
-        if is_play_video_event_name(&ev.name) {
-            if let Some(clip) = videos.find_clip(&ev.value1) {
-                request_video_preload_clip(session, clip);
-            }
         }
         preload_ids_buf.clear();
         collect_preload_targets_from_event(
@@ -93,7 +121,18 @@ pub(super) fn advance_timeline_preload_and_retire(
         session.next_preload_event_idx += 1;
     }
 
-    if !session.outro_video_played
+    // Precarga ordenada de un único clip `.mp4` próximo a ejecutarse dentro de los siguientes 4 segundos
+    let upcoming_clip = find_next_upcoming_video_preload_clip(
+        events,
+        session.next_event_idx,
+        videos,
+        song_pos_ms,
+        session.video_active,
+        &session.video_clip_id,
+    );
+    if let Some(clip) = upcoming_clip {
+        request_video_preload_clip(session, clip);
+    } else if !session.outro_video_played
         && !session.video_active
         && duration_ms > 0.0
         && song_pos_ms + PRELOAD_LOOKAHEAD_MS >= duration_ms

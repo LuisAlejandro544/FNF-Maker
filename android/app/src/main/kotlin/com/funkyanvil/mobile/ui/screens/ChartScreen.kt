@@ -72,7 +72,7 @@ fun ChartScreen(
     onOpenStageEventsScript: () -> Unit,
     onOpenUiBlackoutScript: () -> Unit,
     onOpenDialogueDialog: () -> Unit,
-    onOpenVideosDialog: () -> Unit,
+    onOpenVideosDialog: (initialTab: Int) -> Unit,
     onAddSection: (mustHit: Boolean) -> Unit,
     onToggleSectionMustHit: (secIndex: Int) -> Unit,
     onSetSectionCameraSlot: (secIndex: Int, cameraSlot: Int?) -> Unit,
@@ -330,6 +330,7 @@ fun ChartScreen(
             onMovePlayheadHere = seekPlayheadToStepMs,
             onOpenStageEventsScript = onOpenStageEventsScript,
             onOpenUiBlackoutScript = onOpenUiBlackoutScript,
+            onRequestImport = onRequestImport,
             onOpenVideosDialog = onOpenVideosDialog,
             onDismiss = { activeCueGlobalStep = null }
         )

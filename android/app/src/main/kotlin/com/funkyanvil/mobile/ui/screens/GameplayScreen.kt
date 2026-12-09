@@ -315,6 +315,7 @@ fun GameplayScreen(
                         opaqueBackdrop = true,
                         videoAspectRatio = videoAspect,
                         onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                        onSurfaceDestroyed = { surf -> videoController.detachSurface(surf) },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -387,6 +388,7 @@ fun GameplayScreen(
                     opaqueBackdrop = false,
                     videoAspectRatio = videoAspect,
                     onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                    onSurfaceDestroyed = { surf -> videoController.detachSurface(surf) },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -487,6 +489,7 @@ fun GameplayScreen(
                 opaqueBackdrop = true,
                 videoAspectRatio = videoAspect,
                 onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                onSurfaceDestroyed = { surf -> videoController.detachSurface(surf) },
                 modifier = Modifier.fillMaxSize()
             )
         }

@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import com.funkyanvil.mobile.ChartEventSnapshot
+import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.ProjectVideosSnapshot
 import com.funkyanvil.mobile.StageCameraSnapshot
 import com.funkyanvil.mobile.StageEntitySnapshot
@@ -74,7 +75,8 @@ fun ChartStepCueDialog(
     onMovePlayheadHere: (Double) -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onOpenUiBlackoutScript: () -> Unit,
-    onOpenVideosDialog: () -> Unit = {},
+    onRequestImport: (ImportKind) -> Unit = {},
+    onOpenVideosDialog: (initialTab: Int) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val futureSteps = remember(allStepRows, stepRow.globalStepIndex) {
@@ -292,6 +294,7 @@ fun ChartStepCueDialog(
                         videos = videos,
                         state = state,
                         onAddChartEvent = onAddChartEvent,
+                        onRequestImport = onRequestImport,
                         onOpenVideosDialog = onOpenVideosDialog,
                         onDismiss = onDismiss
                     )

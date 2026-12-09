@@ -6,7 +6,7 @@
 
 mod camera_runtime;
 mod note_judge;
-mod timeline_ram;
+pub(in crate::session::gameplay_ops) mod timeline_ram;
 
 use super::{enter_game_over, try_apply_chart_video_event};
 use super::script_sync::{

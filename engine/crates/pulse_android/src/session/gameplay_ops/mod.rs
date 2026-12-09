@@ -804,11 +804,12 @@ pub(super) fn activate_in_song_video(
     skip_override: Option<bool>,
     fit_override: Option<bool>,
     volume_override: Option<f32>,
-    audio_engine: &pulse_audio::AudioEngineHandle,
+    audio_engine: &mut pulse_audio::AudioEngineHandle,
 ) {
     let Some(path) = clip.file_path.as_ref().filter(|p| p.is_file()) else {
         return;
     };
+    let was_paused_by_video = session.video_active && session.video_pause_song;
     let pause_song = pause_song_override.unwrap_or(clip.default_pause_song);
     session.video_active = true;
     session.video_phase = 2;
@@ -829,6 +830,14 @@ pub(super) fn activate_in_song_video(
     *session.runtime.state.video_playing.lock() = true;
     if pause_song {
         audio_engine.mixer.pause();
+    } else if was_paused_by_video
+        && !session.paused
+        && !session.dialogue_active
+        && !session.game_over
+        && !session.finished
+    {
+        audio_engine.ensure_started();
+        audio_engine.mixer.play();
     }
 }
 
@@ -1248,6 +1257,138 @@ mod tests {
         gp.outro_video_played = true;
         let after_outro = session.finish_active_video();
         assert!(after_outro.contains("\"finished\":true"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn multi_clip_video_lookahead_and_out_of_order_events_switch_distinct_videos() {
+        let tmp = std::env::temp_dir().join("beatforge_multi_video_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::create_dir_all(&tmp);
+
+        let intro_mp4 = tmp.join("intro_scene.mp4");
+        let clip_a_mp4 = tmp.join("flashback.mp4");
+        let clip_b_mp4 = tmp.join("climax_transform.mp4");
+        let outro_mp4 = tmp.join("outro_credits.mp4");
+        std::fs::write(&intro_mp4, b"ftypmp42_intro").unwrap();
+        std::fs::write(&clip_a_mp4, b"ftypmp42_clip_a").unwrap();
+        std::fs::write(&clip_b_mp4, b"ftypmp42_clip_b").unwrap();
+        std::fs::write(&outro_mp4, b"ftypmp42_outro").unwrap();
+
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+        let _ = session.import_intro_video(intro_mp4, "intro_scene.mp4");
+        let _ = session.import_video_clip(
+            "clip_one",
+            "Flashback",
+            clip_a_mp4,
+            "flashback.mp4",
+            "background",
+            true,
+            false,
+            false,
+            true,
+            0.85,
+            true,
+        );
+        let _ = session.import_video_clip(
+            "clip_two",
+            "Transformación Climax",
+            clip_b_mp4,
+            "climax_transform.mp4",
+            "over_hud",
+            false,
+            true,
+            false,
+            false,
+            0.5,
+            true,
+        );
+        let _ = session.import_outro_video(outro_mp4, "outro_credits.mp4");
+
+        // Agregar eventos fuera de orden cronológico para verificar que se ordenan por time_ms
+        session.project.chart.add_event(
+            2500.0,
+            "Play Video".to_string(),
+            "clip_two".to_string(),
+            "layer=over_hud;pause=0".to_string(),
+        );
+        session.project.chart.add_event(
+            0.0,
+            "Play Video".to_string(),
+            "clip_one".to_string(),
+            "layer=background;pause=1".to_string(),
+        );
+        assert_eq!(session.project.chart.events.len(), 2);
+        assert_eq!(session.project.chart.events[0].value1, "clip_one");
+        assert_eq!(session.project.chart.events[1].value1, "clip_two");
+
+        let _ = session.start_gameplay();
+        assert_eq!(session.gameplay.as_ref().unwrap().video_phase, 1);
+
+        // Termina el intro previo al conteo
+        let _ = session.finish_active_video();
+        assert!(!session.gameplay.as_ref().unwrap().video_active);
+
+        // Durante el countdown (-1500ms), ambos eventos (0ms y 2500ms) están dentro de +4000ms:
+        // lookahead debe precargar primero `clip_one` sin ser sobrescrito por `clip_two`.
+        {
+            let gp = session.gameplay.as_mut().unwrap();
+            simulation::timeline_ram::advance_timeline_preload_and_retire(
+                gp,
+                &session.project.chart.events,
+                &session.project.videos,
+                -1500.0,
+                120_000.0,
+            );
+            assert_eq!(gp.preload_video_id, "clip_one");
+        }
+
+        // Al disparar evento 0 (clip_one en pausa) e incrementar next_event_idx, la siguiente
+        // iteración de precarga debe preparar automáticamente `clip_two`.
+        {
+            let gp = session.gameplay.as_mut().unwrap();
+            let ev0 = &session.project.chart.events[0];
+            assert!(try_apply_chart_video_event(
+                gp,
+                &session.project.videos,
+                &mut session.audio_engine,
+                &ev0.name,
+                &ev0.value1,
+                &ev0.value2,
+            ));
+            gp.next_event_idx = 1;
+            assert!(gp.video_active);
+            assert_eq!(gp.video_clip_id, "clip_one");
+            assert!(gp.video_pause_song);
+            let nonce_one = gp.video_nonce;
+
+            simulation::timeline_ram::advance_timeline_preload_and_retire(
+                gp,
+                &session.project.chart.events,
+                &session.project.videos,
+                50.0,
+                120_000.0,
+            );
+            assert_eq!(gp.preload_video_id, "clip_two");
+
+            // Cambio directo desde clip pausado hacia segundo clip distinto sin pausa
+            let ev1 = &session.project.chart.events[1];
+            assert!(try_apply_chart_video_event(
+                gp,
+                &session.project.videos,
+                &mut session.audio_engine,
+                &ev1.name,
+                &ev1.value1,
+                &ev1.value2,
+            ));
+            assert!(gp.video_active);
+            assert_eq!(gp.video_clip_id, "clip_two");
+            assert!(!gp.video_pause_song);
+            assert_eq!(gp.video_layer, 2);
+            assert!(gp.video_nonce > nonce_one);
+            assert!(gp.video_file_path.contains("climax_transform"));
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

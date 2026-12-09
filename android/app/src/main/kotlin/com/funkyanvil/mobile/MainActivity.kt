@@ -480,7 +480,7 @@ private fun FunkyAnvilRootContent(
                         onOpenStageEventsScript = { viewModel.openStageEventsScriptInStudio() },
                         onOpenUiBlackoutScript = { viewModel.openUiBlackoutScriptInStudio() },
                         onOpenDialogueDialog = { viewModel.setDialogueDialogOpen(true) },
-                        onOpenVideosDialog = { viewModel.setVideoCutscenesDialogOpen(true) },
+                        onOpenVideosDialog = { tab -> viewModel.setVideoCutscenesDialogOpen(true, tab) },
                         onAddSection = { viewModel.addChartSection(it) },
                         onToggleSectionMustHit = { viewModel.toggleSectionMustHit(it) },
                         onSetSectionCameraSlot = { secIdx, camSlot ->
@@ -832,6 +832,8 @@ private fun FunkyAnvilRootContent(
     if (state.videoCutscenesDialogOpen) {
         VideoCutscenesDialog(
             videos = state.snapshot.videos,
+            chart = state.snapshot.chart,
+            initialTab = state.videoCutscenesInitialTab,
             onRequestImport = { kind -> viewModel.requestImport(kind) },
             onClearIntroVideo = { viewModel.clearIntroVideo() },
             onUpdateIntroVideoSettings = { enabled, skipAllowed, muteAudio, volume, fit16_9 ->
@@ -847,18 +849,10 @@ private fun FunkyAnvilRootContent(
                 )
             },
             onRemoveVideoClip = { clipId -> viewModel.removeVideoClip(clipId) },
-            onQuickTriggerClipAtZero = { clip ->
-                val kv = listOf(
-                    "layer=${clip.defaultLayer}",
-                    "pause=${if (clip.defaultPauseSong) 1 else 0}",
-                    "mute=${if (clip.defaultMuteAudio) 1 else 0}",
-                    "loop=${if (clip.defaultLoop) 1 else 0}",
-                    "skip=${if (clip.skipAllowed) 1 else 0}",
-                    "fit=${if (clip.fit16_9) 1 else 0}",
-                    String.format(java.util.Locale.US, "vol=%.2f", clip.volume.coerceIn(0f, 1f))
-                ).joinToString(";")
-                viewModel.addChartEvent(0.0, "Play Video", clip.id, kv)
+            onAddChartEvent = { timeMs, name, v1, v2 ->
+                viewModel.addChartEvent(timeMs, name, v1, v2)
             },
+            onRemoveChartEvent = { idx -> viewModel.removeChartEvent(idx) },
             onDismiss = { viewModel.setVideoCutscenesDialogOpen(false) }
         )
     }

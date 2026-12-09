@@ -44,6 +44,7 @@ data class StudioUiState(
     val countdownAssetsDialogOpen: Boolean = false,
     val dialogueDialogOpen: Boolean = false,
     val videoCutscenesDialogOpen: Boolean = false,
+    val videoCutscenesInitialTab: Int = 0,
     val devApiDialogOpen: Boolean = false,
     val changelogDialogOpen: Boolean = false,
     val changelogMarkdown: String = "",

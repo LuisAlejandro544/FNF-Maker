@@ -1,24 +1,27 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/popups/chart_cue/CueVideoTab.kt
 // Propósito: Pestaña 5 de `ChartStepCueDialog` para programar eventos `"Play Video"` y
-// `"Stop Video"` sobre un paso `#` o al inicio de la canción (`0:00`), eligiendo clip `.mp4`,
-// capa visual (`background`, `above_stage`, `over_hud`), pausa de canción y volumen.
+// `"Stop Video"` sobre un paso `#` o al inicio de la canción (`0:00`), eligiendo entre
+// múltiples clips `.mp4` distintos, importando clips adicionales directamente o abriendo
+// la pestaña `Clips en Canción` del gestor de videos.
 
 package com.funkyanvil.mobile.ui.popups.chart_cue
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -32,19 +35,37 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.ProjectVideosSnapshot
+import com.funkyanvil.mobile.VideoClipSnapshot
 import com.funkyanvil.mobile.ui.screens.chart.ChartTimelineRow
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val VIDEO_ACCENT = Color(0xFFEC4899)
+
+private fun applyClipDefaults(state: ChartCueDialogState, clip: VideoClipSnapshot) {
+    state.videoClipId = clip.id
+    state.videoLayer = clip.defaultLayer
+    state.videoPauseSong = clip.defaultPauseSong
+    state.videoMuteAudio = clip.defaultMuteAudio
+    state.videoLoop = clip.defaultLoop
+    state.videoSkipAllowed = clip.skipAllowed
+    state.videoFit16_9 = clip.fit16_9
+    state.videoVolume = clip.volume.coerceIn(0f, 1f)
+}
 
 @Composable
 internal fun CueVideoTab(
@@ -53,11 +74,25 @@ internal fun CueVideoTab(
     videos: ProjectVideosSnapshot,
     state: ChartCueDialogState,
     onAddChartEvent: (timeMs: Double, name: String, value1: String, value2: String) -> Unit,
-    onOpenVideosDialog: () -> Unit,
+    onRequestImport: (ImportKind) -> Unit = {},
+    onOpenVideosDialog: (initialTab: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var knownClipIds by remember { mutableStateOf(videos.clips.map { it.id }.toSet()) }
+
+    LaunchedEffect(videos.clips) {
+        val currentIds = videos.clips.map { it.id }.toSet()
+        val newlyAdded = videos.clips.firstOrNull { !knownClipIds.contains(it.id) }
+        if (newlyAdded != null) {
+            applyClipDefaults(state, newlyAdded)
+        } else if (videos.clips.isNotEmpty() && videos.clips.none { it.id == state.videoClipId }) {
+            applyClipDefaults(state, videos.clips.first())
+        }
+        knownClipIds = currentIds
+    }
+
     Text(
-        text = "Dispara un video .mp4 en este paso o al inicio exacto (0:00) tras el conteo, o detén un video en reproducción.",
+        text = "Elige qué video .mp4 reproducir en este paso (o en 0:00) o detén el clip activo. Puedes tener varios videos distintos en una misma canción.",
         color = StudioColors.TextMuted,
         fontSize = 10.sp,
         lineHeight = 13.sp
@@ -97,6 +132,22 @@ internal fun CueVideoTab(
         )
     }
 
+    val requestImportNewDistinctClip = {
+        onRequestImport(
+            ImportKind.VideoClip(
+                clipId = "",
+                clipName = "",
+                defaultLayer = state.videoLayer,
+                defaultPauseSong = state.videoPauseSong,
+                defaultMuteAudio = state.videoMuteAudio,
+                defaultLoop = state.videoLoop,
+                skipAllowed = state.videoSkipAllowed,
+                volume = state.videoVolume,
+                fit16_9 = state.videoFit16_9
+            )
+        )
+    }
+
     if (state.videoAction == "play") {
         if (videos.clips.isEmpty()) {
             Surface(
@@ -110,62 +161,88 @@ internal fun CueVideoTab(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "No hay clips .mp4 importados todavía",
+                        text = "No hay clips .mp4 para usar dentro de la canción",
                         color = StudioColors.TextPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Importa al menos un clip en el gestor de Videos .mp4 para poder seleccionarlo aquí o desde scripts.",
+                        text = "Importa un .mp4 nuevo aquí (no borra ni reemplaza tu Intro) o abre la pestaña 'Clips en Canción'.",
                         color = StudioColors.TextMuted,
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp
                     )
+                    Button(
+                        onClick = requestImportNewDistinctClip,
+                        colors = ButtonDefaults.buttonColors(containerColor = VIDEO_ACCENT, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Importar Clip .mp4 Nuevo", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
                     OutlinedButton(
                         onClick = {
                             onDismiss()
-                            onOpenVideosDialog()
+                            onOpenVideosDialog(1)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Movie, null, tint = VIDEO_ACCENT, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Abrir Gestor de Videos .mp4", fontSize = 11.sp)
+                        Text("Abrir Gestor (Clips en Canción)", fontSize = 11.sp)
                     }
                 }
             }
         } else {
-            Text(
-                text = "Clip .mp4 a reproducir:",
-                color = StudioColors.TextPrimary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Clips disponibles (${videos.clips.size}):",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(
+                    onClick = requestImportNewDistinctClip,
+                    border = BorderStroke(1.dp, VIDEO_ACCENT.copy(alpha = 0.7f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(27.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, null, tint = VIDEO_ACCENT, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("Importar otro .mp4", color = VIDEO_ACCENT, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                videos.clips.forEach { clip ->
+                videos.clips.forEachIndexed { idx, clip ->
                     val selected = state.videoClipId == clip.id ||
-                        (state.videoClipId.isBlank() && clip == videos.clips.first())
+                        (state.videoClipId.isBlank() && idx == 0)
+                    val displayName = clip.name.ifBlank { clip.id }
                     ActionChip(
-                        label = clip.name.ifBlank { clip.id },
+                        label = "${idx + 1}. $displayName",
                         selected = selected,
                         color = VIDEO_ACCENT,
-                        onClick = {
-                            state.videoClipId = clip.id
-                            state.videoLayer = clip.defaultLayer
-                            state.videoPauseSong = clip.defaultPauseSong
-                            state.videoMuteAudio = clip.defaultMuteAudio
-                            state.videoLoop = clip.defaultLoop
-                            state.videoSkipAllowed = clip.skipAllowed
-                            state.videoFit16_9 = clip.fit16_9
-                            state.videoVolume = clip.volume.coerceIn(0f, 1f)
-                        }
+                        onClick = { applyClipDefaults(state, clip) }
                     )
                 }
             }
+
+            val selectedClip = videos.clips.firstOrNull { it.id == state.videoClipId } ?: videos.clips.first()
+            Text(
+                text = "Archivo seleccionado: ${selectedClip.fileName ?: selectedClip.id}",
+                color = StudioColors.AccentCyan,
+                fontSize = 10.sp
+            )
 
             HorizontalDivider(color = StudioColors.BorderSubtle)
 
@@ -305,9 +382,13 @@ internal fun CueVideoTab(
         )
         Spacer(Modifier.width(6.dp))
         val targetTag = if (state.videoAtZero) "0:00 (¡YA!)" else "Paso #${stepRow.stepInSec}"
+        val activeName = videos.clips.firstOrNull { it.id == state.videoClipId }?.name
+            ?: videos.clips.firstOrNull()?.name
         Text(
             text = if (state.videoAction == "stop") {
                 "Guardar Detener Video en $targetTag"
+            } else if (!activeName.isNullOrBlank()) {
+                "Guardar '$activeName' en $targetTag"
             } else {
                 "Guardar Reproducir Video en $targetTag"
             },
@@ -319,12 +400,12 @@ internal fun CueVideoTab(
     OutlinedButton(
         onClick = {
             onDismiss()
-            onOpenVideosDialog()
+            onOpenVideosDialog(1)
         },
         modifier = Modifier.fillMaxWidth()
     ) {
         Icon(Icons.Rounded.Movie, null, tint = VIDEO_ACCENT, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Importar o editar clips en Videos .mp4", fontSize = 11.sp)
+        Text("Abrir Gestor de Clips / Intro / Outro", fontSize = 11.sp)
     }
 }

@@ -50,21 +50,26 @@ internal fun GameplayCanvas2dVideoHost(
     opaqueBackdrop: Boolean,
     videoAspectRatio: Float,
     onSurfaceReady: (Surface?) -> Unit,
+    onSurfaceDestroyed: (Surface?) -> Unit = { onSurfaceReady(null) },
     modifier: Modifier = Modifier
 ) {
     if (!visible) return
 
     val currentOnSurfaceReady by rememberUpdatedState(onSurfaceReady)
+    val currentOnSurfaceDestroyed by rememberUpdatedState(onSurfaceDestroyed)
     var activeSurface by remember { mutableStateOf<Surface?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
-            currentOnSurfaceReady(null)
-            try {
-                activeSurface?.release()
-            } catch (_: Throwable) {
-            }
+            val old = activeSurface
             activeSurface = null
+            if (old != null) {
+                currentOnSurfaceDestroyed(old)
+                try {
+                    old.release()
+                } catch (_: Throwable) {
+                }
+            }
         }
     }
 
@@ -103,12 +108,14 @@ internal fun GameplayCanvas2dVideoHost(
                         ) = Unit
 
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            currentOnSurfaceReady(null)
                             val old = activeSurface
                             activeSurface = null
-                            try {
-                                old?.release()
-                            } catch (_: Throwable) {
+                            if (old != null) {
+                                currentOnSurfaceDestroyed(old)
+                                try {
+                                    old.release()
+                                } catch (_: Throwable) {
+                                }
                             }
                             return true
                         }

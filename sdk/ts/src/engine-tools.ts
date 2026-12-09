@@ -10467,3 +10467,129 @@ export function sanitizeUntrustedWebContent(
     suspiciousSignalsFiltered: blockedCount,
   };
 }
+
+export interface VideoPreloadEventInput {
+  timeMs: number;
+  name: string;
+  value1: string;
+}
+
+export interface VideoClipDescriptorInput {
+  id: string;
+  name?: string;
+  fileName?: string;
+  playable?: boolean;
+}
+
+export interface ChartStepTimingInput {
+  sectionIndex: number;
+  stepInSec: number;
+  stepTimeMs: number;
+  stepMs: number;
+}
+
+export interface ScheduledClipCueSummary {
+  chartEventIndex: number;
+  timeMs: number;
+  label: string;
+}
+
+export function isPlayVideoEventName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return lower === 'play video' || lower === 'playvideo' || lower === 'play mp4' || lower === 'video';
+}
+
+export function resolveClipForPlayVideoQuery<T extends VideoClipDescriptorInput>(
+  clips: ReadonlyArray<T>,
+  query: string,
+): T | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  const exactId = clips.find((c) => c.id === trimmed);
+  if (exactId) return exactId;
+  const lower = trimmed.toLowerCase();
+  const ciId = clips.find((c) => c.id.toLowerCase() === lower);
+  if (ciId) return ciId;
+  const ciName = clips.find((c) => (c.name ?? '').toLowerCase() === lower);
+  if (ciName) return ciName;
+  return (
+    clips.find((c) => {
+      const fn = (c.fileName ?? '').toLowerCase();
+      if (!fn) return false;
+      const dot = fn.lastIndexOf('.');
+      const stem = dot > 0 ? fn.slice(0, dot) : fn;
+      return fn === lower || stem === lower;
+    }) ?? null
+  );
+}
+
+/**
+ * Espejo puro de `timeline_ram::find_next_upcoming_video_preload_clip` en Rust:
+ * garantiza precargar el primer clip `.mp4` próximo dentro de los siguientes 4 segundos
+ * sin que un segundo clip dentro de la misma ventana sobrescriba al primero.
+ */
+export function selectNextUpcomingVideoPreloadClip<T extends VideoClipDescriptorInput>(
+  events: ReadonlyArray<VideoPreloadEventInput>,
+  nextEventIdx: number,
+  clips: ReadonlyArray<T>,
+  songPosMs: number,
+  activeVideo: boolean,
+  activeClipId: string,
+  lookaheadMs = 4000,
+): T | null {
+  const horizonMs = songPosMs + lookaheadMs;
+  const start = Math.max(0, Math.trunc(nextEventIdx));
+  for (let i = start; i < events.length; i += 1) {
+    const ev = events[i];
+    if (ev.timeMs > horizonMs) break;
+    if (!isPlayVideoEventName(ev.name)) continue;
+    const clip = resolveClipForPlayVideoQuery(clips, ev.value1);
+    if (!clip) continue;
+    if (activeVideo && clip.id.toLowerCase() === activeClipId.toLowerCase()) continue;
+    if (clip.playable === false) continue;
+    return clip;
+  }
+  return null;
+}
+
+/**
+ * Espejo puro de `VideoClipScheduleHelpers.collectScheduledCuesForClip` en Kotlin:
+ * agrupa los disparos `"Play Video"` de un clip específico en `0:00`, Sección/Paso `#` o marca temporal.
+ */
+export function collectScheduledCuesForClip(
+  targetClip: VideoClipDescriptorInput,
+  allClips: ReadonlyArray<VideoClipDescriptorInput>,
+  chartEvents: ReadonlyArray<VideoPreloadEventInput>,
+  steps: ReadonlyArray<ChartStepTimingInput>,
+): ScheduledClipCueSummary[] {
+  const out: ScheduledClipCueSummary[] = [];
+  for (let idx = 0; idx < chartEvents.length; idx += 1) {
+    const ev = chartEvents[idx];
+    if (!isPlayVideoEventName(ev.name)) continue;
+    const matched = resolveClipForPlayVideoQuery(allClips, ev.value1);
+    if (!matched || matched.id !== targetClip.id) continue;
+
+    let label: string;
+    if (ev.timeMs <= 5) {
+      label = '0:00 (¡YA!)';
+    } else {
+      let best: ChartStepTimingInput | null = null;
+      let bestDist = Infinity;
+      for (const s of steps) {
+        const d = Math.abs(s.stepTimeMs - ev.timeMs);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      if (best && bestDist <= Math.max(20, best.stepMs) * 0.55) {
+        label = `Sec.${best.sectionIndex + 1} · #${best.stepInSec} (${(ev.timeMs / 1000).toFixed(1)}s)`;
+      } else {
+        label = `${(Math.max(0, ev.timeMs) / 1000).toFixed(1)}s`;
+      }
+    }
+    out.push({ chartEventIndex: idx, timeMs: ev.timeMs, label });
+  }
+  return out;
+}
+

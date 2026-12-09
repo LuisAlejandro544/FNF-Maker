@@ -80,7 +80,7 @@ fun ChartToolsPanel(
     onRequestExportJson: () -> Unit,
     onOpenDetailsDialog: () -> Unit,
     onOpenDialogueDialog: () -> Unit,
-    onOpenVideosDialog: () -> Unit,
+    onOpenVideosDialog: (initialTab: Int) -> Unit,
     onOpenStageEventsScript: () -> Unit,
     onRestoreDemoChart: () -> Unit,
     onSetChartBpm: (Double) -> Unit,
@@ -224,13 +224,15 @@ fun ChartToolsPanel(
                 )
             }
 
-            val videoCountBadge = (if (videos.intro.enabled) 1 else 0) +
-                (if (videos.outro.enabled) 1 else 0) +
-                videos.clips.size
-            val hasAnyVideo = videoCountBadge > 0
+            val summaryParts = buildList {
+                if (videos.intro.enabled) add("Intro")
+                if (videos.clips.isNotEmpty()) add("${videos.clips.size} clips")
+                if (videos.outro.enabled) add("Outro")
+            }
+            val hasAnyVideo = summaryParts.isNotEmpty()
             val videoBtnColor = Color(0xFFEC4899)
             OutlinedButton(
-                onClick = onOpenVideosDialog,
+                onClick = { onOpenVideosDialog(if (videos.clips.isNotEmpty()) 1 else 0) },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 border = BorderStroke(
                     1.dp,
@@ -249,7 +251,7 @@ fun ChartToolsPanel(
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = if (hasAnyVideo) {
-                        "Videos .mp4 (${videos.clips.size} clips)"
+                        "Videos .mp4 (${summaryParts.joinToString(" · ")})"
                     } else {
                         "Videos .mp4 (Intro/Clips/Outro)"
                     },
