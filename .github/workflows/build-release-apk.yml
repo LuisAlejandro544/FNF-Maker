@@ -121,7 +121,18 @@ jobs:
           export RELEASE_VERSION_NAME="$TAG_CLEAN"
           echo "Versión interna sincronizada con Release Tag: $RELEASE_VERSION_NAME"
           gradle wrapper --gradle-version 9.5.0
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          for attempt in 1 2 3; do
+            echo "=== Intento Gradle Release #$attempt/3 ==="
+            if ./gradlew assembleRelease --no-daemon --max-workers=2 --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              SLEEP_SEC=$((attempt * 15))
+              echo "Gradle Release falló (posible 429/red); reintentando en ${SLEEP_SEC}s..."
+              sleep "$SLEEP_SEC"
+            fi
+          done
+          exit 1
 
       - name: Empaquetar y renombrar los 3 APKs Release
         env:

@@ -191,11 +191,17 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── pubspec.yaml                     # Paquete `funkyanvil_studio_ui` (`sdk: ^3.14.0`, `flutter: >=3.50.0`, `flutter_lints`)
 │   ├── analysis_options.yaml            # Reglas de análisis Dart (`flutter_lints`)
 │   ├── lib/
-│   │   ├── main.dart                    # Punto de entrada (`FunkyAnvilFlutterApp`) con despacho por `activeRoute` (`boot_loading`, `project_loading`, `projects`, `hot_compile`, `audio_adapt`, `audio`)
-│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` (Audio/Semanas/Escenas + Proyectos/Lobby/Changelog)
-│   │   ├── models/studio_models.dart    # Modelos Dart inmutables (`StudioProjectPayload`, `StudioProjectSummary`, `GfxCapabilitiesDto`, `ProjectLoadingDto`, `HotCompileDto`, `AudioAdaptDto`, `WeekSongSummary`, `SongSceneSummary`)
+│   │   ├── main.dart                    # Punto de entrada (`FunkyAnvilFlutterApp`) con despacho por `activeRoute` (incl. `modal_only`) y overlay de los 4 popups migrados
+│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` (Inicio/Hub, Chart + `pushChartPlayhead` 60 Hz, Diálogos/Retratos, Popups, Audio/Semanas/Escenas y Proyectos/Lobby)
+│   │   ├── models/
+│   │   │   ├── chart_models.dart        # DTOs e enums de Hub (`MobileControlMode`, `RenderBackendKind`), Chart (`ChartSnapshotDto`, `NoteSpecialType`), Diálogos (`DialogueConfigDto`) y Cámaras/Videos
+│   │   │   ├── chart_timeline_models.dart # Constructor de línea de tiempo DAW continuo (`buildChartTimeline`), spans Flash/Blackout/Viñeta y lookup O(log N) del hilo a 60 Hz
+│   │   │   ├── popup_models.dart        # DTOs, parser Base64/Hex, layout Sparrow y paletas para los 4 diálogos modales migrados a Flutter
+│   │   │   └── studio_models.dart       # Modelos Dart inmutables (`StudioProjectPayload`, `StudioProjectSummary`, `GfxCapabilitiesDto`, popups activos y Semana/Escena)
 │   │   ├── theme/studio_theme.dart      # Paleta carbón mate + bordes ámbar/esmeralda del estudio en Flutter
 │   │   ├── screens/
+│   │   │   ├── hub_screen.dart          # Pantalla de Inicio (`Configuración del Mod`, controles táctiles, backend gráfico GPU, métricas y accesos) en Flutter
+│   │   │   ├── chart_screen.dart        # Coordinador del Editor DAW de Chart en 8 carriles en Flutter con hilo reproductor a 60 Hz y modal de Diálogos
 │   │   │   ├── audio_music_screen.dart  # Pantalla Audio / Semanas / Escenas rediseñada en Flutter
 │   │   │   ├── projects_screen.dart     # Lobby principal y Gestor `.mod` con insignia GPU Vulkan 1.1+ / GLES en Flutter
 │   │   │   ├── boot_loading_screen.dart # Arranque inicial del núcleo Rust + AAudio y sondeo GPU
@@ -206,9 +212,12 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   │       ├── studio_loading_visuals.dart # Indicadores animados compartidos (barras ecualizadoras, órbita, progreso e hitos)
 │   │       ├── waveform_painter.dart    # Renderizador de forma de onda interactiva (`CustomPainter`)
 │   │       ├── week_songs_panel.dart    # Pestaña `Semana (N)`: añadir, activar, duplicar, reordenar, eliminar y jugar canción/semana
-│   │       └── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear en blanco, copiar, renombrar, activar y eliminar escenas
+│   │       ├── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear en blanco, copiar, renombrar, activar y eliminar escenas
+│   │       ├── chart/                   # Submódulos del Editor de Chart (`chart_tools_panel.dart`, `chart_timeline_grid.dart`, `chart_playhead_overlay.dart`, `chart_step_row_painter.dart`)
+│   │       ├── dialogue/                # Modales Flutter sin recorte horizontal (`dialogue_editor_dialog.dart`, `dialogue_portraits_dialog.dart`)
+│   │       └── popups/                  # Diálogos modales migrados (`changelog_welcome_dialog.dart`, `countdown_assets_dialog.dart`, `character_icons_dialog.dart`, `arrow_skin_dialog.dart`, `popup_image_helpers.dart`)
 │   └── test/
-│       └── studio_models_test.dart      # Pruebas unitarias y widget tests Dart (`flutter test`) de modelos, rutas y canal `MethodChannel`
+│       └── studio_models_test.dart      # Pruebas unitarias y widget tests Dart (`flutter test`) de modelos, timeline, Hub, Chart, Diálogos y los 4 popups modales
 │
 ├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Flutter Embedder)
 │   ├── flutter_settings.gradle          # Puente Groovy para enlazar `flutter_ui/.android/include_flutter.groovy` cuando está generado
@@ -287,7 +296,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   └── StudioGameplayCoordinator.kt # Ciclo RAM (`nativeHotCompileWithViewport`), cruce `nativeGetAAudioDeviceId`, progresión de Semana y hot-swap de escena (bit 14)
 │               └── ui/
 │                   ├── flutter/
-│                   │   └── StudioFlutterHost.kt # Host unificado `FlutterEngine` + `FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel` (Boot, ProjectLoading, Projects/Lobby, Audio/Semanas/Escenas, HotCompile y AudioAdapt)
+│                   │   ├── StudioFlutterHost.kt         # Host unificado `FlutterEngine` + `FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel` (rutas completas + `modal_only`)
+│                   │   └── FlutterPopupEnvelopeBuilder.kt # Serializador off-UI (`engineIoDispatcher`) de miniaturas Base64 y DTOs para los 4 diálogos modales Flutter
 │                   ├── theme/
 │                   │   └── StudioTheme.kt         # Paleta estudio carbón mate, naranja estudio, ámbar y verde Material 3
 │                   ├── components/

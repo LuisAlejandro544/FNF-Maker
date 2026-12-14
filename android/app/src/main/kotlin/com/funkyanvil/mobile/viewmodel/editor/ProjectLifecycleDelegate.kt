@@ -12,6 +12,7 @@ import com.funkyanvil.mobile.StudioJsonParser
 import com.funkyanvil.mobile.StudioScreen
 import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.gfx.VulkanProbeBridge
+import com.funkyanvil.mobile.ui.flutter.buildFullPopupPreviewCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,6 +37,23 @@ internal class ProjectLifecycleDelegate(
             val hudAssets = helper.bitmapLoader.loadHudSvgAssets()
             val cdBmps = helper.bitmapLoader.loadCountdownBitmaps(snap.countdownSlots, helper.uiState.value.selectedTier)
             val customSplash = helper.bitmapLoader.loadCustomSplashBitmap(snap.noteSplash, helper.uiState.value.selectedTier)
+            val popupCache = buildFullPopupPreviewCache(
+                arrows = arrows,
+                receptors = receptors,
+                hurtX = hurtX,
+                healthBar = hudAssets.healthBar,
+                defaultSplash = hudAssets.noteSplash,
+                customSplash = customSplash,
+                countdownBitmaps = cdBmps,
+                defaultPlayerNormal = hudAssets.playerNormal,
+                defaultPlayerLosing = hudAssets.playerLosing,
+                defaultOpponentNormal = hudAssets.opponentNormal,
+                defaultOpponentLosing = hudAssets.opponentLosing,
+                entityNormalIcons = emptyMap(),
+                entityLosingIcons = emptyMap(),
+                entityWinningIcons = emptyMap(),
+                iconSheetPreviewBitmaps = emptyMap()
+            )
             val gfxCaps = VulkanProbeBridge.probeCombinedCapabilities(helper.app)
 
             helper.uiState.update { state ->
@@ -59,7 +77,8 @@ internal class ProjectLifecycleDelegate(
                     defaultPlayerNormalIcon = hudAssets.playerNormal,
                     defaultPlayerLosingIcon = hudAssets.playerLosing,
                     defaultOpponentNormalIcon = hudAssets.opponentNormal,
-                    defaultOpponentLosingIcon = hudAssets.opponentLosing
+                    defaultOpponentLosingIcon = hudAssets.opponentLosing,
+                    popupPreviews = popupCache
                 )
             }
         }

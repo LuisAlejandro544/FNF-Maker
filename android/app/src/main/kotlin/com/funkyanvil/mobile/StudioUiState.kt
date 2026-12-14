@@ -26,6 +26,30 @@ data class AudioPreviewTransportState(
     val durationMs: Double = 0.0
 )
 
+data class EncodedPopupBitmap(
+    val base64: String,
+    val origWidth: Int,
+    val origHeight: Int
+)
+
+data class FlutterPopupPreviewCache(
+    val arrowPreviewsBase64: Map<Int, String> = emptyMap(),
+    val receptorPreviewsBase64: Map<Int, String> = emptyMap(),
+    val hurtArrowXBase64: String? = null,
+    val healthBarBase64: String? = null,
+    val defaultSplashBase64: String? = null,
+    val customSplashPreview: EncodedPopupBitmap? = null,
+    val countdownPreviews: Map<Int, EncodedPopupBitmap> = emptyMap(),
+    val defaultPlayerNormalBase64: String? = null,
+    val defaultPlayerLosingBase64: String? = null,
+    val defaultOpponentNormalBase64: String? = null,
+    val defaultOpponentLosingBase64: String? = null,
+    val entityNormalIconsBase64: Map<String, String> = emptyMap(),
+    val entityLosingIconsBase64: Map<String, String> = emptyMap(),
+    val entityWinningIconsBase64: Map<String, String> = emptyMap(),
+    val iconSheetPreviewsBase64: Map<String, String> = emptyMap()
+)
+
 data class StudioUiState(
     val initialized: Boolean = false,
     val hasSelectedProject: Boolean = false,
@@ -46,6 +70,8 @@ data class StudioUiState(
     val videoCutscenesDialogOpen: Boolean = false,
     val videoCutscenesInitialTab: Int = 0,
     val devApiDialogOpen: Boolean = false,
+    val chartDetailsDialogOpen: Boolean = false,
+    val activeChartCueGlobalStep: Int? = null,
     val changelogDialogOpen: Boolean = false,
     val changelogMarkdown: String = "",
     val stagedArrowAtlasPngPath: String? = null,
@@ -55,6 +81,7 @@ data class StudioUiState(
     val stagedNoteSplashSpritemapPath: String? = null,
     val stagedNoteSplashConfigPath: String? = null,
     val audioPreviewPlaying: Boolean = false,
+    val chartSeekSyncNonce: Int = 0,
     val selectedTier: DeviceTier = DeviceTier.Balanced,
     val gfxCapabilities: GfxCapabilities = GfxCapabilities(),
     val hotCompileProgress: HotCompileProgress = HotCompileProgress(),
@@ -91,6 +118,7 @@ data class StudioUiState(
     val iconSheetSliceResult: IconSheetSliceResult? = null,
     val iconSheetPreviewBitmaps: Map<String, ImageBitmap> = emptyMap(),
     val isSlicingIconSheet: Boolean = false,
+    val popupPreviews: FlutterPopupPreviewCache = FlutterPopupPreviewCache(),
     val entityBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val compiledBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),

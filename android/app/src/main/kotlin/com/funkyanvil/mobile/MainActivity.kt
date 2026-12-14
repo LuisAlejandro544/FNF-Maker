@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Process
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -44,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,22 +60,20 @@ import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.ui.components.StudioGlowingProgressBar
 import com.funkyanvil.mobile.ui.components.StudioNavRail
 import com.funkyanvil.mobile.ui.popups.AppUpdateDialog
-import com.funkyanvil.mobile.ui.popups.ArrowSkinDialog
-import com.funkyanvil.mobile.ui.popups.ChangelogWelcomeDialog
-import com.funkyanvil.mobile.ui.popups.CharacterIconsDialog
-import com.funkyanvil.mobile.ui.popups.CountdownAssetsDialog
+import com.funkyanvil.mobile.ui.popups.ChartJsonDetailsDialog
+import com.funkyanvil.mobile.ui.popups.ChartStepCueDialog
 import com.funkyanvil.mobile.ui.popups.DevApiDialog
 import com.funkyanvil.mobile.ui.popups.DialogueEditorDialog
 import com.funkyanvil.mobile.ui.popups.ModFilesGuideDialog
 import com.funkyanvil.mobile.ui.popups.VideoCutscenesDialog
 import com.funkyanvil.mobile.ui.flutter.StudioFlutterHost
-import com.funkyanvil.mobile.ui.screens.ChartScreen
 import com.funkyanvil.mobile.ui.screens.GameplayScreen
-import com.funkyanvil.mobile.ui.screens.HubScreen
 import com.funkyanvil.mobile.ui.screens.ScriptAiAssistantScreen
 import com.funkyanvil.mobile.ui.screens.ScriptStudioScreen
 import com.funkyanvil.mobile.ui.screens.SpriteLabScreen
 import com.funkyanvil.mobile.ui.screens.StageEditorScreen
+import com.funkyanvil.mobile.ui.screens.chart.ChartTimelineRow
+import com.funkyanvil.mobile.ui.screens.chart.buildChartTimeline
 import com.funkyanvil.mobile.ui.theme.FunkyAnvilTheme
 import com.funkyanvil.mobile.ui.theme.StudioColors
 import com.funkyanvil.mobile.update.AppUpdateUiState
@@ -264,7 +264,8 @@ private fun FunkyAnvilRootContent(
                 StudioFlutterHost(
                     state = state,
                     viewModel = viewModel,
-                    activeRoute = preWorkspaceRoute
+                    activeRoute = preWorkspaceRoute,
+                    isCheckingUpdate = updateState.isChecking
                 )
 
                 val lobbyBanner = if (preWorkspaceRoute == "projects") state.statusBanner else null
@@ -303,14 +304,7 @@ private fun FunkyAnvilRootContent(
                     }
                 }
             }
-            if (state.changelogDialogOpen) {
-                ChangelogWelcomeDialog(
-                    changelogMarkdown = state.changelogMarkdown,
-                    isCheckingUpdate = updateState.isChecking,
-                    onCheckUpdatesNow = { viewModel.checkForAppUpdates(manual = true) },
-                    onDismiss = { viewModel.dismissChangelogDialog() }
-                )
-            } else if (updateState.dialogOpen) {
+            if (!state.changelogDialogOpen && updateState.dialogOpen) {
                 AppUpdateDialog(
                     updateState = updateState,
                     onDownloadAndInstall = { viewModel.downloadAndInstallUpdate(context) },
@@ -356,69 +350,23 @@ private fun FunkyAnvilRootContent(
                     .fillMaxWidth()
             ) {
                 when (state.currentScreen) {
-                    StudioScreen.Hub -> HubScreen(
-                        snapshot = state.snapshot,
-                        gfxCapabilities = state.gfxCapabilities,
-                        onSelectRenderBackend = { kind -> viewModel.setPreferredRenderBackend(kind) },
-                        onUpdateMeta = { name, author, downscroll, controlMode, offset, speed ->
-                            viewModel.updateProjectMeta(name, author, downscroll, controlMode, offset, speed)
-                        },
-                        onNavigate = { viewModel.navigateTo(it) },
-                        onOpenArrowSkin = { viewModel.setArrowSkinDialogOpen(true) },
-                        onCompileAndPlay = { viewModel.startCompileAndPlay() },
-                        onOpenDevApiDialog = { viewModel.setDevApiDialogOpen(true) }
-                    )
-
+                    StudioScreen.Hub,
                     StudioScreen.Projects,
+                    StudioScreen.Chart,
                     StudioScreen.Audio,
                     StudioScreen.HotCompile,
                     StudioScreen.AudioAdapt -> StudioFlutterHost(
                         state = state,
                         viewModel = viewModel,
                         activeRoute = when (state.currentScreen) {
+                            StudioScreen.Hub -> "hub"
                             StudioScreen.Projects -> "projects"
+                            StudioScreen.Chart -> "chart"
                             StudioScreen.HotCompile -> "hot_compile"
                             StudioScreen.AudioAdapt -> "audio_adapt"
                             else -> "audio"
-                        }
-                    )
-
-                    StudioScreen.Chart -> ChartScreen(
-                        snapshot = state.snapshot,
-                        audioPreviewPlaying = state.audioPreviewPlaying,
-                        onRequestImport = { viewModel.requestImport(it) },
-                        onRequestExportJson = { viewModel.requestExportChartJson() },
-                        onRestoreDemoChart = { viewModel.restoreDemoChart() },
-                        onSetChartBpm = { viewModel.setChartBpm(it) },
-                        onUpdateChartDetails = { title, speed, p1, p2, gf, stage, voices ->
-                            viewModel.updateChartDetails(title, speed, p1, p2, gf, stage, voices)
                         },
-                        onUpdateChartIntroUi = { sb, ba, hh, ha, ros, rdm, fs ->
-                            viewModel.updateChartIntroUi(sb, ba, hh, ha, ros, rdm, fs)
-                        },
-                        onSetSectionBpm = { secIdx, bpm, changeBpm ->
-                            viewModel.setSectionBpm(secIdx, bpm, changeBpm)
-                        },
-                        onAddChartEvent = { timeMs, name, v1, v2 ->
-                            viewModel.addChartEvent(timeMs, name, v1, v2)
-                        },
-                        onRemoveChartEvent = { idx -> viewModel.removeChartEvent(idx) },
-                        onOpenStageEventsScript = { viewModel.openStageEventsScriptInStudio() },
-                        onOpenUiBlackoutScript = { viewModel.openUiBlackoutScriptInStudio() },
-                        onOpenDialogueDialog = { viewModel.setDialogueDialogOpen(true) },
-                        onOpenVideosDialog = { tab -> viewModel.setVideoCutscenesDialogOpen(true, tab) },
-                        onAddSection = { viewModel.addChartSection(it) },
-                        onToggleSectionMustHit = { viewModel.toggleSectionMustHit(it) },
-                        onSetSectionCameraSlot = { secIdx, camSlot ->
-                            viewModel.setSectionCameraSlot(secIdx, camSlot)
-                        },
-                        onToggleChartNote = { sec, step, col, sustain, noteType ->
-                            viewModel.toggleChartNote(sec, step, col, sustain, noteType)
-                        },
-                        onSetAudioPreviewTransport = { play, seekMs ->
-                            viewModel.setAudioPreviewTransport(play, seekMs)
-                        },
-                        onReadAudioPreviewStateFast = { viewModel.readAudioPreviewStateFast() }
+                        isCheckingUpdate = updateState.isChecking
                     )
 
                     StudioScreen.SpriteLab -> SpriteLabScreen(
@@ -620,102 +568,53 @@ private fun FunkyAnvilRootContent(
         }
     }
 
-    if (state.arrowSkinDialogOpen) {
-        ArrowSkinDialog(
-            skinName = state.snapshot.arrowSkinName,
-            customPaths = state.snapshot.customArrowPaths,
-            hasCustomPngArrowSkin = state.snapshot.hasCustomPngArrowSkin,
-            stagedPngPath = state.stagedArrowAtlasPngPath,
-            stagedXmlPath = state.stagedArrowAtlasXmlPath,
-            arrowBitmaps = state.arrowBitmaps,
-            hurtArrowXBitmap = state.hurtArrowXBitmap,
-            noteSplash = state.snapshot.noteSplash,
-            noteSplashBitmap = state.noteSplashBitmap,
-            customSplashBitmap = state.customSplashBitmap,
-            receptorBitmaps = state.receptorBitmaps,
-            stagedSplashImagePath = state.stagedNoteSplashImagePath,
-            stagedSplashAtlasPath = state.stagedNoteSplashAtlasPath,
-            stagedSplashSpritemapPath = state.stagedNoteSplashSpritemapPath,
-            stagedSplashConfigPath = state.stagedNoteSplashConfigPath,
-            onImportSvg = { dir -> viewModel.requestImport(ImportKind.ArrowSvg(dir)) },
-            onImportArrowAtlasPng = { viewModel.requestImport(ImportKind.ArrowAtlasPng) },
-            onImportArrowAtlasXml = { viewModel.requestImport(ImportKind.ArrowAtlasXml) },
-            onClearStagedArrowAtlas = { viewModel.clearStagedArrowAtlas() },
-            onRestoreDefault = { viewModel.restoreDefaultArrowSvg() },
-            onImportSplashImage = { viewModel.requestImport(ImportKind.NoteSplashImage) },
-            onImportSplashAtlas = { viewModel.requestImport(ImportKind.NoteSplashAtlas) },
-            onImportSplashSpritemap = { viewModel.requestImport(ImportKind.NoteSplashSpritemap) },
-            onImportSplashConfig = { viewModel.requestImport(ImportKind.NoteSplashConfig) },
-            onApplyNoteSplashImport = { viewModel.applyNoteSplashImport() },
-            onClearStagedNoteSplash = { viewModel.clearStagedNoteSplash() },
-            onUpdateNoteSplashSettings = { enabled, fps, scale, alpha, offX, offY, tintByLane, antialiasing ->
-                viewModel.updateNoteSplashSettings(enabled, fps, scale, alpha, offX, offY, tintByLane, antialiasing)
-            },
-            onClearNoteSplash = { viewModel.clearNoteSplash() },
-            onDismiss = {
+    val isComposePrimaryScreen = when (state.currentScreen) {
+        StudioScreen.SpriteLab,
+        StudioScreen.StageEditor,
+        StudioScreen.ScriptStudio,
+        StudioScreen.AiAssistant -> true
+        else -> false
+    }
+    val hasMigratedPopupOpen = state.arrowSkinDialogOpen ||
+        state.characterIconsDialogOpen ||
+        state.countdownAssetsDialogOpen ||
+        state.changelogDialogOpen
+
+    BackHandler(enabled = hasMigratedPopupOpen) {
+        when {
+            state.arrowSkinDialogOpen -> {
                 viewModel.clearStagedArrowAtlas()
                 viewModel.clearStagedNoteSplash()
                 viewModel.setArrowSkinDialogOpen(false)
             }
-        )
-    }
-
-    if (state.characterIconsDialogOpen) {
-        CharacterIconsDialog(
-            entities = state.snapshot.stageEntities,
-            healthBarSvgPath = state.snapshot.healthBarSvgPath,
-            healthBarConfig = state.snapshot.healthBar,
-            healthBarBitmap = state.healthBarBitmap,
-            entityNormalIcons = state.entityNormalIcons,
-            entityLosingIcons = state.entityLosingIcons,
-            entityWinningIcons = state.entityWinningIcons,
-            defaultPlayerNormal = state.defaultPlayerNormalIcon,
-            defaultPlayerLosing = state.defaultPlayerLosingIcon,
-            defaultOpponentNormal = state.defaultOpponentNormalIcon,
-            defaultOpponentLosing = state.defaultOpponentLosingIcon,
-            stagedIconSheetImageName = state.stagedIconSheetImageName,
-            stagedIconSheetXmlName = state.stagedIconSheetXmlName,
-            hasStagedIconSheetImage = !state.stagedIconSheetImagePath.isNullOrBlank(),
-            iconSheetSliceResult = state.iconSheetSliceResult,
-            iconSheetPreviewBitmaps = state.iconSheetPreviewBitmaps,
-            isSlicingIconSheet = state.isSlicingIconSheet,
-            onRequestImport = { kind -> viewModel.requestImport(kind) },
-            onSliceIconSheet = { cols, rows -> viewModel.sliceIconSheet(cols, rows) },
-            onAssignSlicedIcon = { entId, slot, filePath ->
-                viewModel.assignSlicedIconToCharacterSlot(entId, slot, filePath)
-            },
-            onClearIconSheet = { viewModel.clearIconSheetState() },
-            onClearEntityIcons = { entId -> viewModel.clearCharacterIcons(entId) },
-            onRestoreDefaultHealthBar = { viewModel.restoreDefaultHealthBarSvg() },
-            onSetHealthBarColorOverrides = { oppHex, plrHex ->
-                viewModel.setHealthBarColorOverrides(oppHex, plrHex)
-            },
-            onSetEntityHealthBarColor = { entId, hex ->
-                viewModel.setEntityHealthBarColor(entId, hex)
-            },
-            onDismiss = {
+            state.characterIconsDialogOpen -> {
                 viewModel.clearIconSheetState()
                 viewModel.setCharacterIconsDialogOpen(false)
             }
-        )
+            state.countdownAssetsDialogOpen -> viewModel.setCountdownAssetsDialogOpen(false)
+            state.changelogDialogOpen -> viewModel.dismissChangelogDialog()
+        }
+    }
+
+    if (isComposePrimaryScreen && hasMigratedPopupOpen) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color(0x99000000))
+        ) {
+            StudioFlutterHost(
+                state = state,
+                viewModel = viewModel,
+                activeRoute = "modal_only",
+                isCheckingUpdate = updateState.isChecking,
+                transparentBackground = true
+            )
+        }
     }
 
     if (state.modFilesGuideDialogOpen) {
         ModFilesGuideDialog(
             onDismiss = { viewModel.setModFilesGuideDialogOpen(false) }
-        )
-    }
-
-    if (state.countdownAssetsDialogOpen) {
-        CountdownAssetsDialog(
-            slots = state.snapshot.countdownSlots,
-            countdownBitmaps = state.countdownBitmaps,
-            onRequestImport = { kind -> viewModel.requestImport(kind) },
-            onClearSprite = { slot -> viewModel.clearCountdownSprite(slot) },
-            onClearAudio = { slot -> viewModel.clearCountdownAudio(slot) },
-            onPreviewAudio = { slot -> viewModel.previewCountdownAudio(slot) },
-            onRestoreDefaults = { viewModel.restoreDefaultCountdownAssets() },
-            onDismiss = { viewModel.setCountdownAssetsDialogOpen(false) }
         )
     }
 
@@ -775,14 +674,75 @@ private fun FunkyAnvilRootContent(
         )
     }
 
-    if (state.changelogDialogOpen) {
-        ChangelogWelcomeDialog(
-            changelogMarkdown = state.changelogMarkdown,
-            isCheckingUpdate = updateState.isChecking,
-            onCheckUpdatesNow = { viewModel.checkForAppUpdates(manual = true) },
-            onDismiss = { viewModel.dismissChangelogDialog() }
+    if (state.chartDetailsDialogOpen) {
+        ChartJsonDetailsDialog(
+            chart = state.snapshot.chart,
+            activeSection = state.snapshot.chart.sections.firstOrNull(),
+            onSaveDetails = { title, speed, p1, p2, gf, stage, voices ->
+                viewModel.updateChartDetails(title, speed, p1, p2, gf, stage, voices)
+            },
+            onSaveIntroUi = { sb, ba, hh, ha, ros, rdm, fs ->
+                viewModel.updateChartIntroUi(sb, ba, hh, ha, ros, rdm, fs)
+            },
+            onSetSectionBpm = { secIdx, bpm, changeBpm ->
+                viewModel.setSectionBpm(secIdx, bpm, changeBpm)
+            },
+            onAddEvent = { timeMs, name, v1, v2 ->
+                viewModel.addChartEvent(timeMs, name, v1, v2)
+            },
+            onRemoveEvent = { idx -> viewModel.removeChartEvent(idx) },
+            onDismiss = { viewModel.setChartDetailsDialogOpen(false) }
         )
-    } else if (updateState.dialogOpen) {
+    }
+
+    val cueGlobalStep = state.activeChartCueGlobalStep
+    if (cueGlobalStep != null) {
+        val (timelineRows, _) = remember(
+            state.snapshot.chart.sections,
+            state.snapshot.chart.notes,
+            state.snapshot.chart.events,
+            state.snapshot.chart.bpm
+        ) {
+            buildChartTimeline(state.snapshot.chart)
+        }
+        val allStepRows = remember(timelineRows) {
+            timelineRows.filterIsInstance<ChartTimelineRow.StepRow>()
+        }
+        val activeCueStepRow = allStepRows.firstOrNull { it.globalStepIndex == cueGlobalStep }
+        if (activeCueStepRow != null) {
+            ChartStepCueDialog(
+                stepRow = activeCueStepRow,
+                entities = state.snapshot.stageEntities,
+                chartEvents = state.snapshot.chart.events,
+                stageCamera = state.snapshot.stageCamera,
+                videos = state.snapshot.videos,
+                allStepRows = allStepRows,
+                onAddChartEvent = { timeMs, name, v1, v2 ->
+                    viewModel.addChartEvent(timeMs, name, v1, v2)
+                },
+                onRemoveChartEvent = { idx -> viewModel.removeChartEvent(idx) },
+                onMovePlayheadHere = { stepTimeMs ->
+                    viewModel.setAudioPreviewTransport(state.audioPreviewPlaying, stepTimeMs)
+                },
+                onOpenStageEventsScript = {
+                    viewModel.setActiveChartCueGlobalStep(null)
+                    viewModel.openStageEventsScriptInStudio()
+                },
+                onOpenUiBlackoutScript = {
+                    viewModel.setActiveChartCueGlobalStep(null)
+                    viewModel.openUiBlackoutScriptInStudio()
+                },
+                onRequestImport = { kind -> viewModel.requestImport(kind) },
+                onOpenVideosDialog = { tab ->
+                    viewModel.setActiveChartCueGlobalStep(null)
+                    viewModel.setVideoCutscenesDialogOpen(true, tab)
+                },
+                onDismiss = { viewModel.setActiveChartCueGlobalStep(null) }
+            )
+        }
+    }
+
+    if (!state.changelogDialogOpen && updateState.dialogOpen) {
         AppUpdateDialog(
             updateState = updateState,
             onDownloadAndInstall = { viewModel.downloadAndInstallUpdate(context) },

@@ -16,16 +16,27 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
   - Renderizador Vulkan 1.1 conectado por JNI sobre `ANativeWindow` (`VulkanSurfaceHost.kt`), generación pura en Rust de shaders SPIR-V (`spirv.rs`), caché GPU de texturas (`VulkanTextureCache.kt`) y trazado 16:9 unificado compartido con GLES (`GameplayScenePainter.kt`).
   - Mantiene reproducción por capas de **video animaciones `.mp4`** (`GameplayCanvas2dVideoHost`) y descenso automático en tiempo de ejecución hacia **OpenGL ES 3.0 / 2.0 / Canvas 2D** si ocurriera cualquier fallo de superficie o swapchain.
 
-### Migración a Flutter `3.50.3` de Proyectos, Lobby y Pantallas de Carga / Compilación Rust
+### Migración a Flutter `3.50.3` de Inicio (`Hub`), Editor de `Chart`, Diálogos, Lobby y Pantallas de Carga
+- **`HubScreen` (`/flutter_ui/lib/screens/hub_screen.dart`)**:
+  - Migración completa a Flutter de **Inicio (`Configuración del Mod`)**, insignia `API v3`, controles táctiles, deslizadores de velocidad/offset, métricas rápidas, selector de backend gráfico (**`Vulkan 1.1` / `GLES 3.0` / `GLES 2.0` / `Canvas 2D`**), accesos a los editores y botones **`Skin de Flechas`** / **`Jugar Mod`**.
+- **`ChartScreen` (`/flutter_ui/lib/screens/chart_screen.dart` + `/flutter_ui/lib/widgets/chart/*`)**:
+  - Editor DAW continuo de 8 carriles (`Oponente` + `Jugador`) en Flutter con estelas sustain entre secciones, selector de cámara (`Auto / Cam N`) por sección, columna interactiva `#` para cues/eventos, barra superior de transporte y canal en vivo **`pushChartPlayhead` a 60 Hz** (`ValueNotifier`) sin reconstruir filas.
+- **`DialogueEditorDialog` y `DialoguePortraitsDialog` (`/flutter_ui/lib/widgets/dialogue/*`)**:
+  - Ventanas modales en Flutter para diálogos previos opcionales (Psych, V-Slice, Codename) y gestión de retratos, reemplazando la fila fija que recortaba `Exportar` / `Limpiar` por una barra **`Wrap` adaptativa** y formulario con scroll independiente.
 - **`ProjectsScreen` (Lobby + Gestor en Flutter `/flutter_ui/lib/screens/projects_screen.dart`)**:
   - Reemplaza tanto el menú inicial al arranque (`!hasSelectedProject`) como la pestaña **Proyectos** dentro del estudio, mostrando la **insignia de capacidades GPU** (`Vulkan 1.1+` / `GLES 3.0`), acceso rápido al **Changelog (`v1.1.0`)**, importación/exportación **Vanilla `.mod`** y creación/duplicación/eliminación de mods.
+- **Diálogos Modales Migrados a Flutter (`Changelog`, `2 · 1 · ¡YA!`, `Íconos / Barra de Vida` y `Skin de Flechas / Splashes`)**:
+  - **`ChangelogWelcomeDialog`**: cartel inicial de novedades (`CHANGELOG.md`) y búsqueda manual de actualizaciones en Release.
+  - **`CountdownAssetsDialog`**: configuración independiente de los 3 pasos (`2`, `1`, `¡YA!`) con recorte Sparrow en vivo, `.xml` opcional y prueba de voz/SFX.
+  - **`CharacterIconsDialog`**: vista previa proporcional de barra de vida (`.png`/`.svg` + insets), colores Override/por personaje, 3 slots de ícono (`Normal`, `<20%`, `>80%`) y recortador interactivo de hojas `iconGrid`.
+  - **`ArrowSkinDialog`**: importación `NOTE_assets.png + .xml`, 4 flechas SVG + `Nota X`, y editor + vista previa animada en vivo de **Note Splashes** (Psych/Codename/V-Slice/Animate) incluso sobre pantallas Compose vía `activeRoute = "modal_only"`.
 - **Pantallas de Carga e Indicadores del Compilador Rust en Flutter**:
   - **`BootLoadingScreen`**: arranque inicial del núcleo Rust + AAudio y sondeo GPU.
   - **`ProjectLoadingScreen`**: progreso real por hitos al abrir, crear o importar un proyecto (`Proyecto → Personajes → Gráficos`).
   - **`HotCompileScreen`**: progreso `0%–100%` en tiempo real del compilador en caliente Rust (`Imágenes → Eventos → Música → Listo`) con insignia del perfil de dispositivo.
   - **`AudioAdaptScreen`**: calibrador acústico post-compilación en Flutter mostrando la ruta AAudio, analizador espectral de 5 bandas y el plan DSP `Biquad` + `Lookahead`.
 - **Host unificado `StudioFlutterHost` (`StudioFlutterAttachmentTracker` + `activeRoute`)**:
-  - Evita carreras de adjuntado/desadjuntado de `FlutterView` al cambiar entre vistas Compose y pantallas Flutter mediante un único host sincronizado por `MethodChannel("com.funkyanvil.mobile/studio")`.
+  - Evita carreras de adjuntado/desadjuntado de `FlutterView` al cambiar entre vistas Compose y pantallas Flutter mediante un único host sincronizado por `MethodChannel("com.funkyanvil.mobile/studio")` (`FlutterPopupEnvelopeBuilder.kt`).
 
 ### Semanas Multi-Canción (`WeekSong`)
 - **Gestión completa de canciones dentro de la Semana**: Desde la nueva pestaña **Semana (N)** en Música/Audio puedes agregar nuevas canciones, cambiar la canción activa para editar su chart, pistas de audio, scripts, diálogos, videos `.mp4` y escenas de forma aislada, duplicar canciones, reordenarlas o eliminarlas.
@@ -46,7 +57,7 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
 
 ### API de Desarrollo v3 y GitHub Actions
 - **`CURRENT_DEV_API_VERSION = 3`**: Nuevo nivel oficial de capacidades del motor (`Pulse Core` + `Pulse Scripting` + `SDK TS`).
-- **Workflows Debug y Release actualizados**: Ambos workflows (`.github/workflows/build-apk.yml` y `build-release-apk.yml`) configuran **Flutter `3.50.3`** (`subosito/flutter-action@v2`) y ejecutan `flutter pub get`, `flutter analyze` y `flutter test` antes de compilar los APKs de 32 bits (`armeabi-v7a`), 64 bits (`arm64-v8a`) y `universal`.
+- **Workflows Debug y Release actualizados**: Ambos workflows (`.github/workflows/build-apk.yml` y `build-release-apk.yml`) configuran **Flutter `3.50.3`** (`subosito/flutter-action@v2`), usan el espejo oficial de Google Maven Central (`maven-central.storage-download.googleapis.com`) junto a reintentos Gradle `--max-workers=2` para mitigar errores HTTP `429` de Maven Central, y ejecutan `flutter pub get`, `flutter analyze` y `flutter test` antes de compilar los APKs de 32 bits (`armeabi-v7a`), 64 bits (`arm64-v8a`) y `universal`.
 
 ### Note Splashes Animados (Psych, Codename, V-Slice y Adobe Animate)
 - **Compatibilidad automática multi-motor (`splash_skin.rs` + `ArrowSkinDialog`)**:

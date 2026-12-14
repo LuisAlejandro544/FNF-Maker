@@ -51,10 +51,10 @@ Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.1.0`, namesp
   - Eventos de chart (`"Change Scene"` / `"Cambiar Escena"` / `"Set Stage Scene"` / `"Stage Scene"`) y script API **`setStageScene(target)`** (Lua/TS/JS) conectados con **`HotCompileManifest` v10** (claves aisladas `sc_{hash:08x}__{entity_id}`) y **`BFGP` v2 (`masks` bit `14`)** para intercambiar escenarios al instante sin recargar texturas.
   - **`CURRENT_DEV_API_VERSION = 3`** y empaquetado portátil **Vanilla `.mod`** completo para Semanas y Multi-Escenas.
 - [x] **Módulos UI en Flutter `3.50.3` / Dart `3.14.3` (Add-to-App `/flutter_ui`)**:
-  - Integración híbrida en Gradle (`android/flutter_settings.gradle`) y host `StudioFlutterHost.kt` (`FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel("com.funkyanvil.mobile/studio")`).
-  - Rediseño completo en `flutter_ui/` de **`AudioMusicScreen`** (pestañas `Audio`, `Semana (N)` y `Escenas (M)`), **`ProjectsScreen`** (Lobby + Gestor con insignia Vulkan 1.1+ / `.mod`), **`BootLoadingScreen`**, **`ProjectLoadingScreen`**, **`HotCompileScreen`** (compilador Rust) y **`AudioAdaptScreen`** (DSP AAudio), además de `flutter pub get`, `flutter analyze` y `flutter test` integrados en GitHub Actions Debug y Release.
-- [ ] **Migración Gradual de Pantallas Restantes al Estándar Flutter**:
-  - Migrar progresivamente en futuros hitos `HubScreen` y los editores visuales restantes hacia `/flutter_ui` manteniendo intacto el rendimiento nativo de `GameplayScreen` (Vulkan 1.1+ / OpenGL ES 3.0→2.0 / Canvas 2D) y el motor Rust.
+  - Integración híbrida en Gradle (`android/flutter_settings.gradle`) y host `StudioFlutterHost.kt` (`FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel("com.funkyanvil.mobile/studio")` con canal a 60 Hz `pushChartPlayhead`).
+  - Rediseño completo en `flutter_ui/` de **`HubScreen`**, **`ChartScreen`** (DAW 8 carriles + `#` cues + hilo 60 Hz), **`DialogueEditorDialog` + `DialoguePortraitsDialog`** (barra `Wrap` sin recortes), **`AudioMusicScreen`** (pestañas `Audio`, `Semana (N)` y `Escenas (M)`), **`ProjectsScreen`**, **`BootLoadingScreen`**, **`ProjectLoadingScreen`**, **`HotCompileScreen`** y **`AudioAdaptScreen`**, con `flutter pub get`, `flutter analyze` y `flutter test` integrados en GitHub Actions Debug y Release.
+- [ ] **Migración Gradual de Editores y Popups Restantes al Estándar Flutter**:
+  - Migrar progresivamente en futuros hitos `SpriteLabScreen`, `StageEditorScreen`, `ScriptStudioScreen` y los modales nativos restantes hacia `/flutter_ui` manteniendo intacto el rendimiento nativo de `GameplayScreen` (Vulkan 1.1+ / OpenGL ES 3.0→2.0 / Canvas 2D) y el motor Rust.
 - [ ] **Iconos Adaptativos y Banner Horizontal Actualizados**:
   - Renovar recursos gráficos finales de tienda (`branding/`) con la identidad visual definitiva de **FunkyAnvil Mobile**.
 

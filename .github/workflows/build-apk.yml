@@ -90,7 +90,18 @@ jobs:
           ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
           gradle wrapper --gradle-version 9.5.0
-          ./gradlew assembleDebug --no-daemon --stacktrace --continue
+          for attempt in 1 2 3; do
+            echo "=== Intento Gradle Debug #$attempt/3 ==="
+            if ./gradlew assembleDebug --no-daemon --max-workers=2 --stacktrace --continue; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              SLEEP_SEC=$((attempt * 15))
+              echo "Gradle falló (posible 429/red); reintentando en ${SLEEP_SEC}s..."
+              sleep "$SLEEP_SEC"
+            fi
+          done
+          exit 1
 
       - name: Recopilar todos los errores restantes sin detenerse (Rust 32/64b + Kotlin)
         if: failure()
@@ -103,7 +114,7 @@ jobs:
           echo "=== Verificando todos los crates en 64 bits (arm64-v8a) ==="
           (cd engine && cargo ndk -t arm64-v8a --platform 26 check --workspace --keep-going) || true
           echo "=== Verificando compilación Kotlin y recursos Android ==="
-          (cd android && if [ -x ./gradlew ]; then ./gradlew compileDebugKotlin --no-daemon --continue -x buildRustDebug; else gradle compileDebugKotlin --no-daemon --continue -x buildRustDebug; fi) || true
+          (cd android && if [ -x ./gradlew ]; then ./gradlew compileDebugKotlin --no-daemon --max-workers=2 --continue -x buildRustDebug; else gradle compileDebugKotlin --no-daemon --max-workers=2 --continue -x buildRustDebug; fi) || true
 
       - name: Subir APK 64 bits (arm64-v8a Debug)
         uses: actions/upload-artifact@v5

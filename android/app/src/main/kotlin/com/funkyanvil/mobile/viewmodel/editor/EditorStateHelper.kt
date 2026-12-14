@@ -15,6 +15,12 @@ import com.funkyanvil.mobile.StudioJsonParser
 import com.funkyanvil.mobile.StudioScreen
 import com.funkyanvil.mobile.StudioUiState
 import com.funkyanvil.mobile.gfx.VulkanProbeBridge
+import com.funkyanvil.mobile.ui.flutter.buildFullPopupPreviewCache
+import com.funkyanvil.mobile.ui.flutter.encodeBitmapMapPngBase64
+import com.funkyanvil.mobile.ui.flutter.encodeCountdownBitmaps
+import com.funkyanvil.mobile.ui.flutter.encodeImageBitmapPngBase64
+import com.funkyanvil.mobile.ui.flutter.encodeLoadedBitmapPayload
+import com.funkyanvil.mobile.ui.flutter.encodeStringBitmapMapPngBase64
 import com.funkyanvil.mobile.viewmodel.StudioBitmapLoader
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +88,23 @@ internal class EditorStateHelper(
             nextSnap.noteSplash,
             uiState.value.selectedTier
         )
+        val popupCache = buildFullPopupPreviewCache(
+            arrows = arrows,
+            receptors = receptors,
+            hurtX = hurtX,
+            healthBar = hudAssets.healthBar,
+            defaultSplash = hudAssets.noteSplash,
+            customSplash = customSplash,
+            countdownBitmaps = cdBmps,
+            defaultPlayerNormal = hudAssets.playerNormal,
+            defaultPlayerLosing = hudAssets.playerLosing,
+            defaultOpponentNormal = hudAssets.opponentNormal,
+            defaultOpponentLosing = hudAssets.opponentLosing,
+            entityNormalIcons = loadedIcons.normal,
+            entityLosingIcons = loadedIcons.losing,
+            entityWinningIcons = loadedIcons.winning,
+            iconSheetPreviewBitmaps = emptyMap()
+        )
         if (uiState.value.isLoadingProject) {
             updateLoadingOverlay(0.92f, "Ajustando gráficos para tu teléfono...")
         }
@@ -114,6 +137,7 @@ internal class EditorStateHelper(
                 entityNormalIcons = loadedIcons.normal,
                 entityLosingIcons = loadedIcons.losing,
                 entityWinningIcons = loadedIcons.winning,
+                popupPreviews = popupCache,
                 entityBitmaps = entBmps,
                 compiledBitmaps = emptyMap(),
                 compiledBitmapsByIndex = emptyList(),
@@ -157,21 +181,49 @@ internal class EditorStateHelper(
         val arrows = bitmapLoader.loadArrowBitmaps()
         val receptors = bitmapLoader.loadReceptorBitmaps()
         val hurtX = bitmapLoader.loadHurtArrowXBitmap()
-        uiState.update { it.copy(arrowBitmaps = arrows, receptorBitmaps = receptors, hurtArrowXBitmap = hurtX) }
+        val arrowsB64 = encodeBitmapMapPngBase64(arrows)
+        val receptorsB64 = encodeBitmapMapPngBase64(receptors)
+        val hurtXB64 = encodeImageBitmapPngBase64(hurtX)
+        uiState.update {
+            it.copy(
+                arrowBitmaps = arrows,
+                receptorBitmaps = receptors,
+                hurtArrowXBitmap = hurtX,
+                popupPreviews = it.popupPreviews.copy(
+                    arrowPreviewsBase64 = arrowsB64,
+                    receptorPreviewsBase64 = receptorsB64,
+                    hurtArrowXBase64 = hurtXB64
+                )
+            )
+        }
     }
 
     fun reloadHealthBarBitmap() {
         val bmp = bitmapLoader.loadHealthBarBitmap()
-        uiState.update { it.copy(healthBarBitmap = bmp) }
+        val bmpB64 = encodeImageBitmapPngBase64(bmp)
+        uiState.update {
+            it.copy(
+                healthBarBitmap = bmp,
+                popupPreviews = it.popupPreviews.copy(healthBarBase64 = bmpB64)
+            )
+        }
     }
 
     fun reloadCustomIcons(entities: List<StageEntitySnapshot>) {
         val loadedIcons = bitmapLoader.loadEntityIcons(entities)
+        val normB64 = encodeStringBitmapMapPngBase64(loadedIcons.normal)
+        val loseB64 = encodeStringBitmapMapPngBase64(loadedIcons.losing)
+        val winB64 = encodeStringBitmapMapPngBase64(loadedIcons.winning)
         uiState.update {
             it.copy(
                 entityNormalIcons = loadedIcons.normal,
                 entityLosingIcons = loadedIcons.losing,
-                entityWinningIcons = loadedIcons.winning
+                entityWinningIcons = loadedIcons.winning,
+                popupPreviews = it.popupPreviews.copy(
+                    entityNormalIconsBase64 = normB64,
+                    entityLosingIconsBase64 = loseB64,
+                    entityWinningIconsBase64 = winB64
+                )
             )
         }
     }
@@ -183,19 +235,34 @@ internal class EditorStateHelper(
 
     fun reloadCountdownBitmaps(slots: List<CountdownStepSnapshot>) {
         val map = bitmapLoader.loadCountdownBitmaps(slots, uiState.value.selectedTier)
-        uiState.update { it.copy(countdownBitmaps = map) }
+        val encoded = encodeCountdownBitmaps(map)
+        uiState.update {
+            it.copy(
+                countdownBitmaps = map,
+                popupPreviews = it.popupPreviews.copy(countdownPreviews = encoded)
+            )
+        }
     }
 
     fun reloadNoteSplashBitmap() {
         val st = uiState.value
         val customSplash = bitmapLoader.loadCustomSplashBitmap(st.snapshot.noteSplash, st.selectedTier)
-        uiState.update { it.copy(customSplashBitmap = customSplash) }
+        val encodedSplash = encodeLoadedBitmapPayload(customSplash, maxEdgePx = 1024)
+        uiState.update {
+            it.copy(
+                customSplashBitmap = customSplash,
+                popupPreviews = it.popupPreviews.copy(customSplashPreview = encodedSplash)
+            )
+        }
     }
 
     fun applySceneOrSongSwitchJson(rawJson: String, stopAudioPreview: Boolean = true) {
         val result = StudioJsonParser.parseActionResult(rawJson)
         val nextSnap = result.snapshot ?: uiState.value.snapshot
         val loadedIcons = bitmapLoader.loadEntityIcons(nextSnap.stageEntities)
+        val normB64 = encodeStringBitmapMapPngBase64(loadedIcons.normal)
+        val loseB64 = encodeStringBitmapMapPngBase64(loadedIcons.losing)
+        val winB64 = encodeStringBitmapMapPngBase64(loadedIcons.winning)
         val entBmps = bitmapLoader.loadEditorEntityBitmaps(
             nextSnap.stageEntities,
             uiState.value.selectedTier
@@ -212,6 +279,11 @@ internal class EditorStateHelper(
                 entityNormalIcons = loadedIcons.normal,
                 entityLosingIcons = loadedIcons.losing,
                 entityWinningIcons = loadedIcons.winning,
+                popupPreviews = state.popupPreviews.copy(
+                    entityNormalIconsBase64 = normB64,
+                    entityLosingIconsBase64 = loseB64,
+                    entityWinningIconsBase64 = winB64
+                ),
                 entityBitmaps = entBmps,
                 compiledBitmaps = emptyMap(),
                 compiledBitmapsByIndex = emptyList(),

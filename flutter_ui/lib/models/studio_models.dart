@@ -4,6 +4,11 @@
 // Proyectos/Lobby, Carga Inicial, Apertura de Proyecto, Hot Compile y Adaptador Acústico DSP).
 
 import 'dart:convert';
+import 'chart_models.dart';
+import 'popup_models.dart';
+
+export 'chart_models.dart';
+export 'popup_models.dart';
 
 class StudioAudioTrack {
   const StudioAudioTrack({
@@ -178,6 +183,7 @@ class GfxCapabilitiesDto {
     required this.activeBackendBadge,
     required this.gles3Supported,
     required this.gles2Supported,
+    this.detail = '',
   });
 
   final String glesVersionLabel;
@@ -188,6 +194,7 @@ class GfxCapabilitiesDto {
   final String activeBackendBadge;
   final bool gles3Supported;
   final bool gles2Supported;
+  final String detail;
 
   factory GfxCapabilitiesDto.empty() {
     return const GfxCapabilitiesDto(
@@ -199,6 +206,7 @@ class GfxCapabilitiesDto {
       activeBackendBadge: 'GLES 3.0',
       gles3Supported: true,
       gles2Supported: true,
+      detail: '',
     );
   }
 
@@ -212,6 +220,7 @@ class GfxCapabilitiesDto {
       activeBackendBadge: (json['activeBackendBadge'] as String?) ?? 'GLES 3.0',
       gles3Supported: (json['gles3Supported'] as bool?) ?? true,
       gles2Supported: (json['gles2Supported'] as bool?) ?? true,
+      detail: (json['detail'] as String?) ?? '',
     );
   }
 
@@ -470,10 +479,21 @@ class StudioProjectPayload {
     required this.isLobbyMode,
     required this.id,
     required this.name,
+    required this.author,
     required this.weekName,
     required this.activeSongIndex,
     required this.activeSceneIndex,
+    required this.devApiVersion,
+    required this.currentDevApiVersion,
+    required this.devApiLabel,
+    required this.downscroll,
+    required this.controlMode,
+    required this.audioOffsetMs,
+    required this.preferredRenderBackend,
     required this.audioAdaptEnabled,
+    required this.stageEntityCount,
+    required this.enabledScriptCount,
+    required this.totalScriptCount,
     required this.isPreviewPlaying,
     required this.songs,
     required this.scenes,
@@ -483,7 +503,17 @@ class StudioProjectPayload {
     required this.projectLoading,
     required this.hotCompile,
     required this.audioAdapt,
+    required this.chart,
+    required this.dialogue,
+    required this.videos,
+    required this.stageCamera,
+    required this.stageEntities,
     required this.statusMessage,
+    this.activePopup,
+    this.changelogDialog,
+    this.countdownDialog,
+    this.characterIconsDialog,
+    this.arrowSkinDialog,
   });
 
   final String activeRoute;
@@ -491,10 +521,21 @@ class StudioProjectPayload {
   final bool isLobbyMode;
   final String id;
   final String name;
+  final String author;
   final String weekName;
   final int activeSongIndex;
   final int activeSceneIndex;
+  final int devApiVersion;
+  final int currentDevApiVersion;
+  final String devApiLabel;
+  final bool downscroll;
+  final String controlMode;
+  final double audioOffsetMs;
+  final String preferredRenderBackend;
   final bool audioAdaptEnabled;
+  final int stageEntityCount;
+  final int enabledScriptCount;
+  final int totalScriptCount;
   final bool isPreviewPlaying;
   final List<WeekSongSummary> songs;
   final List<SongSceneSummary> scenes;
@@ -504,7 +545,17 @@ class StudioProjectPayload {
   final ProjectLoadingDto projectLoading;
   final HotCompileDto hotCompile;
   final AudioAdaptDto audioAdapt;
+  final ChartSnapshotDto chart;
+  final DialogueConfigDto dialogue;
+  final ProjectVideosSummaryDto videos;
+  final StageCameraSummaryDto stageCamera;
+  final List<StageEntitySummaryDto> stageEntities;
   final String? statusMessage;
+  final String? activePopup;
+  final ChangelogDialogDto? changelogDialog;
+  final CountdownDialogDto? countdownDialog;
+  final CharacterIconsDialogDto? characterIconsDialog;
+  final ArrowSkinDialogDto? arrowSkinDialog;
 
   factory StudioProjectPayload.empty() {
     return StudioProjectPayload(
@@ -513,10 +564,21 @@ class StudioProjectPayload {
       isLobbyMode: false,
       id: '',
       name: 'FunkyAnvil Mod',
+      author: 'Creador',
       weekName: 'Semana 1',
       activeSongIndex: 0,
       activeSceneIndex: 0,
+      devApiVersion: 3,
+      currentDevApiVersion: 3,
+      devApiLabel: 'v3 · Semanas, Escenas y Eventos',
+      downscroll: false,
+      controlMode: 'tap_arrows',
+      audioOffsetMs: 0.0,
+      preferredRenderBackend: 'gles3',
       audioAdaptEnabled: true,
+      stageEntityCount: 0,
+      enabledScriptCount: 0,
+      totalScriptCount: 0,
       isPreviewPlaying: false,
       songs: const [],
       scenes: const [],
@@ -526,6 +588,11 @@ class StudioProjectPayload {
       projectLoading: ProjectLoadingDto.empty(),
       hotCompile: HotCompileDto.empty(),
       audioAdapt: AudioAdaptDto.empty(),
+      chart: ChartSnapshotDto.empty(),
+      dialogue: DialogueConfigDto.empty(),
+      videos: ProjectVideosSummaryDto.empty(),
+      stageCamera: StageCameraSummaryDto.empty(),
+      stageEntities: const [],
       statusMessage: null,
     );
   }
@@ -562,6 +629,15 @@ class StudioProjectPayload {
     final rawProjLoad = decoded['projectLoading'] as Map<String, dynamic>?;
     final rawHotCompile = decoded['hotCompile'] as Map<String, dynamic>?;
     final rawAudioAdapt = decoded['audioAdapt'] as Map<String, dynamic>?;
+    final rawChart = snap['chart'] as Map<String, dynamic>?;
+    final rawDialogue = snap['dialogue'] as Map<String, dynamic>?;
+    final rawVideos = snap['videos'] as Map<String, dynamic>?;
+    final rawStageCamera = snap['stageCamera'] as Map<String, dynamic>?;
+    final rawEntities = snap['stageEntities'] as List<dynamic>? ?? const [];
+    final rawChangelog = decoded['changelogDialog'] as Map<String, dynamic>?;
+    final rawCountdown = decoded['countdownDialog'] as Map<String, dynamic>?;
+    final rawCharIcons = decoded['characterIconsDialog'] as Map<String, dynamic>?;
+    final rawArrowSkin = decoded['arrowSkinDialog'] as Map<String, dynamic>?;
 
     return StudioProjectPayload(
       activeRoute: (decoded['activeRoute'] as String?) ?? 'audio',
@@ -569,10 +645,21 @@ class StudioProjectPayload {
       isLobbyMode: (decoded['isLobbyMode'] as bool?) ?? false,
       id: (snap['id'] as String?) ?? '',
       name: (snap['name'] as String?) ?? 'Mod',
+      author: (snap['author'] as String?) ?? 'Creador',
       weekName: (snap['weekName'] as String?) ?? (snap['name'] as String? ?? 'Semana 1'),
       activeSongIndex: (snap['activeSongIndex'] as num?)?.toInt() ?? 0,
       activeSceneIndex: (snap['activeSceneIndex'] as num?)?.toInt() ?? 0,
+      devApiVersion: (snap['devApiVersion'] as num?)?.toInt() ?? 3,
+      currentDevApiVersion: (snap['currentDevApiVersion'] as num?)?.toInt() ?? 3,
+      devApiLabel: (snap['devApiLabel'] as String?) ?? 'v3',
+      downscroll: (snap['downscroll'] as bool?) ?? false,
+      controlMode: (snap['controlMode'] as String?) ?? 'tap_arrows',
+      audioOffsetMs: (snap['audioOffsetMs'] as num?)?.toDouble() ?? 0.0,
+      preferredRenderBackend: (snap['preferredRenderBackend'] as String?) ?? 'gles3',
       audioAdaptEnabled: (snap['audioAdaptEnabled'] as bool?) ?? true,
+      stageEntityCount: (snap['stageEntityCount'] as num?)?.toInt() ?? rawEntities.length,
+      enabledScriptCount: (snap['enabledScriptCount'] as num?)?.toInt() ?? 0,
+      totalScriptCount: (snap['totalScriptCount'] as num?)?.toInt() ?? 0,
       isPreviewPlaying: (decoded['isPreviewPlaying'] as bool?) ?? false,
       songs: rawSongs
           .whereType<Map<String, dynamic>>()
@@ -602,7 +689,36 @@ class StudioProjectPayload {
       audioAdapt: rawAudioAdapt != null
           ? AudioAdaptDto.fromJson(rawAudioAdapt)
           : AudioAdaptDto.empty(),
+      chart: rawChart != null
+          ? ChartSnapshotDto.fromJson(rawChart)
+          : ChartSnapshotDto.empty(),
+      dialogue: rawDialogue != null
+          ? DialogueConfigDto.fromJson(rawDialogue)
+          : DialogueConfigDto.empty(),
+      videos: rawVideos != null
+          ? ProjectVideosSummaryDto.fromJson(rawVideos)
+          : ProjectVideosSummaryDto.empty(),
+      stageCamera: rawStageCamera != null
+          ? StageCameraSummaryDto.fromJson(rawStageCamera)
+          : StageCameraSummaryDto.empty(),
+      stageEntities: rawEntities
+          .whereType<Map<String, dynamic>>()
+          .map(StageEntitySummaryDto.fromJson)
+          .toList(growable: false),
       statusMessage: decoded['statusMessage'] as String?,
+      activePopup: decoded['activePopup'] as String?,
+      changelogDialog: rawChangelog != null
+          ? ChangelogDialogDto.fromJson(rawChangelog)
+          : null,
+      countdownDialog: rawCountdown != null
+          ? CountdownDialogDto.fromJson(rawCountdown)
+          : null,
+      characterIconsDialog: rawCharIcons != null
+          ? CharacterIconsDialogDto.fromJson(rawCharIcons)
+          : null,
+      arrowSkinDialog: rawArrowSkin != null
+          ? ArrowSkinDialogDto.fromJson(rawArrowSkin)
+          : null,
     );
   }
 }

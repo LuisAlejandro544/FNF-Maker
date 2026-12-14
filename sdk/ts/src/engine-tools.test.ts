@@ -4814,6 +4814,24 @@ test('resolveFlutterStudioRoute maps boot, project loading, lobby, hot compile, 
       initialized: true,
       isLoadingProject: false,
       hasSelectedProject: true,
+      currentScreen: 'Hub',
+    }),
+    'hub',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'Chart',
+    }),
+    'chart',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
       currentScreen: 'Audio',
     }),
     'audio',

@@ -10,6 +10,7 @@ import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.NativeEngineBridge
 import com.funkyanvil.mobile.SafFileBridge
 import com.funkyanvil.mobile.StudioJsonParser
+import com.funkyanvil.mobile.ui.flutter.encodeStringBitmapMapPngBase64
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -192,7 +193,8 @@ internal class SafImportExportDelegate(
                                 stagedIconSheetImagePath = localPath,
                                 stagedIconSheetImageName = displayName,
                                 iconSheetSliceResult = null,
-                                iconSheetPreviewBitmaps = emptyMap()
+                                iconSheetPreviewBitmaps = emptyMap(),
+                                popupPreviews = it.popupPreviews.copy(iconSheetPreviewsBase64 = emptyMap())
                             )
                         }
                         sliceIconSheetInternal(cols = 0, rows = 0)
@@ -392,11 +394,13 @@ internal class SafImportExportDelegate(
             } else {
                 emptyMap()
             }
+            val thumbsB64 = encodeStringBitmapMapPngBase64(thumbs)
             helper.uiState.update {
                 it.copy(
                     isSlicingIconSheet = false,
                     iconSheetSliceResult = res,
-                    iconSheetPreviewBitmaps = thumbs
+                    iconSheetPreviewBitmaps = thumbs,
+                    popupPreviews = it.popupPreviews.copy(iconSheetPreviewsBase64 = thumbsB64)
                 )
             }
             if (res.message.isNotBlank()) {
@@ -445,6 +449,7 @@ internal class SafImportExportDelegate(
                 stagedIconSheetXmlName = null,
                 iconSheetSliceResult = null,
                 iconSheetPreviewBitmaps = emptyMap(),
+                popupPreviews = it.popupPreviews.copy(iconSheetPreviewsBase64 = emptyMap()),
                 isSlicingIconSheet = false
             )
         }

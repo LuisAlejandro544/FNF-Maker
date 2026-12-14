@@ -10741,6 +10741,8 @@ export type FlutterStudioRoute =
   | 'projects'
   | 'hot_compile'
   | 'audio_adapt'
+  | 'hub'
+  | 'chart'
   | 'audio';
 
 export interface FlutterStudioRouteInput {
@@ -10764,6 +10766,10 @@ export function resolveFlutterStudioRoute(input: FlutterStudioRouteInput): Flutt
       return 'hot_compile';
     case 'AudioAdapt':
       return 'audio_adapt';
+    case 'Hub':
+      return 'hub';
+    case 'Chart':
+      return 'chart';
     case 'Audio':
       return 'audio';
     default:

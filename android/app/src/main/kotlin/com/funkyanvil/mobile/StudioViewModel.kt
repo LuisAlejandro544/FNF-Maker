@@ -257,6 +257,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(devApiDialogOpen = open) }
     }
 
+    fun setChartDetailsDialogOpen(open: Boolean) {
+        _uiState.update { it.copy(chartDetailsDialogOpen = open) }
+    }
+
+    fun setActiveChartCueGlobalStep(globalStepIndex: Int?) {
+        _uiState.update { it.copy(activeChartCueGlobalStep = globalStepIndex) }
+    }
+
     fun openChangelogDialog() = updateCoordinator.openChangelogDialog()
 
     fun dismissChangelogDialog() = updateCoordinator.dismissChangelogDialog()
@@ -457,8 +465,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleAudioPreview(startMs: Double = 0.0) = editorDelegate.toggleAudioPreview(startMs)
 
-    fun setAudioPreviewTransport(play: Boolean, seekMs: Double = -1.0) =
+    fun setAudioPreviewTransport(play: Boolean, seekMs: Double = -1.0) {
         editorDelegate.setAudioPreviewTransport(play, seekMs)
+        if (seekMs >= 0.0) {
+            _uiState.update { it.copy(chartSeekSyncNonce = it.chartSeekSyncNonce + 1) }
+        }
+    }
 
     suspend fun readAudioPreviewState(): AudioPreviewTransportState =
         editorDelegate.readAudioPreviewState()
