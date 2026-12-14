@@ -95,9 +95,7 @@ struct VulkanTexture {
 
 struct SwapchainResources {
     swapchain: vk::SwapchainKHR,
-    format: vk::Format,
     extent: vk::Extent2D,
-    images: Vec<vk::Image>,
     views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
 }
@@ -114,6 +112,7 @@ pub struct VulkanRenderer {
     queue: vk::Queue,
     swapchain_loader: ash::khr::swapchain::Device,
 
+    render_pass_format: vk::Format,
     render_pass: vk::RenderPass,
     descriptor_set_layout: vk::DescriptorSetLayout,
     pipeline_layout: vk::PipelineLayout,
@@ -434,6 +433,7 @@ impl VulkanRenderer {
             device,
             queue,
             swapchain_loader,
+            render_pass_format: color_format,
             render_pass,
             descriptor_set_layout,
             pipeline_layout,
@@ -837,8 +837,8 @@ impl VulkanRenderer {
             .or_else(|| formats.first().copied())
             .ok_or_else(|| "Sin formatos de superficie Vulkan".to_string())?;
 
-        // Si el swapchain usa B8G8R8A8 u otro formato distinto al RenderPass inicial, recrear RenderPass + Pipeline
-        if chosen_format.format != vk::Format::R8G8B8A8_UNORM {
+        // Si el swapchain usa B8G8R8A8 u otro formato distinto al RenderPass actual, recrear RenderPass + Pipeline
+        if chosen_format.format != self.render_pass_format {
             let new_rp = Self::create_render_pass(&self.device, chosen_format.format)?;
             let new_pipe =
                 Self::create_pipeline(&self.device, new_rp, self.pipeline_layout)?;
@@ -846,6 +846,7 @@ impl VulkanRenderer {
                 self.device.destroy_pipeline(self.pipeline, None);
                 self.device.destroy_render_pass(self.render_pass, None);
             }
+            self.render_pass_format = chosen_format.format;
             self.render_pass = new_rp;
             self.pipeline = new_pipe;
         }
@@ -948,9 +949,7 @@ impl VulkanRenderer {
 
         self.swapchain = Some(SwapchainResources {
             swapchain,
-            format: chosen_format.format,
             extent,
-            images,
             views,
             framebuffers,
         });
@@ -1072,7 +1071,7 @@ impl VulkanRenderer {
             format!("vkCreateImage falló: {e:?}")
         })?;
         let req = unsafe { self.device.get_image_memory_requirements(image) };
-        let mem_idx = Self::find_memory_type(
+        let Some(mem_idx) = Self::find_memory_type(
             &self.mem_props,
             req.memory_type_bits,
             vk::MemoryPropertyFlags::DEVICE_LOCAL,
@@ -1083,8 +1082,14 @@ impl VulkanRenderer {
                 req.memory_type_bits,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
             )
-        })
-        .ok_or_else(|| "Sin memoria compatible para imagen Vulkan".to_string())?;
+        }) else {
+            unsafe {
+                self.device.destroy_image(image, None);
+                self.device.destroy_buffer(staging_buf, None);
+                self.device.free_memory(staging_mem, None);
+            }
+            return Err("Sin memoria compatible para imagen Vulkan".to_string());
+        };
 
         let alloc = vk::MemoryAllocateInfo::default()
             .allocation_size(req.size)
@@ -1097,8 +1102,15 @@ impl VulkanRenderer {
             }
             format!("vkAllocateMemory(image) falló: {e:?}")
         })?;
-        unsafe { self.device.bind_image_memory(image, img_mem, 0) }
-            .map_err(|e| format!("vkBindImageMemory falló: {e:?}"))?;
+        if let Err(e) = unsafe { self.device.bind_image_memory(image, img_mem, 0) } {
+            unsafe {
+                self.device.destroy_image(image, None);
+                self.device.free_memory(img_mem, None);
+                self.device.destroy_buffer(staging_buf, None);
+                self.device.free_memory(staging_mem, None);
+            }
+            return Err(format!("vkBindImageMemory falló: {e:?}"));
+        }
 
         // Grabar copia staging -> imagen
         unsafe {

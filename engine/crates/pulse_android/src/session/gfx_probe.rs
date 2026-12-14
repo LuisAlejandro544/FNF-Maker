@@ -5,7 +5,9 @@
 //! OpenGL ES 3.0 -> OpenGL ES 2.0 -> Canvas 2D siempre operativos en 32 y 64 bits.
 
 use super::EngineSession;
-use crate::vulkan::probe::{VulkanProbeReport, probe_vulkan_11};
+#[cfg(target_os = "android")]
+use crate::vulkan::probe::probe_vulkan_11;
+use crate::vulkan::probe::VulkanProbeReport;
 use pulse_core::gfx_backend::{GfxCapabilities, RenderBackendKind};
 use std::sync::OnceLock;
 

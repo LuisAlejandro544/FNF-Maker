@@ -1656,7 +1656,12 @@ mod tests {
             assert!(!gp.video_pause_song);
             assert_eq!(gp.video_layer, 2);
             assert!(gp.video_nonce > nonce_one);
-            assert!(gp.video_file_path.contains("climax_transform"));
+            assert!(
+                gp.video_file_path.contains("clip_two") && gp.video_file_path.ends_with(".mp4"),
+                "Ruta inesperada de clip activo: {}",
+                gp.video_file_path
+            );
+            assert!(std::path::Path::new(&gp.video_file_path).is_file());
         }
 
         let _ = std::fs::remove_dir_all(&tmp);
