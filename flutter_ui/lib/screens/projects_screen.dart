@@ -176,6 +176,141 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     bool isLobby,
     GfxCapabilitiesDto gfx,
   ) {
+    final Widget titleBlock = Row(
+      children: [
+        const Icon(Icons.folder_open_rounded, color: StudioColors.cyan, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isLobby
+                    ? 'FunkyAnvil Mobile · Menú Principal ($count)'
+                    : 'Proyectos Guardados ($count)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: StudioColors.textPrimary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+              Text(
+                isLobby
+                    ? 'Elige un proyecto para cargarlo y empezar a editar tu mod'
+                    : 'Activo: ${payload.name} · Guardado instantáneo en memoria interna',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: StudioColors.textSecondary,
+                  fontSize: 11.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final Widget gfxBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: StudioColors.bgCardElevated,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: gfx.vulkanSupported
+              ? StudioColors.emerald.withValues(alpha: 0.5)
+              : StudioColors.borderSubtle,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.memory_rounded,
+            size: 14,
+            color: gfx.vulkanSupported
+                ? StudioColors.emeraldBright
+                : StudioColors.amber,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            gfx.shortSummary,
+            style: const TextStyle(
+              color: StudioColors.textSecondary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final Widget versionButton = OutlinedButton.icon(
+      onPressed: widget.bridge.openChangelog,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: StudioColors.textPrimary,
+        side: BorderSide(color: StudioColors.amber.withValues(alpha: 0.65)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: const Icon(Icons.new_releases_rounded,
+          color: StudioColors.amber, size: 16),
+      label: Text(
+        'v${payload.appVersion}',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    final Widget? lobbyButton = !isLobby
+        ? OutlinedButton(
+            onPressed: widget.bridge.returnToLobby,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: StudioColors.textPrimary,
+              side: const BorderSide(color: StudioColors.borderSubtle),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text(
+              'Menú Principal',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          )
+        : null;
+
+    final Widget importButton = OutlinedButton.icon(
+      onPressed: widget.bridge.importModPackage,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: StudioColors.textPrimary,
+        side: BorderSide(color: StudioColors.emerald.withValues(alpha: 0.7)),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: const Icon(Icons.upload_file_rounded,
+          color: StudioColors.emerald, size: 17),
+      label: const Text(
+        'Importar .mod',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+
+    final Widget newProjectButton = FilledButton.icon(
+      onPressed: _showCreateProjectDialog,
+      style: FilledButton.styleFrom(
+        backgroundColor: StudioColors.cyan,
+        foregroundColor: const Color(0xFF041A1E),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: const Text(
+        'Nuevo Proyecto',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+      ),
+    );
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -187,138 +322,49 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
               : StudioColors.borderSubtle,
         ),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.folder_open_rounded, color: StudioColors.cyan, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 1060) {
+            return Row(
               children: [
-                Text(
-                  isLobby
-                      ? 'FunkyAnvil Mobile · Menú Principal ($count)'
-                      : 'Proyectos Guardados ($count)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: StudioColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                  ),
-                ),
-                Text(
-                  isLobby
-                      ? 'Elige un proyecto para cargarlo y empezar a editar tu mod'
-                      : 'Activo: ${payload.name} · Guardado instantáneo en memoria interna',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: StudioColors.textSecondary,
-                    fontSize: 11.5,
-                  ),
-                ),
+                Expanded(child: titleBlock),
+                const SizedBox(width: 8),
+                gfxBadge,
+                const SizedBox(width: 8),
+                versionButton,
+                if (lobbyButton != null) ...[
+                  const SizedBox(width: 8),
+                  lobbyButton,
+                ],
+                const SizedBox(width: 8),
+                importButton,
+                const SizedBox(width: 8),
+                newProjectButton,
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: StudioColors.bgCardElevated,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: gfx.vulkanSupported
-                    ? StudioColors.emerald.withValues(alpha: 0.5)
-                    : StudioColors.borderSubtle,
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              titleBlock,
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  gfxBadge,
+                  versionButton,
+                  if (lobbyButton != null) lobbyButton,
+                  importButton,
+                  newProjectButton,
+                ],
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.memory_rounded,
-                  size: 14,
-                  color: gfx.vulkanSupported
-                      ? StudioColors.emeraldBright
-                      : StudioColors.amber,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  gfx.shortSummary,
-                  style: const TextStyle(
-                    color: StudioColors.textSecondary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: widget.bridge.openChangelog,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: StudioColors.textPrimary,
-              side: BorderSide(color: StudioColors.amber.withValues(alpha: 0.65)),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            icon: const Icon(Icons.new_releases_rounded,
-                color: StudioColors.amber, size: 16),
-            label: Text(
-              'v${payload.appVersion}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-          if (!isLobby) ...[
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: widget.bridge.returnToLobby,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: StudioColors.textPrimary,
-                side: const BorderSide(color: StudioColors.borderSubtle),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text(
-                'Menú Principal',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: widget.bridge.importModPackage,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: StudioColors.textPrimary,
-              side: BorderSide(color: StudioColors.emerald.withValues(alpha: 0.7)),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            icon: const Icon(Icons.upload_file_rounded,
-                color: StudioColors.emerald, size: 17),
-            label: const Text(
-              'Importar .mod',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: _showCreateProjectDialog,
-            style: FilledButton.styleFrom(
-              backgroundColor: StudioColors.cyan,
-              foregroundColor: const Color(0xFF041A1E),
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text(
-              'Nuevo Proyecto',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -536,68 +582,79 @@ class _ProjectCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (isLobby || !project.isActive) ...[
-                FilledButton(
-                  onPressed: onOpen,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: StudioColors.emerald,
-                    foregroundColor: const Color(0xFF042117),
-                    minimumSize: const Size(0, 30),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: Text(
-                    isLobby ? 'Editar Mod' : 'Abrir',
-                    style: const TextStyle(
-                        fontSize: 11, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              OutlinedButton.icon(
-                onPressed: onExportMod,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: StudioColors.textPrimary,
-                  side: BorderSide(
-                      color: StudioColors.cyan.withValues(alpha: 0.65)),
-                  minimumSize: const Size(0, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-                icon: const Icon(Icons.download_rounded,
-                    color: StudioColors.cyan, size: 13),
-                label: const Text(
-                  'Exportar .mod',
-                  style: TextStyle(fontSize: 11),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (isLobby || !project.isActive)
+                      FilledButton(
+                        onPressed: onOpen,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: StudioColors.emerald,
+                          foregroundColor: const Color(0xFF042117),
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(
+                          isLobby ? 'Editar Mod' : 'Abrir',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: onExportMod,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: StudioColors.textPrimary,
+                        side: BorderSide(
+                            color: StudioColors.cyan.withValues(alpha: 0.65)),
+                        minimumSize: const Size(0, 30),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.download_rounded,
+                          color: StudioColors.cyan, size: 13),
+                      label: const Text(
+                        'Exportar .mod',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: onDuplicate,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: StudioColors.textPrimary,
+                        side: const BorderSide(color: StudioColors.borderSubtle),
+                        minimumSize: const Size(0, 30),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.content_copy_rounded,
+                          color: StudioColors.textPrimary, size: 13),
+                      label: const Text(
+                        'Duplicar',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 6),
-              OutlinedButton.icon(
-                onPressed: onDuplicate,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: StudioColors.textPrimary,
-                  side: const BorderSide(color: StudioColors.borderSubtle),
-                  minimumSize: const Size(0, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                ),
-                icon: const Icon(Icons.content_copy_rounded,
-                    color: StudioColors.textPrimary, size: 13),
-                label: const Text(
-                  'Duplicar',
-                  style: TextStyle(fontSize: 11),
-                ),
-              ),
-              const Spacer(),
+              const SizedBox(width: 4),
               IconButton(
                 onPressed: canDelete ? onRequestDelete : null,
                 tooltip: 'Eliminar',
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                constraints:
+                    const BoxConstraints.tightFor(width: 30, height: 30),
                 icon: Icon(
                   Icons.delete_outline_rounded,
                   size: 18,

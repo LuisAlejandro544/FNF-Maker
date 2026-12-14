@@ -92,37 +92,40 @@ class ChangelogWelcomeDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxBodyH),
-                child: SingleChildScrollView(
-                  child: dto.sections.isEmpty
-                      ? Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: PopupColors.bgCard,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: PopupColors.borderSubtle),
-                          ),
-                          child: Text(
-                            fallbackText,
-                            style: const TextStyle(
-                              color: PopupColors.textMuted,
-                              fontSize: 11.5,
-                              height: 1.4,
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxBodyH),
+                  child: SingleChildScrollView(
+                    child: dto.sections.isEmpty
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: PopupColors.bgCard,
+                              borderRadius: BorderRadius.circular(10),
+                              border:
+                                  Border.all(color: PopupColors.borderSubtle),
                             ),
-                          ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (int i = 0; i < dto.sections.length; i++) ...[
-                              _ChangelogSectionCard(section: dto.sections[i]),
-                              if (i + 1 < dto.sections.length)
-                                const SizedBox(height: 8),
+                            child: Text(
+                              fallbackText,
+                              style: const TextStyle(
+                                color: PopupColors.textMuted,
+                                fontSize: 11.5,
+                                height: 1.4,
+                              ),
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (int i = 0; i < dto.sections.length; i++) ...[
+                                _ChangelogSectionCard(section: dto.sections[i]),
+                                if (i + 1 < dto.sections.length)
+                                  const SizedBox(height: 8),
+                              ],
                             ],
-                          ],
-                        ),
+                          ),
+                  ),
                 ),
               ),
               const SizedBox(height: 14),

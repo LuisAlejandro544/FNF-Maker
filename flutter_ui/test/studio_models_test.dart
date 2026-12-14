@@ -10,6 +10,7 @@ import 'package:funkyanvil_studio_ui/bridge/studio_bridge.dart';
 import 'package:funkyanvil_studio_ui/main.dart';
 import 'package:funkyanvil_studio_ui/models/chart_timeline_models.dart';
 import 'package:funkyanvil_studio_ui/models/studio_models.dart';
+import 'package:funkyanvil_studio_ui/widgets/dialogue/dialogue_editor_dialog.dart';
 
 void main() {
   test('StudioProjectPayload parsea correctamente Semana, Canciones, Escenas y Pistas', () {
@@ -776,15 +777,25 @@ void main() {
     await tester.tap(find.text('Diálogos previos (Opcional)'));
     await tester.pumpAndSettle();
 
+    final dialogueDialog = find.byType(DialogueEditorDialog);
+    expect(dialogueDialog, findsOneWidget);
     expect(find.text('Diálogos Previos a la Canción (Opcional)'), findsOneWidget);
     expect(find.text('Activar diálogo'), findsOneWidget);
     expect(find.text('Botón Saltar'), findsOneWidget);
     expect(find.text('Importar .json/.xml/.txt'), findsOneWidget);
     expect(find.text('Retratos (0)'), findsOneWidget);
-    expect(find.text('Exportar'), findsOneWidget);
-    expect(find.text('Limpiar'), findsOneWidget);
+    expect(
+      find.descendant(of: dialogueDialog, matching: find.text('Exportar')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialogueDialog, matching: find.text('Limpiar')),
+      findsOneWidget,
+    );
 
-    final limpiarRect = tester.getRect(find.text('Limpiar'));
+    final limpiarRect = tester.getRect(
+      find.descendant(of: dialogueDialog, matching: find.text('Limpiar')),
+    );
     expect(limpiarRect.left, greaterThanOrEqualTo(0.0));
     expect(limpiarRect.right, lessThanOrEqualTo(1280.0));
 
