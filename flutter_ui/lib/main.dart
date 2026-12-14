@@ -2,7 +2,7 @@
 // Propósito: Punto de entrada del módulo Flutter Add-to-App embebido en FunkyAnvil Mobile
 // (`StudioScreen.Audio`), conectando `StudioBridge` con `AudioMusicScreen`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'bridge/studio_bridge.dart';
 import 'screens/audio_music_screen.dart';
 import 'theme/studio_theme.dart';

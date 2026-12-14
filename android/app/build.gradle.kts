@@ -7,9 +7,10 @@
 // 2. Configura Jetpack Compose + Material 3 + Material Icons Extended + ViewModel + Corrutinas Kotlin.
 // 3. Prepara salida APK lista para distribuirse en Uptodown o tiendas APK de terceros.
 
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -59,7 +60,7 @@ val resolvedVersionCode = System.getenv("RELEASE_VERSION_CODE")
 
 android {
     namespace = "com.funkyanvil.mobile"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
@@ -102,10 +103,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -135,6 +132,12 @@ android {
             // Empaqueta los SKILL.md del asistente IA y el CHANGELOG.md sincronizado desde la raíz
             assets.srcDirs("src/main/assets", "../../skills/beatforge_ai", generatedChangelogAssetsDir)
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

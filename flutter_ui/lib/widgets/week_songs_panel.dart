@@ -3,7 +3,7 @@
 // (`WeekSong`): renombrar Semana, crear canciones (heredando escenario o desde cero),
 // reordenar, activar, editar Chart y lanzar la Semana completa en gameplay.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/studio_models.dart';
 import '../theme/studio_theme.dart';
 

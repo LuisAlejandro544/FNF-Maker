@@ -3,7 +3,7 @@
 // activa: permite crear escenas desde cero, copiar/clonar cualquier escena existente, activarlas,
 // renombrarlas y abrirlas directamente en el Editor de Escenarios.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/studio_models.dart';
 import '../theme/studio_theme.dart';
 

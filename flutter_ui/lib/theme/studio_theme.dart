@@ -3,7 +3,7 @@
 // embebida de Mezclador de Audio, Semanas Multi-Canción y Escenas, manteniendo coherencia
 // visual exacta con la interfaz nativa de FunkyAnvil Mobile.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class StudioColors {
   static const Color bgCanvas = Color(0xFF0A0B10);

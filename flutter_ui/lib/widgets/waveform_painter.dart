@@ -3,7 +3,7 @@
 // forma de onda de cada pista de audio y el deslizador naranja de volumen del mezclador.
 
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme/studio_theme.dart';
 
 class SegmentedWaveformBar extends StatelessWidget {

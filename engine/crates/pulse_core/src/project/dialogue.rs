@@ -1025,7 +1025,7 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
 
     let root = parse_lenient_json(cleaned)?;
 
-    let mut single_line_storage: Option<Vec<Value>> = None;
+    let single_line_storage: Vec<Value>;
     let (arr, root_obj): (&Vec<Value>, Option<&serde_json::Map<String, Value>>) =
         if let Some(list) = root.as_array() {
             (list, None)
@@ -1035,8 +1035,8 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
             } else if extract_entry_single_text(obj).is_some()
                 || extract_entry_text_list(obj).is_some()
             {
-                single_line_storage = Some(vec![root.clone()]);
-                (single_line_storage.as_ref().unwrap(), Some(obj))
+                single_line_storage = vec![root.clone()];
+                (&single_line_storage, Some(obj))
             } else if obj.get("song").is_some() || obj.get("notes").is_some() {
                 return Err(
                     "Este archivo parece un chart de notas, no un diálogo (impórtalo en Chart -> Importar)".to_string(),

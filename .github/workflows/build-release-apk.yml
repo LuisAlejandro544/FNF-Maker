@@ -40,7 +40,7 @@ jobs:
       - name: Configurar caché e instalar Android SDK + NDK r27
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 ndk;27.2.12479018'
 
       - name: Configurar Flutter 3.50.3 (Dart 3.14.3, Add-to-App)
         uses: subosito/flutter-action@v2
@@ -57,7 +57,7 @@ jobs:
       - name: Analizar y ejecutar pruebas del módulo Flutter UI
         working-directory: flutter_ui
         run: |
-          flutter analyze --no-fatal-infos
+          flutter analyze
           flutter test
 
       - name: Configurar Rust + targets 64 bits y 32 bits
@@ -85,7 +85,7 @@ jobs:
       - name: Configurar Gradle con caché de dependencias y wrapper
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '9.5.0'
 
       - name: Ejecutar pruebas unitarias Rust (cargo test --workspace)
         working-directory: engine
@@ -120,7 +120,7 @@ jobs:
           TAG_CLEAN="${TAG_CLEAN#V}"
           export RELEASE_VERSION_NAME="$TAG_CLEAN"
           echo "Versión interna sincronizada con Release Tag: $RELEASE_VERSION_NAME"
-          gradle wrapper --gradle-version 8.11.1
+          gradle wrapper --gradle-version 9.5.0
           ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Empaquetar y renombrar los 3 APKs Release

@@ -1577,15 +1577,15 @@ mod tests {
         // Agregar eventos fuera de orden cronológico para verificar que se ordenan por time_ms
         session.project.chart.add_event(
             2500.0,
-            "Play Video".to_string(),
-            "clip_two".to_string(),
-            "layer=over_hud;pause=0".to_string(),
+            "Play Video",
+            "clip_two",
+            "layer=over_hud;pause=0",
         );
         session.project.chart.add_event(
             0.0,
-            "Play Video".to_string(),
-            "clip_one".to_string(),
-            "layer=background;pause=1".to_string(),
+            "Play Video",
+            "clip_one",
+            "layer=background;pause=1",
         );
         assert_eq!(session.project.chart.events.len(), 2);
         assert_eq!(session.project.chart.events[0].value1, "clip_one");

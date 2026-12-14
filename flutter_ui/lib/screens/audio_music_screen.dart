@@ -3,7 +3,7 @@
 // Escenas de FunkyAnvil Mobile. Preserva el mezclador hardware DAW de 1 a 3 pistas con DSP Rust
 // e integra pestañas dedicadas para gestionar las Canciones de la Semana y sus Escenas.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../bridge/studio_bridge.dart';
 import '../models/studio_models.dart';
 import '../theme/studio_theme.dart';

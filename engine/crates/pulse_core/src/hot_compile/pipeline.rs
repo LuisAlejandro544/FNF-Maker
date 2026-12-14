@@ -10,7 +10,6 @@ use super::analysis::{
 use super::aux_textures::compile_countdown_icons_and_hud_with_manifest_progress;
 use super::entity_compile::{
     CompileCounters, CompiledTexOutcome, EntityCompileContext, cleanup_orphan_compiled_assets,
-    compile_single_entity_texture,
 };
 use super::fingerprints::{DeviceResourceTier, ScreenViewportMetrics};
 use super::manifest::{
