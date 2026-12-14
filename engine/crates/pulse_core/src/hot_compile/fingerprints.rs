@@ -100,7 +100,7 @@ pub fn fnv1a_64_str(s: &str) -> u64 {
 
 /// Huella ligera de un archivo en disco combinando tamaño, fecha de modificación y hash FNV-1a
 /// de bloques inicial/medio/final (o completo si pesa <= 192 KB) para máxima velocidad en ARM32.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AssetFileFingerprint {
     pub path: String,
     pub size_bytes: u64,
@@ -196,7 +196,7 @@ impl ScreenViewportMetrics {
 }
 
 /// Huella completa de una textura en el escenario + configuración del dispositivo y viewport real.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TextureFingerprint {
     pub file: AssetFileFingerprint,
     pub tier_code: u8,

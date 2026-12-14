@@ -391,6 +391,12 @@ internal class StudioVulkanTextureView(context: Context) : TextureView(context),
             var androidSurface: Surface? = null
 
             fun releaseSurfaceOnly() {
+                if (vkHandle != 0L && androidSurface != null) {
+                    try {
+                        NativeEngineBridge.nativeVulkanDetachSurface(vkHandle)
+                    } catch (_: Throwable) {
+                    }
+                }
                 try {
                     androidSurface?.release()
                 } catch (_: Throwable) {
@@ -487,7 +493,14 @@ internal class StudioVulkanTextureView(context: Context) : TextureView(context),
                         val attached = NativeEngineBridge.nativeVulkanAttachSurface(vkHandle, surf, w, h)
                         if (!attached) {
                             surf.release()
-                            onFatalError("vkCreateAndroidSurfaceKHR / Swapchain falló")
+                            val detail = try {
+                                NativeEngineBridge.nativeVulkanLastError(vkHandle)
+                            } catch (_: Throwable) {
+                                ""
+                            }
+                            onFatalError(
+                                detail.ifBlank { "vkCreateAndroidSurfaceKHR / Swapchain falló" }
+                            )
                             break
                         }
                         androidSurface = surf
@@ -498,8 +511,24 @@ internal class StudioVulkanTextureView(context: Context) : TextureView(context),
                     }
 
                     val status = renderer.onVulkanDrawFrame(vkHandle, w, h)
-                    if (status < 0) {
-                        onFatalError("Error crítico durante renderizado Vulkan 1.1")
+                    if (status == 2) {
+                        // Superficie perdida transitoriamente (p. ej. cambio de orientación/ventana): re-adjuntar sin caer a GLES
+                        releaseSurfaceOnly()
+                        lock.withLock {
+                            if (hasSurface) {
+                                renderRequested = true
+                            }
+                        }
+                        continue
+                    } else if (status < 0) {
+                        val detail = try {
+                            NativeEngineBridge.nativeVulkanLastError(vkHandle)
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        onFatalError(
+                            detail.ifBlank { "Error crítico durante renderizado Vulkan 1.1" }
+                        )
                         break
                     }
                 }

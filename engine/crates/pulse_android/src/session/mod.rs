@@ -36,7 +36,9 @@ use pulse_core::disk_cache::{
     CacheBudgetSplit, DEFAULT_TOTAL_CACHE_QUOTA_BYTES, compute_cache_budget_split,
     evict_lru_files, evict_lru_subdirs,
 };
-use pulse_core::hot_compile::{CompiledBundle, EntityLifecycleWindow, HotCompileReport};
+use pulse_core::hot_compile::{
+    CompiledBundle, EntityLifecycleWindow, HotCompileReport, SceneLifecycleWindow,
+};
 use pulse_core::project::{COUNTDOWN_STEP_COUNT, MAX_AUDIO_TRACKS, MobileControlMode, ModProject};
 use pulse_core::sparrow::CharacterAnimKind;
 use pulse_core::{EntityRole, NoteDirection, ScriptLanguage, StageEntity};
@@ -72,6 +74,7 @@ pub struct EngineSession {
     pub auto_audio_offset_ms: f64,
     pub last_compile_report: Option<HotCompileReport>,
     pub last_timeline_windows: Vec<EntityLifecycleWindow>,
+    pub last_scene_timeline_windows: Vec<SceneLifecycleWindow>,
     pub last_audio_adapt_report: Option<AudioAdaptationReport>,
     pub gameplay: Option<GameplayRuntimeState>,
     pub week_play_mode: bool,
@@ -125,6 +128,7 @@ impl EngineSession {
             auto_audio_offset_ms: 0.0,
             last_compile_report: None,
             last_timeline_windows: Vec::new(),
+            last_scene_timeline_windows: Vec::new(),
             last_audio_adapt_report: None,
             gameplay: None,
             week_play_mode: false,

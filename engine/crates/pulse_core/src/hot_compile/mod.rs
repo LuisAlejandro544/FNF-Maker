@@ -15,10 +15,11 @@ mod script_cache;
 mod tests;
 
 pub use analysis::{
-    EntityLifecycleWindow, TIMELINE_PRELOAD_LEAD_MS, TIMELINE_RETIRE_GRACE_MS,
-    analyze_reused_entity_ids, collect_script_referenced_ids, compute_project_max_camera_zoom,
-    compute_smart_texture_scale, compute_smart_texture_scale_for_viewport,
-    compute_timeline_asset_lifecycle, is_permanently_invisible,
+    EntityLifecycleWindow, SceneLifecycleWindow, TIMELINE_PRELOAD_LEAD_MS,
+    TIMELINE_RETIRE_GRACE_MS, analyze_reused_entity_ids, collect_script_referenced_ids,
+    compute_project_max_camera_zoom, compute_smart_texture_scale,
+    compute_smart_texture_scale_for_viewport, compute_song_scenes_lifecycle,
+    compute_timeline_asset_lifecycle, is_permanently_invisible, resolve_scene_target_index,
 };
 pub use aux_textures::{
     AuxTexturesCompileResult, compile_countdown_and_icons_with_manifest,

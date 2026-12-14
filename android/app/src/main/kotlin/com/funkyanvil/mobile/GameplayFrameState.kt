@@ -211,6 +211,8 @@ class GameplayFrameState {
     var splashEventId: Int = 0
     var splashLane: Int = 0
     var splashLanesMask: Int = 0
+    @Volatile
+    var pendingPreloadSceneIndex: Int = -1
 
     // Estado de video .mp4 activo y precarga lookahead
     var videoActive: Boolean = false
@@ -298,6 +300,7 @@ class GameplayFrameState {
             splashEventId = 0
             splashLane = 0
             splashLanesMask = 0
+            pendingPreloadSceneIndex = -1
             videoActive = false
             videoPhase = 0
             videoLayer = 2
@@ -378,6 +381,7 @@ class GameplayFrameState {
         splashEventId = step.splashEventId
         splashLane = step.splashLane
         splashLanesMask = step.splashLanesMask
+        pendingPreloadSceneIndex = step.preloadSceneIndex
 
         entityCount = step.entities.size
         entityIdsByIndex = step.entities.map { it.id }
@@ -651,7 +655,7 @@ class GameplayFrameState {
         }
 
         holdingLanesMask = masks and 0xFF
-        opponentHoldingLanesMask = (masks ushr 8) and 0xFF
+        opponentHoldingLanesMask = (masks ushr 8) and 0x0F
         lastRatingCode = (masks ushr 16) and 0xF
         splashLanesMask = (masks ushr 20) and 0xF
         splashLane = if (splashLanesMask != 0) {
@@ -659,6 +663,7 @@ class GameplayFrameState {
         } else {
             0
         }
+        val hasScenePreload = (masks and (1 shl 13)) != 0
         sceneChanged = (masks and (1 shl 14)) != 0
         val hasHbPacket = (masks and (1 shl 15)) != 0
         val hasVideoPacket = (masks and (1 shl 24)) != 0
@@ -809,6 +814,12 @@ class GameplayFrameState {
             healthBarOffsetY = buf.float
             opponentHealthBarColorArgb = buf.int
             playerHealthBarColorArgb = buf.int
+        }
+
+        pendingPreloadSceneIndex = if (hasScenePreload && buf.remaining() >= 2) {
+            buf.short.toInt()
+        } else {
+            -1
         }
 
         val prev = hudState

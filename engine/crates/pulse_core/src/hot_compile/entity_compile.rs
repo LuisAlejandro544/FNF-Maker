@@ -569,13 +569,18 @@ pub(super) fn cleanup_orphan_compiled_assets(
     next_cached_textures: &HashMap<String, CachedTextureEntry>,
     aux_result: &AuxTexturesCompileResult,
 ) {
+    let is_path_kept = |candidate: &PathBuf| -> bool {
+        next_cached_textures.values().any(|c| {
+            &c.compiled_webp_path == candidate || c.extra_page_paths.iter().any(|ep| ep == candidate)
+        })
+    };
     for (old_id, old_entry) in &old_manifest.textures {
         if !next_cached_textures.contains_key(old_id) {
-            if old_entry.compiled_webp_path.starts_with(dir) {
+            if old_entry.compiled_webp_path.starts_with(dir) && !is_path_kept(&old_entry.compiled_webp_path) {
                 let _ = std::fs::remove_file(&old_entry.compiled_webp_path);
             }
             for ep in &old_entry.extra_page_paths {
-                if ep.starts_with(dir) {
+                if ep.starts_with(dir) && !is_path_kept(ep) {
                     let _ = std::fs::remove_file(ep);
                 }
             }

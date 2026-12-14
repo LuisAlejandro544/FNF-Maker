@@ -664,6 +664,9 @@ object NativeEngineBridge {
     external fun nativeGetGameplayActiveSceneJson(): String
 
     @JvmStatic
+    external fun nativeGetGameplaySceneByIndexJson(sceneIndex: Int): String
+
+    @JvmStatic
     external fun nativeVulkanCreate(): String
 
     @JvmStatic
@@ -673,6 +676,12 @@ object NativeEngineBridge {
         width: Int,
         height: Int
     ): Boolean
+
+    @JvmStatic
+    external fun nativeVulkanDetachSurface(handle: Long)
+
+    @JvmStatic
+    external fun nativeVulkanLastError(handle: Long): String
 
     @JvmStatic
     external fun nativeVulkanResize(handle: Long, width: Int, height: Int): Boolean

@@ -3,7 +3,7 @@
 //! de resultado (`HotCompileManifest`, `HotCompileReport`, `CompiledBundle`, entradas cacheadas)
 //! para reutilizar artefactos WebP, WAV y scripts precompilados entre sesiones.
 
-use super::analysis::EntityLifecycleWindow;
+use super::analysis::{EntityLifecycleWindow, SceneLifecycleWindow};
 use super::fingerprints::{AssetFileFingerprint, AudioMergeFingerprint, TextureFingerprint};
 use crate::chart::NoteDirection;
 use crate::project::{ScriptAsset, ScriptLanguage};
@@ -223,6 +223,8 @@ pub struct HotCompileReport {
     pub split_atlas_pages_total: usize,
     pub scheduled_preload_entities: usize,
     pub scheduled_retire_entities: usize,
+    pub preloaded_subscenes: usize,
+    pub shared_scene_textures_reused: usize,
     pub compiled_countdown_count: usize,
     pub compiled_icon_count: usize,
     pub merged_audio_tracks: usize,
@@ -248,6 +250,7 @@ pub struct CompiledSceneData {
     pub compiled_icon_normal_paths: HashMap<String, PathBuf>,
     pub compiled_icon_losing_paths: HashMap<String, PathBuf>,
     pub compiled_icon_winning_paths: HashMap<String, PathBuf>,
+    pub estimated_ram_kb: usize,
 }
 
 /// Paquete final ya compilado y optimizado que consume la pantalla de gameplay.
@@ -270,6 +273,7 @@ pub struct CompiledBundle {
     pub compiled_scenes: Vec<CompiledSceneData>,
     pub active_scene_index: usize,
     pub timeline_windows: Vec<EntityLifecycleWindow>,
+    pub scene_timeline_windows: Vec<SceneLifecycleWindow>,
     pub optimized_scripts: Vec<ScriptAsset>,
     pub arrow_textures: HashMap<NoteDirection, RasterizedArrow>,
     pub report: HotCompileReport,

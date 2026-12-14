@@ -7,8 +7,8 @@
 use super::to_jstr;
 use crate::vulkan::renderer::{
     BatchDrawCmd, attach_vulkan_surface, create_vulkan_renderer, delete_vulkan_texture,
-    destroy_vulkan_renderer, render_vulkan_frame, resize_vulkan_surface,
-    update_vulkan_texture_filter, upload_vulkan_texture_rgba8,
+    destroy_vulkan_renderer, detach_vulkan_surface, last_vulkan_error, render_vulkan_frame,
+    resize_vulkan_surface, update_vulkan_texture_filter, upload_vulkan_texture_rgba8,
 };
 use jni::JNIEnv;
 use jni::objects::{JByteBuffer, JClass, JIntArray, JObject, JString, ReleaseMode};
@@ -55,6 +55,29 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeVulka
     )
     .is_ok();
     u8::from(ok)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeVulkanDetachSurface<
+    'local,
+>(
+    _env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    handle: jlong,
+) {
+    detach_vulkan_surface(handle);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeVulkanLastError<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    handle: jlong,
+) -> JString<'local> {
+    let err = last_vulkan_error(handle);
+    to_jstr(&mut env, &err)
 }
 
 #[unsafe(no_mangle)]

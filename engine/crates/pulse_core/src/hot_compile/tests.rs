@@ -571,3 +571,95 @@ fn hot_compile_cleans_orphan_tmp_files_and_reports_aux_progress() {
     let _ = std::fs::remove_dir_all(&base_dir);
 }
 
+#[test]
+fn hot_compile_schedules_subscenes_and_deduplicates_shared_scene_textures() {
+    let base_dir = std::env::temp_dir().join("beatforge_subscene_preload_dedup_test");
+    let _ = std::fs::remove_dir_all(&base_dir);
+    let cache_dir = base_dir.join("compiled_cache");
+    std::fs::create_dir_all(&base_dir).unwrap();
+
+    let shared_png = base_dir.join("bf_shared.png");
+    DynamicImage::ImageRgba8(RgbaImage::from_pixel(256, 256, Rgba([40, 160, 255, 255])))
+        .save_with_format(&shared_png, image::ImageFormat::Png)
+        .unwrap();
+
+    let extra_bg_png = base_dir.join("sky_scene3.png");
+    DynamicImage::ImageRgba8(RgbaImage::from_pixel(320, 180, Rgba([20, 24, 52, 255])))
+        .save_with_format(&extra_bg_png, image::ImageFormat::Png)
+        .unwrap();
+
+    let mut project = ModProject::new_demo();
+    project.stage.entities.clear();
+    let mut bf1 = StageEntity::new("bf", "Jugador", EntityRole::Player);
+    bf1.image_path = Some(shared_png.clone());
+    project.stage.entities.push(bf1);
+
+    // Escena 2 (índice 1): comparte exactamente la misma textura de `bf`, activada por evento a 12s
+    let idx_sc2 = project.add_scene("Escena Drop", Some(0)).unwrap();
+    assert_eq!(idx_sc2, 1);
+
+    // Escena 3 (índice 2): escena blanca con fondo nuevo, activada desde script `setStageScene`
+    let idx_sc3 = project.add_scene("Escena Final", None).unwrap();
+    assert_eq!(idx_sc3, 2);
+    let mut bg3 = StageEntity::new("sky_bg", "Cielo Nocturno", EntityRole::Background);
+    bg3.image_path = Some(extra_bg_png);
+    project.stage.entities.push(bg3);
+    project.select_scene(0).unwrap();
+
+    project.chart.events.clear();
+    project
+        .chart
+        .add_event(12_000.0, "Change Scene", "Escena Drop", "");
+    project.scripts.push(crate::project::ScriptAsset {
+        id: "scene_switcher".to_string(),
+        name: "scene_switcher.lua".to_string(),
+        language: crate::project::ScriptLanguage::Lua,
+        source_code: "function onBeatHit(beat) if beat == 64 then setStageScene('Escena Final') end end".to_string(),
+        enabled: true,
+    });
+
+    let bundle = hot_compile_project_to_dir(
+        &project,
+        DeviceResourceTier::Balanced,
+        Some(&cache_dir),
+        |_, _| {},
+    );
+
+    assert_eq!(bundle.compiled_scenes.len(), 3);
+    assert_eq!(bundle.scene_timeline_windows.len(), 3);
+    assert_eq!(bundle.report.preloaded_subscenes, 2);
+    assert_eq!(bundle.report.shared_scene_textures_reused, 1);
+
+    let win0 = &bundle.scene_timeline_windows[0];
+    assert_eq!(win0.trigger_reason, "escena_inicial");
+    assert_eq!(win0.preload_at_ms, None);
+
+    let win1 = &bundle.scene_timeline_windows[1];
+    assert_eq!(win1.trigger_reason, "evento_chart");
+    assert_eq!(win1.first_active_ms, Some(12_000.0));
+    assert_eq!(
+        win1.preload_at_ms,
+        Some((12_000.0 - TIMELINE_PRELOAD_LEAD_MS).max(0.0))
+    );
+
+    let win2 = &bundle.scene_timeline_windows[2];
+    assert_eq!(win2.trigger_reason, "script_setStageScene");
+    assert_eq!(win2.preload_at_ms, Some(0.0));
+
+    // Escena 0 y Escena 1 deben apuntar exactamente al mismo archivo WebP compilado de `bf`
+    assert_eq!(
+        bundle.compiled_scenes[0].compiled_texture_paths.get("bf"),
+        bundle.compiled_scenes[1].compiled_texture_paths.get("bf")
+    );
+    assert!(
+        bundle.compiled_scenes[0]
+            .compiled_texture_paths
+            .get("bf")
+            .is_some_and(|p| p.exists())
+    );
+    assert!(bundle.compiled_scenes[2].estimated_ram_kb > 0);
+
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+

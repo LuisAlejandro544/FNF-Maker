@@ -28,7 +28,7 @@ use pulse_core::sparrow::CharacterAnimKind;
 use pulse_core::{EntityRole, MobileControlMode, StageEntity, StageScene};
 use pulse_scripting::ModScriptRuntime;
 use script_sync::sync_script_host_state;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::Ordering;
 
 pub const BINARY_FRAME_MAGIC: u32 = 0x4246_4750; // "BFGP"
@@ -145,6 +145,14 @@ impl EngineSession {
             .collect();
         timeline_retire_queue.sort_by(|a, b| a.0.total_cmp(&b.0));
 
+        let mut scene_preload_queue: Vec<(f64, usize)> = bundle
+            .scene_timeline_windows
+            .iter()
+            .filter(|w| w.scene_index != active_scene_index)
+            .filter_map(|w| w.preload_at_ms.map(|t| (t, w.scene_index)))
+            .collect();
+        scene_preload_queue.sort_by(|a, b| a.0.total_cmp(&b.0));
+
         if self.compiled_texture_paths.is_empty() && !bundle.compiled_texture_paths.is_empty() {
             for (entity_id, path) in &bundle.compiled_texture_paths {
                 self.compiled_texture_paths
@@ -216,6 +224,9 @@ impl EngineSession {
         }
         if self.last_timeline_windows.is_empty() && !bundle.timeline_windows.is_empty() {
             self.last_timeline_windows = bundle.timeline_windows.clone();
+        }
+        if self.last_scene_timeline_windows.is_empty() && !bundle.scene_timeline_windows.is_empty() {
+            self.last_scene_timeline_windows = bundle.scene_timeline_windows.clone();
         }
 
         let (cam0_x, cam0_y, cam0_zoom, _) = self.project.stage.resolve_camera_slot_target(
@@ -497,6 +508,10 @@ impl EngineSession {
             active_scene_name,
             scene_revision: 1,
             last_binary_scene_revision: 1,
+            scene_preload_queue,
+            next_scene_preload_idx: 0,
+            requested_preload_scene_indices: HashSet::new(),
+            pending_preload_scene_queue: VecDeque::new(),
             texture_pixel_formats: self.texture_pixel_formats.clone(),
             compiled_icon_normal_paths: self.compiled_icon_normal_paths.clone(),
             compiled_icon_losing_paths: self.compiled_icon_losing_paths.clone(),
@@ -901,6 +916,10 @@ pub(in crate::session::gameplay_ops) fn switch_gameplay_scene(
     session.active_scene_index = target_idx;
     session.active_scene_name = next_scene.name;
     session.scene_revision = session.scene_revision.wrapping_add(1);
+    session.requested_preload_scene_indices.insert(target_idx);
+    session
+        .pending_preload_scene_queue
+        .retain(|&idx| idx != target_idx);
 
     session.bundle.active_entities = next_scene.active_entities;
     session.compiled_texture_paths = next_scene
@@ -1795,6 +1814,65 @@ end
 
         let _ = session.stop_gameplay();
         assert!(!session.week_play_mode);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn subscene_preload_lookahead_encodes_binary_bit13_and_fetches_scene_json() {
+        let tmp = std::env::temp_dir().join("beatforge_subscene_preload_runtime_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+
+        let _ = session.add_song_scene("Fase Oscura", -1);
+        let _ = session.select_song_scene(0);
+        let _ = session.add_chart_event(8000.0, "Change Scene", "Fase Oscura", "");
+
+        let compile_res = session.hot_compile(1);
+        assert!(compile_res.contains("\"ok\":true"));
+        assert!(session
+            .last_scene_timeline_windows
+            .iter()
+            .any(|w| w.scene_index == 1 && (w.preload_at_ms == Some(4000.0))));
+
+        let _ = session.start_gameplay();
+        let mut buf = vec![0u8; 32 * 1024];
+        let written_early = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_early >= BINARY_HEADER_SIZE as i32);
+        let masks_early = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_eq!(masks_early & (1 << 13), 0);
+
+        {
+            let gp = session.gameplay.as_mut().unwrap();
+            simulation::timeline_ram::advance_timeline_preload_and_retire(
+                gp,
+                &session.project.chart.events,
+                &session.project.videos,
+                4050.0,
+                120_000.0,
+            );
+            assert_eq!(gp.active_scene_index, 0);
+            assert_eq!(gp.pending_preload_scene_queue.front().copied(), Some(1));
+        }
+
+        let written_preload = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_preload >= (BINARY_HEADER_SIZE + 2) as i32);
+        let masks_preload = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_ne!(masks_preload & (1 << 13), 0);
+        let tail_start = (written_preload as usize) - 2;
+        let preload_idx = i16::from_le_bytes(buf[tail_start..tail_start + 2].try_into().unwrap());
+        assert_eq!(preload_idx, 1);
+
+        let scene1_json = session.scene_snapshot_json(1);
+        assert!(scene1_json.contains("\"activeSceneIndex\":1"));
+        assert!(scene1_json.contains("Fase Oscura"));
+        assert_eq!(session.gameplay.as_ref().unwrap().active_scene_index, 0);
+
+        // El siguiente paso binario no debe re-emitir bit 13 para la misma sub-escena
+        let written_next = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written_next >= BINARY_HEADER_SIZE as i32);
+        let masks_next = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_eq!(masks_next & (1 << 13), 0);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

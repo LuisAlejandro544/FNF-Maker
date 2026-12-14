@@ -285,3 +285,20 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetGa
     let json = session().lock().active_scene_snapshot_json();
     to_jstr(&mut env, &json)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetGameplaySceneByIndexJson<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    scene_index: jint,
+) -> JString<'local> {
+    let json = if scene_index >= 0 {
+        session().lock().scene_snapshot_json(scene_index as usize)
+    } else {
+        "{}".to_string()
+    };
+    to_jstr(&mut env, &json)
+}
+

@@ -113,6 +113,26 @@ internal object StudioJsonHelpers {
         }
     }
 
+    fun parseSceneTimelineWindows(arr: JSONArray?): List<SceneLifecycleWindowSnapshot> {
+        if (arr == null) return emptyList()
+        return buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val w = arr.optJSONObject(i) ?: continue
+                add(
+                    SceneLifecycleWindowSnapshot(
+                        sceneIndex = w.optInt("sceneIndex", 0),
+                        sceneId = w.optString("sceneId", ""),
+                        sceneName = w.optString("sceneName", ""),
+                        preloadAtMs = if (w.has("preloadAtMs") && !w.isNull("preloadAtMs")) w.optDouble("preloadAtMs") else null,
+                        firstActiveMs = if (w.has("firstActiveMs") && !w.isNull("firstActiveMs")) w.optDouble("firstActiveMs") else null,
+                        triggerReason = w.optString("triggerReason", ""),
+                        estimatedRamKb = w.optInt("estimatedRamKb", 0)
+                    )
+                )
+            }
+        }
+    }
+
     fun parseStageCameraObject(camObj: JSONObject?): StageCameraSnapshot {
         if (camObj == null) return StageCameraSnapshot()
         val baseX = camObj.optDouble("baseX", 640.0).toFloat()

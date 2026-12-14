@@ -330,7 +330,8 @@ fun GameplayScreen(
                             onSetPaused(false)
                         }
                     },
-                    onVulkanFatalFallback = { _ ->
+                    onVulkanFatalFallback = { reason ->
+                        android.util.Log.w("FunkyAnvilVulkan", "Fallback Vulkan -> GLES: $reason")
                         vulkanFallbackToGles = true
                         activeGlLabel = if (gfxCapabilities.gles3Supported) {
                             "GLES 3.0 (Fallback)"

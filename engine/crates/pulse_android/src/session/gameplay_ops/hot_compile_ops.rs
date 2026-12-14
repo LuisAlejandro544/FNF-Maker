@@ -296,6 +296,7 @@ impl EngineSession {
         self.compiled_health_bar_path = bundle.compiled_health_bar_path.clone();
         self.last_compile_report = Some(bundle.report.clone());
         self.last_timeline_windows = bundle.timeline_windows.clone();
+        self.last_scene_timeline_windows = bundle.scene_timeline_windows.clone();
         self.compiled_bundle = Some(bundle);
         self.ok_response("Compilación en caliente inteligente completada")
     }

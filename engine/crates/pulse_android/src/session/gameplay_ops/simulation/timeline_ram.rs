@@ -163,6 +163,18 @@ pub(in crate::session::gameplay_ops) fn advance_timeline_preload_and_retire(
         session.preload_requested_entities.insert(id);
         session.next_timeline_preload_idx += 1;
     }
+    while session.next_scene_preload_idx < session.scene_preload_queue.len() {
+        let (preload_at_ms, sc_idx) = session.scene_preload_queue[session.next_scene_preload_idx];
+        if preload_at_ms > timeline_clock_ms {
+            break;
+        }
+        if sc_idx != session.active_scene_index
+            && session.requested_preload_scene_indices.insert(sc_idx)
+        {
+            session.pending_preload_scene_queue.push_back(sc_idx);
+        }
+        session.next_scene_preload_idx += 1;
+    }
     while session.next_timeline_retire_idx < session.timeline_retire_queue.len() {
         let retire_after_ms = session.timeline_retire_queue[session.next_timeline_retire_idx].0;
         if retire_after_ms > song_pos_ms {

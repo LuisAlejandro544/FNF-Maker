@@ -71,7 +71,6 @@ fn android_window_fns() -> Option<&'static AndroidWindowFns> {
 
 struct FrameSync {
     image_available: vk::Semaphore,
-    render_finished: vk::Semaphore,
     in_flight: vk::Fence,
     cmd_buf: vk::CommandBuffer,
     vertex_buf: vk::Buffer,
@@ -98,6 +97,7 @@ struct SwapchainResources {
     extent: vk::Extent2D,
     views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
+    render_finished: Vec<vk::Semaphore>,
 }
 
 pub struct VulkanRenderer {
@@ -141,6 +141,7 @@ pub struct VulkanRenderer {
 
     pub device_label: String,
     pub max_texture_size: u32,
+    pub last_error: String,
 }
 
 // SAFETY: Toda mutación y llamada Vulkan pasa bajo el mutex por renderer en el hilo de renderizado.
@@ -173,7 +174,27 @@ pub fn attach_vulkan_surface(
     let renderer = reg
         .get_mut(&handle)
         .ok_or_else(|| "Handle Vulkan inválido".to_string())?;
-    renderer.attach_surface(env, surface_obj, width, height)
+    let res = renderer.attach_surface(env, surface_obj, width, height);
+    if let Err(ref err) = res {
+        renderer.last_error = err.clone();
+    } else {
+        renderer.last_error.clear();
+    }
+    res
+}
+
+pub fn detach_vulkan_surface(handle: i64) {
+    let mut reg = renderer_registry().lock();
+    if let Some(renderer) = reg.get_mut(&handle) {
+        renderer.destroy_surface_and_window();
+    }
+}
+
+pub fn last_vulkan_error(handle: i64) -> String {
+    let reg = renderer_registry().lock();
+    reg.get(&handle)
+        .map(|r| r.last_error.clone())
+        .unwrap_or_else(|| "Handle Vulkan inválido".to_string())
 }
 
 pub fn resize_vulkan_surface(handle: i64, width: u32, height: u32) -> Result<(), String> {
@@ -403,8 +424,6 @@ impl VulkanRenderer {
             let sem_info = vk::SemaphoreCreateInfo::default();
             let image_available = unsafe { device.create_semaphore(&sem_info, None) }
                 .map_err(|e| format!("vkCreateSemaphore falló: {e:?}"))?;
-            let render_finished = unsafe { device.create_semaphore(&sem_info, None) }
-                .map_err(|e| format!("vkCreateSemaphore falló: {e:?}"))?;
             let in_flight = unsafe { device.create_fence(&fence_signaled, None) }
                 .map_err(|e| format!("vkCreateFence falló: {e:?}"))?;
             let (vertex_buf, vertex_mem, vertex_mapped) =
@@ -412,7 +431,6 @@ impl VulkanRenderer {
 
             frames.push(FrameSync {
                 image_available,
-                render_finished,
                 in_flight,
                 cmd_buf: cmd_bufs[i],
                 vertex_buf,
@@ -456,6 +474,7 @@ impl VulkanRenderer {
             swapchain_dirty: false,
             device_label,
             max_texture_size,
+            last_error: String::new(),
         })
     }
 
@@ -716,6 +735,9 @@ impl VulkanRenderer {
         }
         if let Some(sc) = self.swapchain.take() {
             unsafe {
+                for sem in sc.render_finished {
+                    self.device.destroy_semaphore(sem, None);
+                }
                 for fb in sc.framebuffers {
                     self.device.destroy_framebuffer(fb, None);
                 }
@@ -851,19 +873,20 @@ impl VulkanRenderer {
             self.pipeline = new_pipe;
         }
 
-        let extent = if caps.current_extent.width != u32::MAX && caps.current_extent.height != u32::MAX
+        let extent = if caps.current_extent.width != u32::MAX
+            && caps.current_extent.height != u32::MAX
+            && caps.current_extent.width > 0
+            && caps.current_extent.height > 0
         {
             caps.current_extent
         } else {
+            let min_w = caps.min_image_extent.width.max(1);
+            let max_w = caps.max_image_extent.width.max(min_w);
+            let min_h = caps.min_image_extent.height.max(1);
+            let max_h = caps.max_image_extent.height.max(min_h);
             vk::Extent2D {
-                width: self.requested_width.clamp(
-                    caps.min_image_extent.width.max(1),
-                    caps.max_image_extent.width.max(1),
-                ),
-                height: self.requested_height.clamp(
-                    caps.min_image_extent.height.max(1),
-                    caps.max_image_extent.height.max(1),
-                ),
+                width: self.requested_width.clamp(min_w, max_w),
+                height: self.requested_height.clamp(min_h, max_h),
             }
         };
 
@@ -871,10 +894,14 @@ impl VulkanRenderer {
             return Err("Extensión de swapchain nula".to_string());
         }
 
-        let mut image_count = caps.min_image_count.max(2);
-        if caps.max_image_count > 0 && image_count > caps.max_image_count {
-            image_count = caps.max_image_count;
-        }
+        let desired_images = caps.min_image_count.saturating_add(1).max(2);
+        let image_count = if caps.max_image_count > 0 {
+            desired_images
+                .min(caps.max_image_count)
+                .max(caps.min_image_count)
+        } else {
+            desired_images
+        };
 
         let pre_transform = if caps
             .supported_transforms
@@ -895,6 +922,15 @@ impl VulkanRenderer {
         .find(|flag| caps.supported_composite_alpha.contains(*flag))
         .unwrap_or(vk::CompositeAlphaFlagsKHR::OPAQUE);
 
+        let image_usage = if caps
+            .supported_usage_flags
+            .contains(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+        {
+            vk::ImageUsageFlags::COLOR_ATTACHMENT
+        } else {
+            caps.supported_usage_flags
+        };
+
         let sc_info = vk::SwapchainCreateInfoKHR::default()
             .surface(self.surface)
             .min_image_count(image_count)
@@ -902,7 +938,7 @@ impl VulkanRenderer {
             .image_color_space(chosen_format.color_space)
             .image_extent(extent)
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            .image_usage(image_usage)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(pre_transform)
             .composite_alpha(composite_alpha)
@@ -912,11 +948,19 @@ impl VulkanRenderer {
         let swapchain = unsafe { self.swapchain_loader.create_swapchain(&sc_info, None) }
             .map_err(|e| format!("vkCreateSwapchainKHR falló: {e:?}"))?;
 
-        let images = unsafe { self.swapchain_loader.get_swapchain_images(swapchain) }
-            .map_err(|e| format!("get_swapchain_images falló: {e:?}"))?;
+        let images = unsafe { self.swapchain_loader.get_swapchain_images(swapchain) }.map_err(
+            |e| {
+                unsafe {
+                    self.swapchain_loader.destroy_swapchain(swapchain, None);
+                }
+                format!("get_swapchain_images falló: {e:?}")
+            },
+        )?;
 
         let mut views = Vec::with_capacity(images.len());
         let mut framebuffers = Vec::with_capacity(images.len());
+        let mut render_finished = Vec::with_capacity(images.len());
+        let sem_info = vk::SemaphoreCreateInfo::default();
 
         for &img in &images {
             let iv_info = vk::ImageViewCreateInfo::default()
@@ -931,8 +975,24 @@ impl VulkanRenderer {
                         .base_array_layer(0)
                         .layer_count(1),
                 );
-            let view = unsafe { self.device.create_image_view(&iv_info, None) }
-                .map_err(|e| format!("vkCreateImageView(swapchain) falló: {e:?}"))?;
+            let view = match unsafe { self.device.create_image_view(&iv_info, None) } {
+                Ok(v) => v,
+                Err(e) => {
+                    unsafe {
+                        for sem in render_finished {
+                            self.device.destroy_semaphore(sem, None);
+                        }
+                        for fb in framebuffers {
+                            self.device.destroy_framebuffer(fb, None);
+                        }
+                        for v in views {
+                            self.device.destroy_image_view(v, None);
+                        }
+                        self.swapchain_loader.destroy_swapchain(swapchain, None);
+                    }
+                    return Err(format!("vkCreateImageView(swapchain) falló: {e:?}"));
+                }
+            };
             views.push(view);
 
             let atts = [view];
@@ -942,9 +1002,45 @@ impl VulkanRenderer {
                 .width(extent.width)
                 .height(extent.height)
                 .layers(1);
-            let fb = unsafe { self.device.create_framebuffer(&fb_info, None) }
-                .map_err(|e| format!("vkCreateFramebuffer falló: {e:?}"))?;
+            let fb = match unsafe { self.device.create_framebuffer(&fb_info, None) } {
+                Ok(f) => f,
+                Err(e) => {
+                    unsafe {
+                        for sem in render_finished {
+                            self.device.destroy_semaphore(sem, None);
+                        }
+                        for f in framebuffers {
+                            self.device.destroy_framebuffer(f, None);
+                        }
+                        for v in views {
+                            self.device.destroy_image_view(v, None);
+                        }
+                        self.swapchain_loader.destroy_swapchain(swapchain, None);
+                    }
+                    return Err(format!("vkCreateFramebuffer falló: {e:?}"));
+                }
+            };
             framebuffers.push(fb);
+
+            let sem = match unsafe { self.device.create_semaphore(&sem_info, None) } {
+                Ok(s) => s,
+                Err(e) => {
+                    unsafe {
+                        for s in render_finished {
+                            self.device.destroy_semaphore(s, None);
+                        }
+                        for f in framebuffers {
+                            self.device.destroy_framebuffer(f, None);
+                        }
+                        for v in views {
+                            self.device.destroy_image_view(v, None);
+                        }
+                        self.swapchain_loader.destroy_swapchain(swapchain, None);
+                    }
+                    return Err(format!("vkCreateSemaphore(present) falló: {e:?}"));
+                }
+            };
+            render_finished.push(sem);
         }
 
         self.swapchain = Some(SwapchainResources {
@@ -952,6 +1048,7 @@ impl VulkanRenderer {
             extent,
             views,
             framebuffers,
+            render_finished,
         });
         self.swapchain_dirty = false;
         Ok(())
@@ -1004,6 +1101,7 @@ impl VulkanRenderer {
             .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
             .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+            .anisotropy_enable(false)
             .max_anisotropy(1.0)
             .min_lod(0.0)
             .max_lod(0.0);
@@ -1367,23 +1465,17 @@ impl VulkanRenderer {
         let frame_idx = self.current_frame;
         let in_flight = self.frames[frame_idx].in_flight;
         let image_available = self.frames[frame_idx].image_available;
-        let render_finished = self.frames[frame_idx].render_finished;
 
         unsafe {
-            if self
-                .device
-                .wait_for_fences(&[in_flight], true, u64::MAX)
-                .is_err()
-            {
+            if let Err(e) = self.device.wait_for_fences(&[in_flight], true, u64::MAX) {
+                self.last_error = format!("wait_for_fences falló: {e:?}");
                 return -1;
             }
         }
 
         let total_quads = vertices.len() / (VERTICES_PER_QUAD * FLOATS_PER_VERTEX);
-        if self
-            .ensure_vertex_and_index_capacity(frame_idx, total_quads.max(1))
-            .is_err()
-        {
+        if let Err(err) = self.ensure_vertex_and_index_capacity(frame_idx, total_quads.max(1)) {
+            self.last_error = err;
             return -1;
         }
 
@@ -1408,10 +1500,26 @@ impl VulkanRenderer {
                 self.swapchain_dirty = true;
                 return 1;
             }
-            Err(_) => return -1,
+            Err(vk::Result::ERROR_SURFACE_LOST_KHR) => {
+                self.destroy_surface_and_window();
+                self.swapchain_dirty = true;
+                return 2;
+            }
+            Err(e) => {
+                self.last_error = format!("acquire_next_image falló: {e:?}");
+                return -1;
+            }
         };
 
-        let framebuffer = sc_res.framebuffers[img_index as usize];
+        let img_usize = img_index as usize;
+        let Some(&framebuffer) = sc_res.framebuffers.get(img_usize) else {
+            self.swapchain_dirty = true;
+            return 1;
+        };
+        let Some(&render_finished) = sc_res.render_finished.get(img_usize) else {
+            self.swapchain_dirty = true;
+            return 1;
+        };
         let cmd_buf = self.frames[frame_idx].cmd_buf;
         let vertex_buf = self.frames[frame_idx].vertex_buf;
         let vertex_mapped = self.frames[frame_idx].vertex_mapped;
@@ -1423,19 +1531,21 @@ impl VulkanRenderer {
         }
 
         unsafe {
-            if self.device.reset_fences(&[in_flight]).is_err() {
+            if let Err(e) = self.device.reset_fences(&[in_flight]) {
+                self.last_error = format!("reset_fences falló: {e:?}");
                 return -1;
             }
-            if self
+            if let Err(e) = self
                 .device
                 .reset_command_buffer(cmd_buf, vk::CommandBufferResetFlags::empty())
-                .is_err()
             {
+                self.last_error = format!("reset_command_buffer falló: {e:?}");
                 return -1;
             }
             let begin = vk::CommandBufferBeginInfo::default()
                 .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-            if self.device.begin_command_buffer(cmd_buf, &begin).is_err() {
+            if let Err(e) = self.device.begin_command_buffer(cmd_buf, &begin) {
+                self.last_error = format!("begin_command_buffer falló: {e:?}");
                 return -1;
             }
 
@@ -1527,7 +1637,8 @@ impl VulkanRenderer {
             }
 
             self.device.cmd_end_render_pass(cmd_buf);
-            if self.device.end_command_buffer(cmd_buf).is_err() {
+            if let Err(e) = self.device.end_command_buffer(cmd_buf) {
+                self.last_error = format!("end_command_buffer falló: {e:?}");
                 return -1;
             }
 
@@ -1540,7 +1651,8 @@ impl VulkanRenderer {
                 .wait_dst_stage_mask(&wait_stages)
                 .command_buffers(&cmd_arr)
                 .signal_semaphores(&sig_sems);
-            if self.device.queue_submit(self.queue, &[submit], in_flight).is_err() {
+            if let Err(e) = self.device.queue_submit(self.queue, &[submit], in_flight) {
+                self.last_error = format!("queue_submit falló: {e:?}");
                 return -1;
             }
 
@@ -1559,7 +1671,16 @@ impl VulkanRenderer {
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                     self.swapchain_dirty = true;
                 }
-                Err(_) => return -1,
+                Err(vk::Result::ERROR_SURFACE_LOST_KHR) => {
+                    self.destroy_surface_and_window();
+                    self.swapchain_dirty = true;
+                    self.current_frame = (self.current_frame + 1) % MAX_FRAMES_IN_FLIGHT;
+                    return 2;
+                }
+                Err(e) => {
+                    self.last_error = format!("queue_present falló: {e:?}");
+                    return -1;
+                }
             }
         }
 
@@ -1589,7 +1710,6 @@ impl Drop for VulkanRenderer {
                 self.device.free_memory(f.vertex_mem, None);
                 self.device.destroy_fence(f.in_flight, None);
                 self.device.destroy_semaphore(f.image_available, None);
-                self.device.destroy_semaphore(f.render_finished, None);
             }
             self.device.destroy_buffer(self.index_buf, None);
             self.device.free_memory(self.index_mem, None);

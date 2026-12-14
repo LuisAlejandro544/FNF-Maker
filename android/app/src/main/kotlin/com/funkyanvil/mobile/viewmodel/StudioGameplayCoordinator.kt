@@ -3,22 +3,27 @@
 // lanza `nativeHotCompileWithViewport` en `engineIoDispatcher` con el tamaño físico de
 // pantalla para pre-escalado Lanczos3, ejecuta la fase independiente de Adaptador Acústico
 // (`AndroidAudioDeviceProbe` + EBU R128/FFT/Biquad/Rubato en Rust), aplica exclusión mutua
-// de bitmaps en RAM (editor vs gameplay), ejecuta pasos binarios `BFGP` v2 y restaura previews.
+// de bitmaps en RAM (editor vs gameplay), ejecuta pasos binarios `BFGP` v2, precarga sub-escenas
+// (`SongStageScene`) en `Dispatchers.IO` con caché LRU acotado por RAM y restaura previews.
 
 package com.funkyanvil.mobile.viewmodel
 
 import android.app.Application
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.funkyanvil.mobile.AudioAdaptProgress
+import com.funkyanvil.mobile.DeviceTier
+import com.funkyanvil.mobile.GameplayActiveSceneSnapshot
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.HotCompileProgress
 import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.NativeEngineBridge
+import com.funkyanvil.mobile.StageEntitySnapshot
 import com.funkyanvil.mobile.StudioJsonParser
 import com.funkyanvil.mobile.StudioScreen
 import com.funkyanvil.mobile.StudioUiState
 import com.funkyanvil.mobile.audio.AndroidAudioDeviceProbe
 import com.funkyanvil.mobile.gfx.RenderBackendKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +34,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
+import java.util.IdentityHashMap
 
 internal class StudioGameplayCoordinator(
     private val app: Application,
@@ -38,10 +44,24 @@ internal class StudioGameplayCoordinator(
     private val gameplayFrameState: GameplayFrameState,
     private val bitmapLoader: StudioBitmapLoader
 ) {
+    private data class PreloadedSceneBundle(
+        val sceneSnap: GameplayActiveSceneSnapshot,
+        val entityBitmaps: Map<String, LoadedEntityBitmap>,
+        val icons: LoadedEntityIcons,
+        val estimatedBytes: Long
+    )
+
     private val loadingEntityIds: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private val recycleLock = Any()
     private val pendingRecycleQueue = ArrayDeque<Pair<Long, LoadedEntityBitmap>>()
 
+    private val preloadCacheLock = Any()
+    private val preloadedScenes = LinkedHashMap<Int, PreloadedSceneBundle>(4, 0.75f, true)
+    private val inFlightPreloads = HashMap<Int, CompletableDeferred<PreloadedSceneBundle?>>()
+    private val bitmapAssetKeys = IdentityHashMap<LoadedEntityBitmap, String>()
+
+    @Volatile
+    private var gameplaySessionEpoch: Long = 0L
     @Volatile
     private var sceneSwapInFlight: Boolean = false
     @Volatile
@@ -49,6 +69,8 @@ internal class StudioGameplayCoordinator(
 
     fun startCompileAndPlay(wholeWeek: Boolean = false) {
         scope.launch(engineIoDispatcher) {
+            gameplaySessionEpoch += 1L
+            clearPreloadedScenes(recycleUnused = true)
             clearRecycleState(recycleImmediately = true)
             NativeEngineBridge.nativeFlushSave()
             if (uiState.value.audioPreviewPlaying) {
@@ -70,6 +92,7 @@ internal class StudioGameplayCoordinator(
 
     fun advanceToNextWeekSong() {
         scope.launch(engineIoDispatcher) {
+            gameplaySessionEpoch += 1L
             val bitmapsToFree = uiState.value.compiledBitmaps.values.toList()
             val portraitBitmapsToFree = uiState.value.dialoguePortraitBitmaps.values.toList()
             val bubbleBitmapToFree = uiState.value.dialogueBubbleBitmap
@@ -84,9 +107,12 @@ internal class StudioGameplayCoordinator(
                     dialogueBubbleBitmap = null
                 )
             }
+            clearPreloadedScenes(recycleUnused = true)
             clearRecycleState(recycleImmediately = true)
             for (bmp in bitmapsToFree) {
-                recycleLoadedEntityBitmap(bmp)
+                if (!isBitmapReferencedAnywhere(bmp)) {
+                    recycleLoadedEntityBitmap(bmp)
+                }
             }
             for (bmp in portraitBitmapsToFree) {
                 recycleLoadedEntityBitmap(bmp)
@@ -115,8 +141,10 @@ internal class StudioGameplayCoordinator(
     }
 
     private suspend fun compileAndEnterGameplay() {
+        gameplaySessionEpoch += 1L
         lastAppliedSceneRevision = 0
         sceneSwapInFlight = false
+        clearPreloadedScenes(recycleUnused = false)
         uiState.update {
             it.copy(
                 currentScreen = StudioScreen.HotCompile,
@@ -281,14 +309,17 @@ internal class StudioGameplayCoordinator(
             }
 
             val repackedIds = snap.lastCompileReport?.repackedEntityIds?.toSet() ?: emptySet()
+            val compiledPathsInit = snap.lastCompileReport?.compiledTexturePaths ?: emptyMap()
+            val compiledPagesInit = snap.lastCompileReport?.compiledTexturePages ?: emptyMap()
+            val pixelFormatsInit = snap.lastCompileReport?.texturePixelFormats ?: emptyMap()
             val compiledMap = bitmapLoader.loadCompiledEntityBitmaps(
-                compiledPaths = snap.lastCompileReport?.compiledTexturePaths ?: emptyMap(),
+                compiledPaths = compiledPathsInit,
                 entities = snap.stageEntities,
                 tier = tier,
                 onlyInitiallyVisible = true,
                 repackedEntityIds = repackedIds,
-                compiledPages = snap.lastCompileReport?.compiledTexturePages ?: emptyMap(),
-                texturePixelFormats = snap.lastCompileReport?.texturePixelFormats ?: emptyMap(),
+                compiledPages = compiledPagesInit,
+                texturePixelFormats = pixelFormatsInit,
                 onEntityDecoded = { done, total, entityName ->
                     val frac = if (total > 0) done.toFloat() / total.toFloat() else 1f
                     val pct = 0.90f + 0.05f * frac
@@ -298,6 +329,13 @@ internal class StudioGameplayCoordinator(
                         detail = "Cargando $entityName en memoria"
                     )
                 }
+            )
+            registerEntityBitmapKeys(
+                entities = snap.stageEntities,
+                bitmaps = compiledMap,
+                compiledPaths = compiledPathsInit,
+                compiledPages = compiledPagesInit,
+                texturePixelFormats = pixelFormatsInit
             )
 
             updateFinalLoadProgress(
@@ -442,6 +480,11 @@ internal class StudioGameplayCoordinator(
         }
         if (written > 0) {
             val sceneChanged = gameplayFrameState.decodeFromDirectBuffer(written)
+            val preloadSceneIdx = gameplayFrameState.pendingPreloadSceneIndex
+            if (preloadSceneIdx >= 0) {
+                gameplayFrameState.pendingPreloadSceneIndex = -1
+                preloadSceneInBackground(preloadSceneIdx)
+            }
             if (sceneChanged) {
                 triggerGameplaySceneHotSwap()
             } else if (!sceneSwapInFlight) {
@@ -450,9 +493,223 @@ internal class StudioGameplayCoordinator(
         }
     }
 
+    private fun preloadBudgetForTier(tier: DeviceTier): Pair<Int, Long> {
+        return when (tier) {
+            DeviceTier.LowRam32Bit -> 2 to (48L * 1024L * 1024L)
+            DeviceTier.Balanced -> 3 to (96L * 1024L * 1024L)
+            DeviceTier.HighQuality -> 5 to (192L * 1024L * 1024L)
+        }
+    }
+
+    private fun buildEntityAssetKey(
+        ent: StageEntitySnapshot,
+        compiledPaths: Map<String, String>,
+        compiledPages: Map<String, List<String>>,
+        texturePixelFormats: Map<String, String>
+    ): String? {
+        val pages = compiledPages[ent.id]?.takeIf { it.isNotEmpty() }
+        val primary = pages?.firstOrNull() ?: compiledPaths[ent.id] ?: ent.imagePath ?: return null
+        val pagesKey = pages?.joinToString(",") ?: primary
+        val fmtKey = texturePixelFormats[ent.id] ?: "argb8888"
+        return "$primary|$pagesKey|$fmtKey"
+    }
+
+    private fun estimateLoadedBitmapBytes(loaded: LoadedEntityBitmap): Long {
+        val ab = loaded.bitmap.asAndroidBitmap()
+        var total = if (ab.isRecycled) 0L else ab.allocationByteCount.toLong().coerceAtLeast(1024L)
+        for (extra in loaded.extraPages) {
+            total += estimateLoadedBitmapBytes(extra)
+        }
+        return total
+    }
+
+    private fun registerEntityBitmapKeys(
+        entities: List<StageEntitySnapshot>,
+        bitmaps: Map<String, LoadedEntityBitmap>,
+        compiledPaths: Map<String, String>,
+        compiledPages: Map<String, List<String>>,
+        texturePixelFormats: Map<String, String>
+    ) {
+        if (bitmaps.isEmpty()) return
+        val entById = entities.associateBy { it.id }
+        synchronized(preloadCacheLock) {
+            for ((id, bmp) in bitmaps) {
+                val ent = entById[id] ?: continue
+                val key = buildEntityAssetKey(ent, compiledPaths, compiledPages, texturePixelFormats) ?: continue
+                bitmapAssetKeys[bmp] = key
+            }
+        }
+    }
+
+    private fun collectLiveBitmapsByAssetKey(): Map<String, LoadedEntityBitmap> {
+        val live = HashMap<String, LoadedEntityBitmap>()
+        val activeBitmaps = uiState.value.compiledBitmaps.values
+        synchronized(preloadCacheLock) {
+            for (bmp in activeBitmaps) {
+                if (bmp.bitmap.asAndroidBitmap().isRecycled) continue
+                val key = bitmapAssetKeys[bmp] ?: continue
+                live[key] = bmp
+            }
+            for (bundle in preloadedScenes.values) {
+                for (bmp in bundle.entityBitmaps.values) {
+                    if (bmp.bitmap.asAndroidBitmap().isRecycled) continue
+                    val key = bitmapAssetKeys[bmp] ?: continue
+                    live.putIfAbsent(key, bmp)
+                }
+            }
+        }
+        return live
+    }
+
+    private fun loadSceneBitmapsWithReuse(
+        sceneSnap: GameplayActiveSceneSnapshot,
+        tier: DeviceTier,
+        repackedIds: Set<String>
+    ): Map<String, LoadedEntityBitmap> {
+        val out = linkedMapOf<String, LoadedEntityBitmap>()
+        val reusable = collectLiveBitmapsByAssetKey()
+        val newlyDecodedKeys = ArrayList<Pair<LoadedEntityBitmap, String>>()
+        for (ent in sceneSnap.entities) {
+            if (!ent.visible || ent.opacity <= 0.005f) continue
+            val assetKey = buildEntityAssetKey(
+                ent = ent,
+                compiledPaths = sceneSnap.compiledTexturePaths,
+                compiledPages = sceneSnap.compiledTexturePages,
+                texturePixelFormats = sceneSnap.texturePixelFormats
+            )
+            val cached = if (assetKey != null) reusable[assetKey] else null
+            if (cached != null && !cached.bitmap.asAndroidBitmap().isRecycled) {
+                out[ent.id] = cached
+                continue
+            }
+            val decoded = bitmapLoader.decodeSingleCompiledEntityBitmap(
+                entityId = ent.id,
+                compiledPaths = sceneSnap.compiledTexturePaths,
+                entities = sceneSnap.entities,
+                tier = tier,
+                repackedEntityIds = repackedIds,
+                compiledPages = sceneSnap.compiledTexturePages,
+                texturePixelFormats = sceneSnap.texturePixelFormats
+            )
+            if (decoded != null) {
+                out[ent.id] = decoded
+                if (assetKey != null) {
+                    newlyDecodedKeys.add(decoded to assetKey)
+                }
+            }
+        }
+        if (newlyDecodedKeys.isNotEmpty()) {
+            synchronized(preloadCacheLock) {
+                for ((bmp, key) in newlyDecodedKeys) {
+                    bitmapAssetKeys[bmp] = key
+                }
+            }
+        }
+        return out
+    }
+
+    private fun preloadSceneInBackground(sceneIndex: Int) {
+        if (sceneIndex < 0 || !gameplayFrameState.active) return
+        val epoch = gameplaySessionEpoch
+        val stSnapshot = uiState.value
+        if (stSnapshot.snapshot.activeSceneIndex == sceneIndex) return
+
+        val deferred = CompletableDeferred<PreloadedSceneBundle?>()
+        synchronized(preloadCacheLock) {
+            if (preloadedScenes.containsKey(sceneIndex) || inFlightPreloads.containsKey(sceneIndex)) {
+                return
+            }
+            inFlightPreloads[sceneIndex] = deferred
+        }
+
+        scope.launch(Dispatchers.IO) {
+            var completedBundle: PreloadedSceneBundle? = null
+            try {
+                if (!gameplayFrameState.active || epoch != gameplaySessionEpoch) {
+                    return@launch
+                }
+                val rawSceneJson = withContext(engineIoDispatcher) {
+                    NativeEngineBridge.nativeGetGameplaySceneByIndexJson(sceneIndex)
+                }
+                val sceneSnap = StudioJsonParser.parseGameplayActiveSceneSnapshot(rawSceneJson)
+                    ?: return@launch
+                if (!gameplayFrameState.active || epoch != gameplaySessionEpoch) {
+                    return@launch
+                }
+
+                val tier = uiState.value.selectedTier
+                val repackedIds = uiState.value.snapshot.lastCompileReport?.repackedEntityIds?.toSet()
+                    ?: emptySet()
+                val nextBitmaps = loadSceneBitmapsWithReuse(sceneSnap, tier, repackedIds)
+                val loadedIcons = bitmapLoader.loadEntityIcons(
+                    entities = sceneSnap.entities,
+                    compiledNormalPaths = sceneSnap.compiledIconNormalPaths,
+                    compiledLosingPaths = sceneSnap.compiledIconLosingPaths,
+                    compiledWinningPaths = sceneSnap.compiledIconWinningPaths
+                )
+
+                if (!gameplayFrameState.active || epoch != gameplaySessionEpoch) {
+                    for (bmp in nextBitmaps.values) {
+                        if (!isBitmapReferencedAnywhere(bmp)) {
+                            recycleLoadedEntityBitmap(bmp)
+                        }
+                    }
+                    return@launch
+                }
+
+                val estimatedBytes = nextBitmaps.values.sumOf { estimateLoadedBitmapBytes(it) }
+                val bundle = PreloadedSceneBundle(
+                    sceneSnap = sceneSnap,
+                    entityBitmaps = nextBitmaps,
+                    icons = loadedIcons,
+                    estimatedBytes = estimatedBytes
+                )
+
+                val evictedBitmaps = ArrayList<LoadedEntityBitmap>()
+                val (maxScenes, maxBytes) = preloadBudgetForTier(tier)
+                synchronized(preloadCacheLock) {
+                    if (epoch == gameplaySessionEpoch && gameplayFrameState.active) {
+                        preloadedScenes[sceneIndex] = bundle
+                        completedBundle = bundle
+                        var totalBytes = preloadedScenes.values.sumOf { it.estimatedBytes }
+                        while ((preloadedScenes.size > maxScenes || totalBytes > maxBytes) && preloadedScenes.size > 1) {
+                            val oldestKey = preloadedScenes.entries.firstOrNull { it.key != sceneIndex }?.key ?: break
+                            val evicted = preloadedScenes.remove(oldestKey) ?: break
+                            totalBytes -= evicted.estimatedBytes
+                            evictedBitmaps.addAll(evicted.entityBitmaps.values)
+                        }
+                    } else {
+                        evictedBitmaps.addAll(nextBitmaps.values)
+                    }
+                }
+
+                if (evictedBitmaps.isNotEmpty()) {
+                    val dropTick = gameplayFrameState.drawTick
+                    for (bmp in evictedBitmaps) {
+                        if (!isBitmapReferencedAnywhere(bmp)) {
+                            if (gameplayFrameState.active) {
+                                synchronized(recycleLock) {
+                                    pendingRecycleQueue.addLast(dropTick to bmp)
+                                }
+                            } else {
+                                recycleLoadedEntityBitmap(bmp)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                synchronized(preloadCacheLock) {
+                    inFlightPreloads.remove(sceneIndex)
+                }
+                deferred.complete(completedBundle)
+            }
+        }
+    }
+
     private fun triggerGameplaySceneHotSwap() {
         if (sceneSwapInFlight) return
         sceneSwapInFlight = true
+        val epoch = gameplaySessionEpoch
         scope.launch(engineIoDispatcher) {
             try {
                 val rawSceneJson = NativeEngineBridge.nativeGetGameplayActiveSceneJson()
@@ -463,28 +720,47 @@ internal class StudioGameplayCoordinator(
                 }
                 lastAppliedSceneRevision = sceneSnap.sceneRevision
                 val tier = uiState.value.selectedTier
+                val repackedIds = uiState.value.snapshot.lastCompileReport?.repackedEntityIds?.toSet()
+                    ?: emptySet()
 
-                val nextCompiledMap = withContext(Dispatchers.IO) {
-                    bitmapLoader.loadCompiledEntityBitmaps(
-                        compiledPaths = sceneSnap.compiledTexturePaths,
-                        entities = sceneSnap.entities,
-                        tier = tier,
-                        onlyInitiallyVisible = true,
-                        compiledPages = sceneSnap.compiledTexturePages,
-                        texturePixelFormats = sceneSnap.texturePixelFormats
-                    )
+                val inFlight = synchronized(preloadCacheLock) {
+                    inFlightPreloads[sceneSnap.activeSceneIndex]
                 }
-                val loadedIcons = withContext(Dispatchers.IO) {
-                    bitmapLoader.loadEntityIcons(
-                        entities = sceneSnap.entities,
-                        compiledNormalPaths = sceneSnap.compiledIconNormalPaths,
-                        compiledLosingPaths = sceneSnap.compiledIconLosingPaths,
-                        compiledWinningPaths = sceneSnap.compiledIconWinningPaths
-                    )
+                var preloaded = synchronized(preloadCacheLock) {
+                    preloadedScenes[sceneSnap.activeSceneIndex]
+                }
+                if (preloaded == null && inFlight != null) {
+                    inFlight.await()
+                    preloaded = synchronized(preloadCacheLock) {
+                        preloadedScenes[sceneSnap.activeSceneIndex]
+                    }
                 }
 
-                if (!gameplayFrameState.active) {
-                    nextCompiledMap.values.forEach { recycleLoadedEntityBitmap(it) }
+                val nextCompiledMap: Map<String, LoadedEntityBitmap>
+                val loadedIcons: LoadedEntityIcons
+                if (preloaded != null) {
+                    nextCompiledMap = preloaded.entityBitmaps
+                    loadedIcons = preloaded.icons
+                } else {
+                    nextCompiledMap = withContext(Dispatchers.IO) {
+                        loadSceneBitmapsWithReuse(sceneSnap, tier, repackedIds)
+                    }
+                    loadedIcons = withContext(Dispatchers.IO) {
+                        bitmapLoader.loadEntityIcons(
+                            entities = sceneSnap.entities,
+                            compiledNormalPaths = sceneSnap.compiledIconNormalPaths,
+                            compiledLosingPaths = sceneSnap.compiledIconLosingPaths,
+                            compiledWinningPaths = sceneSnap.compiledIconWinningPaths
+                        )
+                    }
+                }
+
+                if (!gameplayFrameState.active || epoch != gameplaySessionEpoch) {
+                    for (bmp in nextCompiledMap.values) {
+                        if (!isBitmapReferencedAnywhere(bmp)) {
+                            recycleLoadedEntityBitmap(bmp)
+                        }
+                    }
                     return@launch
                 }
 
@@ -502,14 +778,6 @@ internal class StudioGameplayCoordinator(
                 }
 
                 val dropTick = gameplayFrameState.drawTick
-                val nextValueSet = nextCompiledMap.values.toSet()
-                synchronized(recycleLock) {
-                    for (oldBmp in previousCompiled.values) {
-                        if (oldBmp !in nextValueSet) {
-                            pendingRecycleQueue.addLast(dropTick to oldBmp)
-                        }
-                    }
-                }
 
                 uiState.update { prev ->
                     val updatedReport = prev.snapshot.lastCompileReport?.copy(
@@ -533,6 +801,18 @@ internal class StudioGameplayCoordinator(
                         entityWinningIcons = loadedIcons.winning
                     )
                 }
+
+                synchronized(preloadCacheLock) {
+                    preloadedScenes.remove(sceneSnap.activeSceneIndex)
+                }
+
+                synchronized(recycleLock) {
+                    for (oldBmp in previousCompiled.values) {
+                        if (!isBitmapReferencedAnywhere(oldBmp)) {
+                            pendingRecycleQueue.addLast(dropTick to oldBmp)
+                        }
+                    }
+                }
             } finally {
                 sceneSwapInFlight = false
             }
@@ -547,6 +827,7 @@ internal class StudioGameplayCoordinator(
         val currentMap = st.compiledBitmaps
         val count = minOf(gameplayFrameState.entityCount, ids.size)
         var retiredMap: LinkedHashMap<String, LoadedEntityBitmap>? = null
+        val retiredCandidates = ArrayList<LoadedEntityBitmap>()
 
         for (i in 0 until count) {
             val entId = ids[i]
@@ -558,9 +839,7 @@ internal class StudioGameplayCoordinator(
                     retiredMap = LinkedHashMap(currentMap)
                 }
                 retiredMap.remove(entId)
-                synchronized(recycleLock) {
-                    pendingRecycleQueue.addLast(gameplayFrameState.drawTick to existing)
-                }
+                retiredCandidates.add(existing)
             } else if (ent.preloadRequested && !ent.retired && existing == null && loadingEntityIds.add(entId)) {
                 val compiledPaths = st.snapshot.lastCompileReport?.compiledTexturePaths ?: emptyMap()
                 val compiledPages = st.snapshot.lastCompileReport?.compiledTexturePages ?: emptyMap()
@@ -570,15 +849,32 @@ internal class StudioGameplayCoordinator(
                 val tier = st.selectedTier
                 scope.launch(Dispatchers.IO) {
                     try {
-                        val decoded = bitmapLoader.decodeSingleCompiledEntityBitmap(
-                            entityId = entId,
-                            compiledPaths = compiledPaths,
-                            entities = stageEntities,
-                            tier = tier,
-                            repackedEntityIds = repackedIds,
-                            compiledPages = compiledPages,
-                            texturePixelFormats = pixelFormats
-                        )
+                        val entSnap = stageEntities.firstOrNull { it.id == entId }
+                        val assetKey = if (entSnap != null) {
+                            buildEntityAssetKey(entSnap, compiledPaths, compiledPages, pixelFormats)
+                        } else {
+                            null
+                        }
+                        val reusable = if (assetKey != null) collectLiveBitmapsByAssetKey()[assetKey] else null
+                        val decoded = if (reusable != null && !reusable.bitmap.asAndroidBitmap().isRecycled) {
+                            reusable
+                        } else {
+                            bitmapLoader.decodeSingleCompiledEntityBitmap(
+                                entityId = entId,
+                                compiledPaths = compiledPaths,
+                                entities = stageEntities,
+                                tier = tier,
+                                repackedEntityIds = repackedIds,
+                                compiledPages = compiledPages,
+                                texturePixelFormats = pixelFormats
+                            )?.also { loaded ->
+                                if (assetKey != null) {
+                                    synchronized(preloadCacheLock) {
+                                        bitmapAssetKeys[loaded] = assetKey
+                                    }
+                                }
+                            }
+                        }
                         if (decoded != null && gameplayFrameState.active) {
                             var droppedEarly = false
                             uiState.update { prev ->
@@ -600,10 +896,10 @@ internal class StudioGameplayCoordinator(
                                     )
                                 }
                             }
-                            if (droppedEarly) {
+                            if (droppedEarly && !isBitmapReferencedAnywhere(decoded)) {
                                 recycleLoadedEntityBitmap(decoded)
                             }
-                        } else if (decoded != null) {
+                        } else if (decoded != null && !isBitmapReferencedAnywhere(decoded)) {
                             recycleLoadedEntityBitmap(decoded)
                         }
                     } finally {
@@ -616,15 +912,72 @@ internal class StudioGameplayCoordinator(
         if (retiredMap != null) {
             val finalizedMap = retiredMap
             val finalizedByIdx = ids.map { finalizedMap[it] }
+            val dropTick = gameplayFrameState.drawTick
             uiState.update { prev ->
                 prev.copy(
                     compiledBitmaps = finalizedMap,
                     compiledBitmapsByIndex = finalizedByIdx
                 )
             }
+            synchronized(recycleLock) {
+                for (bmp in retiredCandidates) {
+                    if (!isBitmapReferencedAnywhere(bmp)) {
+                        pendingRecycleQueue.addLast(dropTick to bmp)
+                    }
+                }
+            }
         }
 
         drainSafeRecycles(gameplayFrameState.drawTick)
+    }
+
+    private fun containsBitmapIdentity(
+        target: LoadedEntityBitmap,
+        candidates: Iterable<LoadedEntityBitmap>
+    ): Boolean {
+        val targetNative = target.bitmap.asAndroidBitmap()
+        for (c in candidates) {
+            if (c === target || c.bitmap.asAndroidBitmap() === targetNative) {
+                return true
+            }
+            for (extra in c.extraPages) {
+                if (extra === target || extra.bitmap.asAndroidBitmap() === targetNative) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun isBitmapReferencedAnywhere(target: LoadedEntityBitmap): Boolean {
+        if (containsBitmapIdentity(target, uiState.value.compiledBitmaps.values)) {
+            return true
+        }
+        synchronized(preloadCacheLock) {
+            for (bundle in preloadedScenes.values) {
+                if (containsBitmapIdentity(target, bundle.entityBitmaps.values)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun clearPreloadedScenes(recycleUnused: Boolean) {
+        val detached = ArrayList<LoadedEntityBitmap>()
+        synchronized(preloadCacheLock) {
+            for (bundle in preloadedScenes.values) {
+                detached.addAll(bundle.entityBitmaps.values)
+            }
+            preloadedScenes.clear()
+        }
+        if (recycleUnused) {
+            for (bmp in detached) {
+                if (!isBitmapReferencedAnywhere(bmp)) {
+                    recycleLoadedEntityBitmap(bmp)
+                }
+            }
+        }
     }
 
     private fun drainSafeRecycles(currentTick: Long) {
@@ -635,7 +988,9 @@ internal class StudioGameplayCoordinator(
                     break
                 }
                 pendingRecycleQueue.removeFirst()
-                recycleLoadedEntityBitmap(bmp)
+                if (!isBitmapReferencedAnywhere(bmp)) {
+                    recycleLoadedEntityBitmap(bmp)
+                }
             }
         }
     }
@@ -645,7 +1000,7 @@ internal class StudioGameplayCoordinator(
         synchronized(recycleLock) {
             while (pendingRecycleQueue.isNotEmpty()) {
                 val (_, bmp) = pendingRecycleQueue.removeFirst()
-                if (recycleImmediately) {
+                if (recycleImmediately && !isBitmapReferencedAnywhere(bmp)) {
                     recycleLoadedEntityBitmap(bmp)
                 }
             }
@@ -653,6 +1008,9 @@ internal class StudioGameplayCoordinator(
     }
 
     private fun recycleLoadedEntityBitmap(loaded: LoadedEntityBitmap) {
+        synchronized(preloadCacheLock) {
+            bitmapAssetKeys.remove(loaded)
+        }
         val ab = loaded.bitmap.asAndroidBitmap()
         if (!ab.isRecycled) {
             ab.recycle()
@@ -684,19 +1042,31 @@ internal class StudioGameplayCoordinator(
 
             // Re-decodificar desde `compiled_cache/*.webp` cualquier sprite inicial que haya sido reciclado en el intento anterior
             val restoredMap = LinkedHashMap(st.compiledBitmaps)
+            val reusable = collectLiveBitmapsByAssetKey()
             withContext(Dispatchers.IO) {
                 for (ent in st.snapshot.stageEntities) {
                     if (ent.visible && ent.opacity > 0.005f && !restoredMap.containsKey(ent.id)) {
-                        bitmapLoader.decodeSingleCompiledEntityBitmap(
-                            entityId = ent.id,
-                            compiledPaths = compiledPaths,
-                            entities = st.snapshot.stageEntities,
-                            tier = tier,
-                            repackedEntityIds = repackedIds,
-                            compiledPages = compiledPages,
-                            texturePixelFormats = pixelFormats
-                        )?.let { decoded ->
-                            restoredMap[ent.id] = decoded
+                        val assetKey = buildEntityAssetKey(ent, compiledPaths, compiledPages, pixelFormats)
+                        val cached = if (assetKey != null) reusable[assetKey] else null
+                        if (cached != null && !cached.bitmap.asAndroidBitmap().isRecycled) {
+                            restoredMap[ent.id] = cached
+                        } else {
+                            bitmapLoader.decodeSingleCompiledEntityBitmap(
+                                entityId = ent.id,
+                                compiledPaths = compiledPaths,
+                                entities = st.snapshot.stageEntities,
+                                tier = tier,
+                                repackedEntityIds = repackedIds,
+                                compiledPages = compiledPages,
+                                texturePixelFormats = pixelFormats
+                            )?.let { decoded ->
+                                restoredMap[ent.id] = decoded
+                                if (assetKey != null) {
+                                    synchronized(preloadCacheLock) {
+                                        bitmapAssetKeys[decoded] = assetKey
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -829,6 +1199,7 @@ internal class StudioGameplayCoordinator(
 
     fun stopGameplayAndNavigate(target: StudioScreen) {
         scope.launch(engineIoDispatcher) {
+            gameplaySessionEpoch += 1L
             val raw = NativeEngineBridge.nativeStopGameplay()
             val res = StudioJsonParser.parseActionResult(raw)
             val nextSnap = res.snapshot ?: uiState.value.snapshot
@@ -847,9 +1218,12 @@ internal class StudioGameplayCoordinator(
                     dialogueBubbleBitmap = null
                 )
             }
+            clearPreloadedScenes(recycleUnused = true)
             clearRecycleState(recycleImmediately = true)
             for (bmp in bitmapsToFree) {
-                recycleLoadedEntityBitmap(bmp)
+                if (!isBitmapReferencedAnywhere(bmp)) {
+                    recycleLoadedEntityBitmap(bmp)
+                }
             }
             for (bmp in portraitBitmapsToFree) {
                 recycleLoadedEntityBitmap(bmp)

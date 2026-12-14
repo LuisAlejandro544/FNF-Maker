@@ -34,8 +34,8 @@ const OP_MEMBER_DECORATE: u16 = 72;
 const OP_COMPOSITE_CONSTRUCT: u16 = 80;
 const OP_COMPOSITE_EXTRACT: u16 = 81;
 const OP_IMAGE_SAMPLE_IMPLICIT_LOD: u16 = 87;
-const OP_F_MUL: u16 = 127;
 const OP_F_ADD: u16 = 129;
+const OP_F_MUL: u16 = 133;
 const OP_RETURN: u16 = 253;
 const OP_LABEL: u16 = 248;
 
@@ -373,6 +373,35 @@ pub fn validate_spirv_stream(words: &[u32]) -> Result<(), String> {
         if count == 0 || cursor + count > words.len() {
             return Err(format!("Longitud de instrucción inválida en palabra {cursor}"));
         }
+        let expected_words: Option<usize> = match opcode {
+            OP_CAPABILITY => Some(2),
+            OP_MEMORY_MODEL => Some(3),
+            OP_TYPE_VOID => Some(2),
+            OP_TYPE_FLOAT => Some(3),
+            OP_TYPE_INT => Some(4),
+            OP_TYPE_VECTOR => Some(4),
+            OP_TYPE_IMAGE => Some(9),
+            OP_TYPE_SAMPLED_IMAGE => Some(3),
+            OP_TYPE_POINTER => Some(4),
+            OP_FUNCTION => Some(5),
+            OP_FUNCTION_END => Some(1),
+            OP_VARIABLE => Some(4),
+            OP_LOAD => Some(4),
+            OP_STORE => Some(3),
+            OP_IMAGE_SAMPLE_IMPLICIT_LOD => Some(5),
+            OP_F_ADD | OP_F_MUL => Some(5),
+            OP_LABEL => Some(2),
+            OP_RETURN => Some(1),
+            127 => return Err("Opcode 127 (OpFNegate) inesperado en shader 2D".to_string()),
+            _ => None,
+        };
+        if let Some(exp) = expected_words {
+            if count != exp {
+                return Err(format!(
+                    "Opcode {opcode} esperaba {exp} palabras y recibió {count} en {cursor}"
+                ));
+            }
+        }
         match opcode {
             OP_ENTRY_POINT => seen_entry = true,
             OP_FUNCTION => fn_depth += 1,
@@ -397,5 +426,13 @@ mod tests {
         let fs = build_quad_fragment_spirv();
         validate_spirv_stream(&vs).expect("Vertex SPIR-V válido");
         validate_spirv_stream(&fs).expect("Fragment SPIR-V válido");
+        assert!(
+            vs.iter().any(|&w| (w & 0xFFFF) as u16 == OP_F_MUL && (w >> 16) == 5),
+            "Vertex SPIR-V debe usar OpFMul (133) de 5 palabras"
+        );
+        assert!(
+            fs.iter().any(|&w| (w & 0xFFFF) as u16 == OP_F_MUL && (w >> 16) == 5),
+            "Fragment SPIR-V debe usar OpFMul (133) de 5 palabras"
+        );
     }
 }

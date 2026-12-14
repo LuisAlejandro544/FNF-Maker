@@ -5,7 +5,7 @@
 use super::{EngineSession, anim_kind_key, control_mode_to_key, lang_to_key, role_to_key};
 use pulse_audio::AudioAdaptationReport;
 use pulse_core::frame_memory::{FrameBumpArena, FrameVisibleNote, NoteSlidingWindow};
-use pulse_core::hot_compile::{CompiledBundle, EntityLifecycleWindow};
+use pulse_core::hot_compile::{CompiledBundle, EntityLifecycleWindow, SceneLifecycleWindow};
 use pulse_core::project::{
     COUNTDOWN_STEP_COUNT, CURRENT_DEV_API_VERSION, MAX_AUDIO_TRACKS, countdown_step_label,
     dev_api_label, resolve_portrait_frames_by_prefix,
@@ -14,7 +14,7 @@ use pulse_core::sparrow::{CharacterAnimKind, SparrowFrame};
 use pulse_core::NoteSpecialKind;
 use pulse_scripting::ModScriptRuntime;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -482,6 +482,8 @@ pub struct CompileReportJson {
     pub split_atlas_pages_total: usize,
     pub scheduled_preload_entities: usize,
     pub scheduled_retire_entities: usize,
+    pub preloaded_subscenes: usize,
+    pub shared_scene_textures_reused: usize,
     pub compiled_countdown_count: usize,
     pub compiled_icon_count: usize,
     pub merged_audio_tracks: usize,
@@ -501,6 +503,7 @@ pub struct CompileReportJson {
     pub compiled_splash_path: Option<String>,
     pub compiled_health_bar_path: Option<String>,
     pub timeline_windows: Vec<EntityLifecycleWindow>,
+    pub scene_timeline_windows: Vec<SceneLifecycleWindow>,
 }
 
 #[derive(Serialize)]
@@ -693,6 +696,7 @@ pub struct GameplayStepJson {
     pub active_scene_index: usize,
     pub active_scene_name: String,
     pub scene_revision: u32,
+    pub preload_scene_index: i32,
     pub dialogue: GameplayDialogueJson,
     pub video: GameplayVideoJson,
     pub script_errors: Vec<String>,
@@ -897,6 +901,10 @@ pub struct GameplayRuntimeState {
     pub active_scene_name: String,
     pub scene_revision: u32,
     pub last_binary_scene_revision: u32,
+    pub scene_preload_queue: Vec<(f64, usize)>,
+    pub next_scene_preload_idx: usize,
+    pub requested_preload_scene_indices: HashSet<usize>,
+    pub pending_preload_scene_queue: VecDeque<usize>,
     pub texture_pixel_formats: HashMap<String, String>,
     pub compiled_icon_normal_paths: HashMap<String, String>,
     pub compiled_icon_losing_paths: HashMap<String, String>,
@@ -1081,6 +1089,70 @@ impl EngineSession {
         serde_json::to_string(&dto).unwrap_or_else(|_| "{}".to_string())
     }
 
+    /// Devuelve el descriptor compilado de cualquier sub-escena por índice sin modificar
+    /// la escena activa del gameplay, para decodificación anticipada en segundo plano.
+    pub fn scene_snapshot_json(&self, scene_index: usize) -> String {
+        let Some(gp) = self.gameplay.as_ref() else {
+            return "{}".to_string();
+        };
+        let Some(sc) = gp.bundle.compiled_scenes.get(scene_index) else {
+            return "{}".to_string();
+        };
+        let entities: Vec<StageEntitySnapshotJson> = sc
+            .active_entities
+            .iter()
+            .map(build_stage_entity_snapshot)
+            .collect();
+        let compiled_texture_paths: HashMap<String, String> = sc
+            .compiled_texture_paths
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect();
+        let compiled_texture_pages: HashMap<String, Vec<String>> = sc
+            .compiled_texture_pages
+            .iter()
+            .map(|(k, pages)| {
+                (
+                    k.clone(),
+                    pages.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+                )
+            })
+            .collect();
+        let texture_pixel_formats: HashMap<String, String> = sc
+            .texture_pixel_formats
+            .iter()
+            .map(|(k, fmt)| (k.clone(), fmt.as_key().to_string()))
+            .collect();
+        let compiled_icon_normal_paths: HashMap<String, String> = sc
+            .compiled_icon_normal_paths
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect();
+        let compiled_icon_losing_paths: HashMap<String, String> = sc
+            .compiled_icon_losing_paths
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect();
+        let compiled_icon_winning_paths: HashMap<String, String> = sc
+            .compiled_icon_winning_paths
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+            .collect();
+        let dto = GameplayActiveSceneSnapshotJson {
+            active_scene_index: scene_index,
+            active_scene_name: sc.name.clone(),
+            scene_revision: gp.scene_revision,
+            entities,
+            compiled_texture_paths,
+            compiled_texture_pages,
+            texture_pixel_formats,
+            compiled_icon_normal_paths,
+            compiled_icon_losing_paths,
+            compiled_icon_winning_paths,
+        };
+        serde_json::to_string(&dto).unwrap_or_else(|_| "{}".to_string())
+    }
+
     pub fn build_snapshot(&self) -> ProjectSnapshotJson {
         let audio_tracks = (0..MAX_AUDIO_TRACKS)
             .map(|slot| {
@@ -1151,6 +1223,8 @@ impl EngineSession {
             split_atlas_pages_total: r.split_atlas_pages_total,
             scheduled_preload_entities: r.scheduled_preload_entities,
             scheduled_retire_entities: r.scheduled_retire_entities,
+            preloaded_subscenes: r.preloaded_subscenes,
+            shared_scene_textures_reused: r.shared_scene_textures_reused,
             compiled_countdown_count: r.compiled_countdown_count,
             compiled_icon_count: r.compiled_icon_count,
             merged_audio_tracks: r.merged_audio_tracks,
@@ -1179,6 +1253,7 @@ impl EngineSession {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
             timeline_windows: self.last_timeline_windows.clone(),
+            scene_timeline_windows: self.last_scene_timeline_windows.clone(),
         });
 
         let cam_cfg = &self.project.stage.camera;

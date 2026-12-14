@@ -332,6 +332,7 @@ impl EngineSession {
                 active_scene_index: idle_scene_idx,
                 active_scene_name: idle_scene_name,
                 scene_revision: 0,
+                preload_scene_index: -1,
                 dialogue: GameplayDialogueJson::default(),
                 video: GameplayVideoJson::default(),
                 script_errors: Vec::new(),
@@ -565,6 +566,7 @@ impl EngineSession {
             active_scene_index: session.active_scene_index,
             active_scene_name: session.active_scene_name.clone(),
             scene_revision: session.scene_revision,
+            preload_scene_index: -1,
             dialogue: dialogue_dto,
             video: video_dto,
             script_errors: session.script_errors.clone(),
@@ -829,6 +831,9 @@ impl EngineSession {
             || has_hud_strings;
         let hb_bytes: usize = if has_hb_packet { 21 } else { 0 };
 
+        let preload_scene_opt = session.pending_preload_scene_queue.front().copied();
+        let scene_preload_bytes: usize = if preload_scene_opt.is_some() { 2 } else { 0 };
+
         let total_bytes = BINARY_HEADER_SIZE
             + entity_count * BINARY_ENTITY_SIZE
             + note_count * BINARY_NOTE_SIZE
@@ -836,11 +841,13 @@ impl EngineSession {
             + dynamic_bytes
             + hud_bytes
             + video_bytes
-            + hb_bytes;
+            + hb_bytes
+            + scene_preload_bytes;
 
         if total_bytes > out_buf.len() {
             return -(total_bytes as i32);
         }
+        let preload_scene_opt = session.pending_preload_scene_queue.pop_front();
 
         let mut flags: u32 = 1; // active
         if session.active_downscroll {
@@ -894,6 +901,9 @@ impl EngineSession {
             | (((session.last_rating_code as u32) & 0xF) << 16)
             | (((session.splash_lanes_mask as u32) & 0xF) << 20);
         let has_scene_swap = session.scene_revision != session.last_binary_scene_revision;
+        if preload_scene_opt.is_some() {
+            masks |= 1 << 13;
+        }
         if has_scene_swap {
             masks |= 1 << 14;
             session.last_binary_scene_revision = session.scene_revision;
@@ -1116,6 +1126,10 @@ impl EngineSession {
             w.write_u32(opp_argb);
             w.write_u32(plr_argb);
             session.last_binary_health_bar_revision = session.health_bar_revision;
+        }
+
+        if let Some(sc_idx) = preload_scene_opt {
+            w.write_i16(sc_idx.min(i16::MAX as usize) as i16);
         }
 
         debug_assert_eq!(w.pos, total_bytes);

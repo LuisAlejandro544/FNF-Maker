@@ -31,6 +31,16 @@ data class EntityLifecycleWindowSnapshot(
     val triggerReason: String = ""
 )
 
+data class SceneLifecycleWindowSnapshot(
+    val sceneIndex: Int = 0,
+    val sceneId: String = "",
+    val sceneName: String = "",
+    val preloadAtMs: Double? = null,
+    val firstActiveMs: Double? = null,
+    val triggerReason: String = "",
+    val estimatedRamKb: Int = 0
+)
+
 data class CompileReportSnapshot(
     val elapsedMs: Long = 0L,
     val keptEntities: Int = 0,
@@ -53,6 +63,8 @@ data class CompileReportSnapshot(
     val splitAtlasPagesTotal: Int = 0,
     val scheduledPreloadEntities: Int = 0,
     val scheduledRetireEntities: Int = 0,
+    val preloadedSubscenes: Int = 0,
+    val sharedSceneTexturesReused: Int = 0,
     val compiledCountdownCount: Int = 0,
     val compiledIconCount: Int = 0,
     val mergedAudioTracks: Int = 0,
@@ -71,7 +83,8 @@ data class CompileReportSnapshot(
     val compiledIconWinningPaths: Map<String, String> = emptyMap(),
     val compiledSplashPath: String? = null,
     val compiledHealthBarPath: String? = null,
-    val timelineWindows: List<EntityLifecycleWindowSnapshot> = emptyList()
+    val timelineWindows: List<EntityLifecycleWindowSnapshot> = emptyList(),
+    val sceneTimelineWindows: List<SceneLifecycleWindowSnapshot> = emptyList()
 )
 
 data class NoteSplashVariantSnapshot(
@@ -367,6 +380,7 @@ data class GameplayStep(
     val activeSceneIndex: Int = 0,
     val activeSceneName: String = "Escena 1",
     val sceneRevision: Int = 0,
+    val preloadSceneIndex: Int = -1,
     val dialogue: GameplayDialogueState = GameplayDialogueState(),
     val video: GameplayVideoState = GameplayVideoState(),
     val scriptErrors: List<String> = emptyList(),

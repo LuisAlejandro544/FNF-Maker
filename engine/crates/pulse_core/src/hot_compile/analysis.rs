@@ -443,3 +443,222 @@ pub fn compute_timeline_asset_lifecycle(project: &ModProject) -> Vec<EntityLifec
 
     windows
 }
+
+/// Plan temporal precomputado por el compilador en caliente para precargar en segundo plano
+/// sub-escenas (`SongStageScene`) antes de que un evento de chart o `setStageScene()` las active.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLifecycleWindow {
+    pub scene_index: usize,
+    pub scene_id: String,
+    pub scene_name: String,
+    pub preload_at_ms: Option<f64>,
+    pub first_active_ms: Option<f64>,
+    pub trigger_reason: String,
+    pub estimated_ram_kb: usize,
+}
+
+/// Resuelve un identificador objetivo de escena (`id`, `name`, `#N` base 1 o índice base 0)
+/// igual que el simulador de gameplay (`switch_gameplay_scene`).
+pub fn resolve_scene_target_index(
+    scenes: &[crate::project::SongStageScene],
+    target: &str,
+) -> Option<usize> {
+    let scene_count = scenes.len();
+    if scene_count == 0 {
+        return None;
+    }
+    let trimmed = target.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    scenes
+        .iter()
+        .position(|sc| sc.id == trimmed)
+        .or_else(|| scenes.iter().position(|sc| sc.name.eq_ignore_ascii_case(trimmed)))
+        .or_else(|| {
+            if let Some(rest) = trimmed.strip_prefix('#') {
+                if let Ok(one_based) = rest.trim().parse::<usize>() {
+                    return Some(one_based.saturating_sub(1).min(scene_count - 1));
+                }
+            }
+            if let Ok(num) = trimmed.parse::<isize>() {
+                if num >= 0 {
+                    return Some((num as usize).min(scene_count - 1));
+                }
+            }
+            None
+        })
+}
+
+/// Analiza llamadas a `setStageScene(...)` en scripts activos devolviendo literales encontrados
+/// y si existen invocaciones dinámicas con variables/expresiones.
+fn extract_script_stage_scene_targets(source: &str) -> (Vec<String>, bool) {
+    let mut literals = Vec::new();
+    let mut has_dynamic = false;
+    let needle = "setStageScene";
+    let mut offset = 0usize;
+
+    while let Some(rel_idx) = source[offset..].find(needle) {
+        let abs_idx = offset + rel_idx;
+        let after_name = &source[abs_idx + needle.len()..];
+        let trimmed_after = after_name.trim_start();
+        if let Some(rest) = trimmed_after.strip_prefix('(') {
+            if let Some(close_idx) = rest.find(')') {
+                let arg = rest[..close_idx].trim();
+                if ((arg.starts_with('"') && arg.ends_with('"'))
+                    || (arg.starts_with('\'') && arg.ends_with('\'')))
+                    && arg.len() >= 2
+                {
+                    let inner = arg[1..arg.len() - 1].trim();
+                    if !inner.is_empty() {
+                        literals.push(inner.to_string());
+                    } else {
+                        has_dynamic = true;
+                    }
+                } else if arg.chars().all(|c| c.is_ascii_digit()) && !arg.is_empty() {
+                    literals.push(arg.to_string());
+                } else if !arg.is_empty() {
+                    has_dynamic = true;
+                }
+            } else {
+                has_dynamic = true;
+            }
+        }
+        offset = abs_idx + needle.len();
+    }
+
+    (literals, has_dynamic)
+}
+
+/// Estima una huella aproximada de memoria de una lista de entidades por sus dimensiones lógicas.
+fn estimate_scene_entities_baseline_kb(entities: &[StageEntity]) -> usize {
+    let total_bytes: usize = entities
+        .iter()
+        .map(|ent| {
+            let w = ent.width.max(64.0).min(4096.0) as usize;
+            let h = ent.height.max(64.0).min(4096.0) as usize;
+            let bpp = if ent.role == EntityRole::Background && ent.atlas.is_none() {
+                2
+            } else {
+                4
+            };
+            w.saturating_mul(h).saturating_mul(bpp)
+        })
+        .sum();
+    (total_bytes / 1024).max(1)
+}
+
+/// Analiza eventos del chart (`Change Scene`, `Cambiar Escena`, `Set Stage Scene`, `Stage Scene`)
+/// y llamadas `setStageScene(...)` en scripts para calcular cuándo precargar cada sub-escena
+/// en segundo plano sin tirones durante la canción.
+pub fn compute_song_scenes_lifecycle(project: &ModProject) -> Vec<SceneLifecycleWindow> {
+    let scenes = project.active_song_scenes();
+    if scenes.is_empty() {
+        return Vec::new();
+    }
+    let initial_idx = project
+        .active_scene_index()
+        .min(scenes.len().saturating_sub(1));
+
+    let mut sorted_events = project.chart.events.clone();
+    sorted_events.sort_by(|a, b| a.time_ms.total_cmp(&b.time_ms));
+
+    let mut first_event_ms: Vec<Option<f64>> = vec![None; scenes.len()];
+    for ev in &sorted_events {
+        let ev_lower = ev.name.trim().to_ascii_lowercase();
+        if !matches!(
+            ev_lower.as_str(),
+            "change scene" | "cambiar escena" | "set stage scene" | "stage scene"
+        ) {
+            continue;
+        }
+        let target = if !ev.value1.trim().is_empty() {
+            ev.value1.trim()
+        } else {
+            ev.value2.trim()
+        };
+        if let Some(target_idx) = resolve_scene_target_index(&scenes, target) {
+            if first_event_ms[target_idx].is_none() {
+                first_event_ms[target_idx] = Some(ev.time_ms.max(0.0));
+            }
+        }
+    }
+
+    let mut script_targets: Vec<bool> = vec![false; scenes.len()];
+    let mut has_dynamic_script_swap = false;
+    for script in project.scripts.iter().filter(|s| s.enabled) {
+        let (lits, dyn_flag) = extract_script_stage_scene_targets(&script.source_code);
+        if dyn_flag {
+            has_dynamic_script_swap = true;
+        }
+        for lit in lits {
+            if let Some(idx) = resolve_scene_target_index(&scenes, &lit) {
+                script_targets[idx] = true;
+            }
+        }
+    }
+
+    scenes
+        .iter()
+        .enumerate()
+        .map(|(idx, sc)| {
+            let est_kb = estimate_scene_entities_baseline_kb(&sc.stage.entities);
+            if idx == initial_idx {
+                SceneLifecycleWindow {
+                    scene_index: idx,
+                    scene_id: sc.id.clone(),
+                    scene_name: sc.name.clone(),
+                    preload_at_ms: None,
+                    first_active_ms: Some(0.0),
+                    trigger_reason: "escena_inicial".to_string(),
+                    estimated_ram_kb: est_kb,
+                }
+            } else if let Some(t_ev) = first_event_ms[idx] {
+                SceneLifecycleWindow {
+                    scene_index: idx,
+                    scene_id: sc.id.clone(),
+                    scene_name: sc.name.clone(),
+                    preload_at_ms: Some((t_ev - TIMELINE_PRELOAD_LEAD_MS).max(0.0)),
+                    first_active_ms: Some(t_ev),
+                    trigger_reason: "evento_chart".to_string(),
+                    estimated_ram_kb: est_kb,
+                }
+            } else if script_targets[idx] {
+                SceneLifecycleWindow {
+                    scene_index: idx,
+                    scene_id: sc.id.clone(),
+                    scene_name: sc.name.clone(),
+                    preload_at_ms: Some(0.0),
+                    first_active_ms: None,
+                    trigger_reason: "script_setStageScene".to_string(),
+                    estimated_ram_kb: est_kb,
+                }
+            } else if has_dynamic_script_swap {
+                SceneLifecycleWindow {
+                    scene_index: idx,
+                    scene_id: sc.id.clone(),
+                    scene_name: sc.name.clone(),
+                    preload_at_ms: Some(0.0),
+                    first_active_ms: None,
+                    trigger_reason: "script_dinamico".to_string(),
+                    estimated_ram_kb: est_kb,
+                }
+            } else {
+                // Aunque no haya evento aún o sea cambio manual/futuro, precalentamos tras el arranque
+                // respetando el presupuesto LRU en Kotlin para evitar cortes si aparece de improviso.
+                SceneLifecycleWindow {
+                    scene_index: idx,
+                    scene_id: sc.id.clone(),
+                    scene_name: sc.name.clone(),
+                    preload_at_ms: Some(250.0),
+                    first_active_ms: None,
+                    trigger_reason: "subescena_lista".to_string(),
+                    estimated_ram_kb: est_kb,
+                }
+            }
+        })
+        .collect()
+}
+

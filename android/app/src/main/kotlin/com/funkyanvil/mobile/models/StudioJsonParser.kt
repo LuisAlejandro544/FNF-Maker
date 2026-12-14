@@ -13,6 +13,7 @@ import com.funkyanvil.mobile.StudioJsonHelpers.parseAudioAdaptationReportObject
 import com.funkyanvil.mobile.StudioJsonHelpers.parseCountdownSlotsArray
 import com.funkyanvil.mobile.StudioJsonHelpers.parseSparrowFrameObject
 import com.funkyanvil.mobile.StudioJsonHelpers.parseStageCameraObject
+import com.funkyanvil.mobile.StudioJsonHelpers.parseSceneTimelineWindows
 import com.funkyanvil.mobile.StudioJsonHelpers.parseTimelineWindows
 import com.funkyanvil.mobile.StudioJsonHelpers.stringList
 import com.funkyanvil.mobile.StudioJsonHelpers.stringListMap
@@ -282,6 +283,8 @@ object StudioJsonParser {
                 splitAtlasPagesTotal = r.optInt("splitAtlasPagesTotal", 0),
                 scheduledPreloadEntities = r.optInt("scheduledPreloadEntities", 0),
                 scheduledRetireEntities = r.optInt("scheduledRetireEntities", 0),
+                preloadedSubscenes = r.optInt("preloadedSubscenes", 0),
+                sharedSceneTexturesReused = r.optInt("sharedSceneTexturesReused", 0),
                 compiledCountdownCount = r.optInt("compiledCountdownCount", 0),
                 compiledIconCount = r.optInt("compiledIconCount", 0),
                 mergedAudioTracks = r.optInt("mergedAudioTracks", 0),
@@ -300,7 +303,8 @@ object StudioJsonParser {
                 compiledIconWinningPaths = stringMap(r.optJSONObject("compiledIconWinningPaths")),
                 compiledSplashPath = optNullableString(r, "compiledSplashPath"),
                 compiledHealthBarPath = optNullableString(r, "compiledHealthBarPath"),
-                timelineWindows = parseTimelineWindows(r.optJSONArray("timelineWindows"))
+                timelineWindows = parseTimelineWindows(r.optJSONArray("timelineWindows")),
+                sceneTimelineWindows = parseSceneTimelineWindows(r.optJSONArray("sceneTimelineWindows"))
             )
         }
 
@@ -932,6 +936,7 @@ object StudioJsonParser {
                 activeSceneIndex = obj.optInt("activeSceneIndex", 0).coerceAtLeast(0),
                 activeSceneName = obj.optString("activeSceneName", "Escena 1"),
                 sceneRevision = obj.optInt("sceneRevision", 0).coerceAtLeast(0),
+                preloadSceneIndex = obj.optInt("preloadSceneIndex", -1),
                 dialogue = gpDialogue,
                 video = gpVideo,
                 scriptErrors = stringList(obj.optJSONArray("scriptErrors")),

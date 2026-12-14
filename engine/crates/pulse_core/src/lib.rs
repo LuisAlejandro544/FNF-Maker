@@ -58,13 +58,15 @@ pub use frame_memory::{ArenaSpan, FrameBumpArena, FrameVisibleNote, LruCache, No
 pub use hot_compile::{
     AssetFileFingerprint, AudioMergeFingerprint, AudioSlotFingerprint, AuxTextureFingerprint,
     CachedAudioEntry, CachedAuxTextureEntry, CachedScriptEntry, CachedTextureEntry,
-    CompiledBundle, DeviceResourceTier, EntityLifecycleWindow, HotCompileManifest,
-    HotCompileReport, SCRIPT_OPTIMIZER_CACHE_VERSION, ScreenViewportMetrics, TextureFingerprint,
-    TexturePixelFormat, compute_project_max_camera_zoom, compute_smart_texture_scale,
-    compute_smart_texture_scale_for_viewport, compute_timeline_asset_lifecycle, fnv1a_64_bytes,
-    fnv1a_64_str, hot_compile_project, hot_compile_project_to_dir,
-    hot_compile_project_to_dir_with_manifest, hot_compile_project_to_dir_with_manifest_viewport,
-    hot_compile_project_to_dir_with_viewport,
+    CompiledBundle, CompiledSceneData, DeviceResourceTier, EntityLifecycleWindow,
+    HotCompileManifest, HotCompileReport, SCRIPT_OPTIMIZER_CACHE_VERSION, SceneLifecycleWindow,
+    ScreenViewportMetrics, TextureFingerprint, TexturePixelFormat,
+    compute_project_max_camera_zoom, compute_smart_texture_scale,
+    compute_smart_texture_scale_for_viewport, compute_song_scenes_lifecycle,
+    compute_timeline_asset_lifecycle, fnv1a_64_bytes, fnv1a_64_str, hot_compile_project,
+    hot_compile_project_to_dir, hot_compile_project_to_dir_with_manifest,
+    hot_compile_project_to_dir_with_manifest_viewport, hot_compile_project_to_dir_with_viewport,
+    resolve_scene_target_index,
 };
 pub use icon_sheet::{IconSheetSliceItem, IconSheetSliceResult, slice_icon_sheet_to_dir};
 pub use mod_descriptors::{
