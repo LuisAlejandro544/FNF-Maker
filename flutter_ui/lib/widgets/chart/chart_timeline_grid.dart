@@ -83,9 +83,9 @@ class ChartTimelineGrid extends StatelessWidget {
           Container(
             color: StudioColors.bgCardElevated,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(
+            child: const Row(
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 52,
                   child: Column(
                     children: [
@@ -110,14 +110,14 @@ class ChartTimelineGrid extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   child: _LaneGroupHeader(
                     title: 'OPONENTE',
                     titleColor: Color(0xFFEF4444),
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Expanded(
+                SizedBox(width: 8),
+                Expanded(
                   child: _LaneGroupHeader(
                     title: 'JUGADOR',
                     titleColor: StudioColors.emerald,
