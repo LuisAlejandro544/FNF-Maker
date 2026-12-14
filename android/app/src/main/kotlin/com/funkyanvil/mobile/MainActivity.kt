@@ -429,7 +429,9 @@ private fun FunkyAnvilRootContent(
                         onSelectScene = { idx -> viewModel.selectSongScene(idx) },
                         onAddScene = { name, copyIdx -> viewModel.addSongScene(name, copyIdx) },
                         onRenameScene = { idx, newName -> viewModel.renameSongScene(idx, newName) },
-                        onDeleteScene = { idx -> viewModel.deleteSongScene(idx) }
+                        onDeleteScene = { idx -> viewModel.deleteSongScene(idx) },
+                        onSelectWeekSong = { songIdx -> viewModel.selectWeekSong(songIdx) },
+                        onAddWeekSong = { title, copyStage -> viewModel.addWeekSong(title, copyStage) }
                     )
 
                     StudioScreen.ScriptStudio -> ScriptStudioScreen(
@@ -497,6 +499,8 @@ private fun FunkyAnvilRootContent(
                             defaultOpponentLosingIcon = state.defaultOpponentLosingIcon,
                             dialoguePortraits = state.snapshot.dialogue.portraits,
                             dialoguePortraitBitmaps = state.dialoguePortraitBitmaps,
+                            dialogueBubble = state.snapshot.dialogue.bubble,
+                            dialogueBubbleBitmap = state.dialogueBubbleBitmap,
                             stageEntities = state.snapshot.stageEntities,
                             compiledBitmapsByIndex = state.compiledBitmapsByIndex,
                             debugShowRam = state.debugShowRam,

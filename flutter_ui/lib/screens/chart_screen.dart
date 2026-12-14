@@ -302,6 +302,20 @@ class _ChartScreenState extends State<ChartScreen> {
                     setState(() => _selectedSectionIdx = secIndex);
                     _scrollToRow(rowIdx);
                   },
+                  songs: payload.songs,
+                  activeSongIndex: payload.activeSongIndex,
+                  onSelectSong: (songIdx) {
+                    setState(() => _selectedSectionIdx = 0);
+                    widget.bridge.selectWeekSong(songIdx);
+                  },
+                  onCreateFullSongScene: () {
+                    setState(() => _selectedSectionIdx = 0);
+                    widget.bridge.addWeekSong(
+                      title: 'Canción ${payload.songs.length + 1}',
+                      copyStageFromActive: true,
+                    );
+                  },
+                  onOpenAudio: () => widget.bridge.navigateToScreen('audio'),
                 ),
               ),
               const SizedBox(width: 10),

@@ -203,6 +203,12 @@ internal class ChartAudioEditorDelegate(
         }
     }
 
+    fun clearDialogueBubble() {
+        helper.scope.launch(helper.engineIoDispatcher) {
+            helper.applyActionJson(NativeEngineBridge.nativeClearDialogueBubble())
+        }
+    }
+
     fun removeAudioTrack(slot: Int) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.applyActionJson(NativeEngineBridge.nativeRemoveAudioTrack(slot))

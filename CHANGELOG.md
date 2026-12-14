@@ -21,10 +21,10 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
   - Migración completa a Flutter de **Inicio (`Configuración del Mod`)**, insignia `API v3`, controles táctiles, deslizadores de velocidad/offset, métricas rápidas, selector de backend gráfico (**`Vulkan 1.1` / `GLES 3.0` / `GLES 2.0` / `Canvas 2D`**), accesos a los editores y botones **`Skin de Flechas`** / **`Jugar Mod`**.
 - **`ChartScreen` (`/flutter_ui/lib/screens/chart_screen.dart` + `/flutter_ui/lib/widgets/chart/*`)**:
   - Editor DAW continuo de 8 carriles (`Oponente` + `Jugador`) en Flutter con estelas sustain entre secciones, selector de cámara (`Auto / Cam N`) por sección, columna interactiva `#` para cues/eventos, barra superior de transporte y canal en vivo **`pushChartPlayhead` a 60 Hz** (`ValueNotifier`) sin reconstruir filas.
-- **`DialogueEditorDialog` y `DialoguePortraitsDialog` (`/flutter_ui/lib/widgets/dialogue/*`)**:
-  - Ventanas modales en Flutter para diálogos previos opcionales (Psych, V-Slice, Codename) y gestión de retratos, reemplazando la fila fija que recortaba `Exportar` / `Limpiar` por una barra **`Wrap` adaptativa** y formulario con scroll independiente.
+- **`DialogueEditorDialog`, `DialoguePortraitsDialog` y `DialogueBubbleDialog` (`/flutter_ui/lib/widgets/dialogue/*`)**:
+  - Ventanas modales en Flutter para diálogos previos opcionales (Psych, V-Slice, Codename), retratos y **burbujas de diálogo personalizadas**, reemplazando la fila fija que recortaba `Exportar` / `Limpiar` por una barra **`Wrap` adaptativa**, altura responsive ante teclado en modo apaisado y formulario con scroll independiente.
 - **`ProjectsScreen` (Lobby + Gestor en Flutter `/flutter_ui/lib/screens/projects_screen.dart`)**:
-  - Reemplaza tanto el menú inicial al arranque (`!hasSelectedProject`) como la pestaña **Proyectos** dentro del estudio, mostrando la **insignia de capacidades GPU** (`Vulkan 1.1+` / `GLES 3.0`), acceso rápido al **Changelog (`v1.1.0`)**, importación/exportación **Vanilla `.mod`** y creación/duplicación/eliminación de mods.
+  - Reemplaza tanto el menú inicial al arranque (`!hasSelectedProject`) como la pestaña **Proyectos** dentro del estudio, mostrando la **insignia de capacidades GPU** (`Vulkan 1.1+` / `GLES 3.0`), acceso rápido al **Changelog (`v1.1.0`)**, importación/exportación **Vanilla `.mod`** y creación/duplicación/eliminación de mods con diálogo `Crear Nuevo Proyecto` adaptable a teclado apaisado sin desbordamiento (`scrollable: true` y campos en fila compacta).
 - **Diálogos Modales Migrados a Flutter (`Changelog`, `2 · 1 · ¡YA!`, `Íconos / Barra de Vida` y `Skin de Flechas / Splashes`)**:
   - **`ChangelogWelcomeDialog`**: cartel inicial de novedades (`CHANGELOG.md`) y búsqueda manual de actualizaciones en Release.
   - **`CountdownAssetsDialog`**: configuración independiente de los 3 pasos (`2`, `1`, `¡YA!`) con recorte Sparrow en vivo, `.xml` opcional y prueba de voz/SFX.
@@ -33,13 +33,23 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
 - **Pantallas de Carga e Indicadores del Compilador Rust en Flutter**:
   - **`BootLoadingScreen`**: arranque inicial del núcleo Rust + AAudio y sondeo GPU.
   - **`ProjectLoadingScreen`**: progreso real por hitos al abrir, crear o importar un proyecto (`Proyecto → Personajes → Gráficos`).
-  - **`HotCompileScreen`**: progreso `0%–100%` en tiempo real del compilador en caliente Rust (`Imágenes → Eventos → Música → Listo`) con insignia del perfil de dispositivo.
+  - **`HotCompileScreen` + `ForgeHammerAnvilCanvas` (`/flutter_ui/lib/widgets/forge_anvil_visual.dart`)**: pantalla de compilación en caliente rediseñada con **animación vectorial nativa en Flutter/Dart de martillo golpeando yunque con chispas dinámicas, onda de impacto, brillo de forja e hitos `0%–100%`** (`Imágenes → Eventos → Música → Listo`).
   - **`AudioAdaptScreen`**: calibrador acústico post-compilación en Flutter mostrando la ruta AAudio, analizador espectral de 5 bandas y el plan DSP `Biquad` + `Lookahead`.
 - **Host unificado `StudioFlutterHost` (`StudioFlutterAttachmentTracker` + `activeRoute`)**:
   - Evita carreras de adjuntado/desadjuntado de `FlutterView` al cambiar entre vistas Compose y pantallas Flutter mediante un único host sincronizado por `MethodChannel("com.funkyanvil.mobile/studio")` (`FlutterPopupEnvelopeBuilder.kt`).
 
-### Semanas Multi-Canción (`WeekSong`)
-- **Gestión completa de canciones dentro de la Semana**: Desde la nueva pestaña **Semana (N)** en Música/Audio puedes agregar nuevas canciones, cambiar la canción activa para editar su chart, pistas de audio, scripts, diálogos, videos `.mp4` y escenas de forma aislada, duplicar canciones, reordenarlas o eliminarlas.
+### Burbujas de Diálogo Personalizadas (`.json` / `.xml` + `.png`/`.webp` + Atlas Sparrow `.xml`)
+- **Compatibilidad multi-motor (`pulse_core/src/project/dialogue.rs` + `dialogue_ops.rs`)**:
+  - Nuevo descriptor `DialogueBubbleAsset` y parser `parse_dialogue_bubble_str()` compatible con **Psych Engine** (`speech_bubble.json`), **V-Slice** (`dialogue/boxes/*.json` con `offsets`, `text`, `animations` y `scale`) y **Codename Engine** (`<dialoguebox>` / `<box>` XML con animaciones `-open` y `-loop`).
+  - Importación guiada desde **Chart → Diálogos → `Burbuja`** (`DialogueBubbleDialog`) para cargar el descriptor `.json`/`.xml`, hoja `.png`/`.webp` y atlas Sparrow `.xml` (o autodetectarlo al importar diálogo), manteniendo empaquetado portátil **Vanilla `.mod`** y limpieza automática de activos huérfanos.
+- **Renderizado animado en vivo en Gameplay (`GameplayDialogueOverlay.kt` + `StudioBitmapLoader.kt`)**:
+  - Reproduce la secuencia **`open` → `loop`** emparejada por `boxState` (`normal`, `angry`, `thought`, `shouting`), respetando `flipX`, `noAntialiasing`, `scale` y `textOffsetX`/`textOffsetY` con respaldo automático al cuadro estilizado nativo si no hay hoja cargada.
+
+### Semanas Multi-Canción (`WeekSong`) y Escenas Completas Independientes
+- **Creación de Escenas Completas (Chart + Canción aparte + Escenario limpio)**:
+  - `WeekSong::new_blank` inicializa automáticamente cada nueva canción/escena de la Semana con su propio **chart limpio** (`1` sección vacía lista para editar), su propio grupo de **3 pistas de audio** y su **Escena 1 en blanco**.
+  - Tanto en **Audio → Semana / Escenas** (`WeekSongsPanel`, `SongScenesPanel`), **Chart** (`ChartToolsPanel`) como **Escenario** (`StageEditorScreen` + `WeekScenesEditorDelegate`), puedes crear en un toque una **Nueva Escena Completa (Chart + Música aparte)** y elegir destino inmediato (`Ir al Chart`, `Ir a Poner Música`, `Ir al Escenario` o `Quedarse aquí`).
+- **Gestión completa de canciones dentro de la Semana**: Desde la pestaña **Semana (N)** en Música/Audio puedes agregar nuevas canciones, cambiar la canción activa para editar su chart, pistas de audio, scripts, diálogos, videos `.mp4` y escenas de forma aislada, duplicar canciones, reordenarlas o eliminarlas.
 - **Modo Individual vs Semana Completa**:
   - **`Jugar Canción`**: compila y reproduce únicamente la canción seleccionada actualmente.
   - **`Jugar Semana`**: inicia desde la primera canción de la semana y avanza canción por canción mediante el botón **`Siguiente Canción (X/N)`** en la pantalla de Resultados, acumulando puntaje y fallos totales de la semana.
@@ -55,8 +65,9 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
   - Nueva interfaz **Audio / Semanas / Escenas** escrita en **Flutter `3.50.3` / Dart `3.14.3`** sobre `FlutterTextureView` y `MethodChannel("com.funkyanvil.mobile/studio")`, manteniendo la estética oscura con bordes ámbar/esmeralda del estudio y reduciendo la fricción visual del mezclador de 1–3 pistas (forma de onda interactiva, Adaptador Acústico Rust DSP, volumen, bajar al fallar, silencio y `Voces 2-1-¡YA!`).
   - Las pantallas existentes en Jetpack Compose se conservan intactas y futuras renovaciones visuales migrarán de forma progresiva hacia `/flutter_ui`.
 
-### API de Desarrollo v3 y GitHub Actions
+### API de Desarrollo v3, Pruebas Reales SDK TS y GitHub Actions
 - **`CURRENT_DEV_API_VERSION = 3`**: Nuevo nivel oficial de capacidades del motor (`Pulse Core` + `Pulse Scripting` + `SDK TS`).
+- **Depuración de pruebas reales en `/sdk/ts`**: Se eliminaron las pruebas simuladas redundantes que duplicaban modelos de Rust/Kotlin en TypeScript, dejando la suite real (`11` pruebas ejecutables en `engine-tools.test.ts`: validación de scripts, `chart.json`, animaciones/offsets, `StageCamera`, **burbujas de diálogo Psych/V-Slice/Codename**, paquete `BFGP` v2, SemVer Release y limpieza anti-SSRF/anti-prompt-injection) complementada con tests nativos en **Rust** (`#[cfg(test)]`) y **Flutter** (`flutter test`).
 - **Workflows Debug y Release actualizados**: Ambos workflows (`.github/workflows/build-apk.yml` y `build-release-apk.yml`) configuran **Flutter `3.50.3`** (`subosito/flutter-action@v2`), usan el espejo oficial de Google Maven Central (`maven-central.storage-download.googleapis.com`) junto a reintentos Gradle `--max-workers=2` para mitigar errores HTTP `429` de Maven Central, y ejecutan `flutter pub get`, `flutter analyze` y `flutter test` antes de compilar los APKs de 32 bits (`armeabi-v7a`), 64 bits (`arm64-v8a`) y `universal`.
 
 ### Note Splashes Animados (Psych, Codename, V-Slice y Adobe Animate)
@@ -106,4 +117,4 @@ Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust*
 ### Asistente IA con Búsqueda Web Segura (`DuckDuckGo HTML` + `Readability4J` + `SKILL.md`)
 - **Dos herramientas web en `AiPatchEngine` (`web_search` + `read_webpage`)**: El Asistente IA puede buscar información técnica mediante **DuckDuckGo HTML** (con soporte de endpoint personalizado desde *Configuración y Skills* y respaldo automático DuckDuckGo Lite), inspeccionar títulos/resúmenes limpios de anuncios (`/y.js`) y abrir enlaces concretos con **`read_webpage`**, eliminando anuncios, menús, scripts e imágenes mediante **Readability4J** y **Jsoup** para entregar texto técnico paginable (`start_char` / `max_chars`).
 - **Defensa multicapa contra *Prompt Injection* y acceso a redes internas (`AiPromptInjectionGuard`)**: Bloquea esquemas inseguros y direcciones privadas/locales en DNS y redirecciones, elimina nodos DOM/CSS ocultos (`display:none`, `opacity:0`, `font-size:0`, comentarios, `aria-hidden`), limpia caracteres Unicode invisibles/BiDi y neutraliza instrucciones maliciosas aislando el texto externo en `<untrusted_web_data>`.
-- **Nuevo Skill documentado (`skills/beatforge_ai/05_web_search_tools/SKILL.md`)**: Documenta el flujo `web_search` → `read_webpage`, paginación y reglas estrictas contra *prompt injection* para que la IA use correctamente sus nuevas herramientas desde `AiSkillsRepository` y `read_skill` (con respaldo de **104 pruebas unitarias** en `sdk/ts`).
+- **Nuevo Skill documentado (`skills/beatforge_ai/05_web_search_tools/SKILL.md`)**: Documenta el flujo `web_search` → `read_webpage`, paginación y reglas estrictas contra *prompt injection* para que la IA use correctamente sus nuevas herramientas desde `AiSkillsRepository` y `read_skill` (cubierto en `sdk/ts/src/engine-tools.test.ts`).

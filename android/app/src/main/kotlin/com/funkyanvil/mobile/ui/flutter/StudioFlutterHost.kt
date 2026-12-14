@@ -416,6 +416,40 @@ private fun buildStudioEnvelopeJson(
                     }
                 )
             }
+            val bubbleObj: Any = snap.dialogue.bubble?.let { b ->
+                val animsArray = JSONArray()
+                b.animations.forEach { anim ->
+                    animsArray.put(
+                        JSONObject().apply {
+                            put("name", anim.name)
+                            put("idleName", anim.idleName)
+                            put("loopName", anim.loopName ?: JSONObject.NULL)
+                            put("fps", anim.fps.toDouble())
+                            put("looped", anim.looped)
+                            put("idleFrames", anim.idleFrames.size)
+                            put("loopFrames", anim.loopFrames.size)
+                        }
+                    )
+                }
+                val frameCount = b.animations.sumOf { it.idleFrames.size + it.loopFrames.size }
+                JSONObject().apply {
+                    put("imageStem", b.imageStem ?: JSONObject.NULL)
+                    put("hasImage", !b.imagePath.isNullOrBlank())
+                    put("xmlName", b.xmlName ?: JSONObject.NULL)
+                    put("configName", b.configName ?: JSONObject.NULL)
+                    put("positionX", b.positionX.toDouble())
+                    put("positionY", b.positionY.toDouble())
+                    put("textOffsetX", b.textOffsetX.toDouble())
+                    put("textOffsetY", b.textOffsetY.toDouble())
+                    put("scale", b.scale.toDouble())
+                    put("flipX", b.flipX)
+                    put("noAntialiasing", b.noAntialiasing)
+                    put("sourceFormat", b.sourceFormat)
+                    put("animationCount", b.animations.size)
+                    put("frameCount", frameCount)
+                    put("animations", animsArray)
+                }
+            } ?: JSONObject.NULL
             put(
                 "dialogue",
                 JSONObject().apply {
@@ -427,6 +461,7 @@ private fun buildStudioEnvelopeJson(
                     put("activeAtStart", snap.dialogue.activeAtStart)
                     put("lines", dialogueLinesArray)
                     put("portraits", dialoguePortraitsArray)
+                    put("bubble", bubbleObj)
                 }
             )
 
@@ -715,6 +750,22 @@ fun StudioFlutterHost(
                     vm.requestImport(ImportKind.DialoguePortraitXml(portraitId))
                     result.success(null)
                 }
+                "importDialogueBubbleConfig" -> {
+                    vm.requestImport(ImportKind.DialogueBubbleConfig)
+                    result.success(null)
+                }
+                "importDialogueBubblePng" -> {
+                    vm.requestImport(ImportKind.DialogueBubblePng)
+                    result.success(null)
+                }
+                "importDialogueBubbleXml" -> {
+                    vm.requestImport(ImportKind.DialogueBubbleXml)
+                    result.success(null)
+                }
+                "clearDialogueBubble" -> {
+                    vm.clearDialogueBubble()
+                    result.success(null)
+                }
                 // --- Audio / Semanas / Escenas ---
                 "pickAudioForTrack" -> {
                     val slot = call.argument<Number>("slotIndex")?.toInt() ?: 0
@@ -755,12 +806,24 @@ fun StudioFlutterHost(
                 "addWeekSong" -> {
                     val title = call.argument<String>("title") ?: ""
                     val copyStage = call.argument<Boolean>("copyStageFromActive") ?: true
-                    vm.addWeekSong(title, copyStage)
+                    val targetScreen = when (call.argument<String>("targetScreen")) {
+                        "chart" -> StudioScreen.Chart
+                        "audio" -> StudioScreen.Audio
+                        "stage" -> StudioScreen.StageEditor
+                        else -> null
+                    }
+                    vm.addWeekSong(title, copyStage, targetScreen)
                     result.success(null)
                 }
                 "selectWeekSong" -> {
                     val songIndex = call.argument<Number>("songIndex")?.toInt() ?: 0
-                    vm.selectWeekSong(songIndex)
+                    val targetScreen = when (call.argument<String>("targetScreen")) {
+                        "chart" -> StudioScreen.Chart
+                        "audio" -> StudioScreen.Audio
+                        "stage" -> StudioScreen.StageEditor
+                        else -> null
+                    }
+                    vm.selectWeekSong(songIndex, targetScreen)
                     result.success(null)
                 }
                 "renameWeekSong" -> {

@@ -185,6 +185,18 @@ object NativeEngineBridge {
     external fun nativeRemoveDialoguePortrait(portraitId: String): String
 
     @JvmStatic
+    external fun nativeImportDialogueBubbleConfig(path: String): String
+
+    @JvmStatic
+    external fun nativeImportDialogueBubblePng(path: String): String
+
+    @JvmStatic
+    external fun nativeImportDialogueBubbleXml(path: String): String
+
+    @JvmStatic
+    external fun nativeClearDialogueBubble(): String
+
+    @JvmStatic
     external fun nativeImportAudioTrack(slot: Int, path: String): String
 
     @JvmStatic

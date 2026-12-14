@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import com.funkyanvil.mobile.CountdownStepSnapshot
+import com.funkyanvil.mobile.DialogueBubbleSnapshot
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.GameplayFrameState
 import com.funkyanvil.mobile.HealthBarConfigSnapshot
@@ -101,6 +102,8 @@ fun GameplayScreen(
     defaultOpponentLosingIcon: ImageBitmap?,
     dialoguePortraits: List<DialoguePortraitSnapshot> = emptyList(),
     dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    dialogueBubble: DialogueBubbleSnapshot? = null,
+    dialogueBubbleBitmap: LoadedEntityBitmap? = null,
     stageEntities: List<StageEntitySnapshot> = emptyList(),
     compiledBitmapsByIndex: List<LoadedEntityBitmap?>,
     debugShowRam: Boolean,
@@ -607,6 +610,8 @@ fun GameplayScreen(
             defaultOpponentNormalIcon = defaultOpponentNormalIcon,
             dialoguePortraits = dialoguePortraits,
             dialoguePortraitBitmaps = dialoguePortraitBitmaps,
+            dialogueBubble = dialogueBubble,
+            dialogueBubbleBitmap = dialogueBubbleBitmap,
             stageEntities = stageEntities,
             compiledBitmapsByIndex = compiledBitmapsByIndex,
             onAdvanceDialogue = onAdvanceDialogue,

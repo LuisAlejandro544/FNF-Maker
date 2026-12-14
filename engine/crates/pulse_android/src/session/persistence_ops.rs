@@ -173,6 +173,9 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             out.insert(normalize_path_key(p));
         }
     }
+    if let Some(p) = project.dialogue.bubble.as_ref().and_then(|b| b.image_path.as_ref()) {
+        out.insert(normalize_path_key(p));
+    }
     for song in &project.songs {
         for track in &song.audio_tracks {
             if let Some(p) = &track.file_path {
@@ -194,6 +197,9 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             if let Some(p) = &portrait.image_path {
                 out.insert(normalize_path_key(p));
             }
+        }
+        if let Some(p) = song.dialogue.bubble.as_ref().and_then(|b| b.image_path.as_ref()) {
+            out.insert(normalize_path_key(p));
         }
         for sc in &song.scenes {
             collect_stage_binary_paths(&sc.stage, out);
@@ -821,6 +827,9 @@ impl EngineSession {
         for portrait in &mut cloned.dialogue.portraits {
             rewrite_prefix_if_matched(&mut portrait.image_path, &old_assets_dir, &new_assets_dir);
         }
+        if let Some(bubble) = cloned.dialogue.bubble.as_mut() {
+            rewrite_prefix_if_matched(&mut bubble.image_path, &old_assets_dir, &new_assets_dir);
+        }
         rewrite_prefix_if_matched(
             &mut cloned.health_bar_image_path,
             &old_tex_dir,
@@ -870,6 +879,9 @@ impl EngineSession {
             }
             for portrait in &mut song.dialogue.portraits {
                 rewrite_prefix_if_matched(&mut portrait.image_path, &old_assets_dir, &new_assets_dir);
+            }
+            if let Some(bubble) = song.dialogue.bubble.as_mut() {
+                rewrite_prefix_if_matched(&mut bubble.image_path, &old_assets_dir, &new_assets_dir);
             }
             rewrite_prefix_if_matched(&mut song.videos.intro.file_path, &old_assets_dir, &new_assets_dir);
             rewrite_prefix_if_matched(&mut song.videos.outro.file_path, &old_assets_dir, &new_assets_dir);

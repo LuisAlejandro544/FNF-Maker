@@ -1,9 +1,9 @@
 //! Archivo: engine/crates/pulse_core/src/project/dialogue.rs
 //! Propósito: Modelo de datos, normalización, exportación y parser multi-motor de diálogos
 //! opcionales previos a la canción (Psych Engine `.json`, V-Slice `.json`, Codename Engine `.xml`
-//! y formato nativo FunkyAnvil), incluyendo soporte completo de personajes/retratos de diálogo
-//! (`DialoguePortraitAsset`: Psych Engine `dialogue_pos`/`idle_name`/`loop_name` `.json`,
-//! Codename Engine `<character><anim/></character>` `.xml` y spritesheets Sparrow `.png` + `.xml`).
+//! y formato nativo FunkyAnvil), retratos de diálogo (`DialoguePortraitAsset`) y burbujas
+//! de diálogo personalizadas (`DialogueBubbleAsset`: Psych Engine `speech_bubble.json`,
+//! V-Slice `dialogue/boxes/*.json`, Codename `<dialoguebox>`/`.xml` + spritesheets Sparrow).
 
 use crate::sparrow::{SparrowAtlas, SparrowFrame, natural_frame_cmp, strip_trailing_frame_digits};
 use roxmltree::Document;
@@ -400,6 +400,147 @@ impl DialogueLine {
     }
 }
 
+/// Animación individual de una burbuja/cuadro de diálogo personalizada (`normal`, `angry`,
+/// `normal-open`, `thought`, `shouting`, etc.) importada desde Psych, V-Slice o Codename.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueBubbleAnim {
+    #[serde(default = "default_box_state")]
+    pub name: String,
+    #[serde(default)]
+    pub idle_name: String,
+    #[serde(default)]
+    pub loop_name: Option<String>,
+    #[serde(default)]
+    pub idle_offsets: [f32; 2],
+    #[serde(default)]
+    pub loop_offsets: [f32; 2],
+    #[serde(default = "default_portrait_fps")]
+    pub fps: f32,
+    #[serde(default = "default_true")]
+    pub looped: bool,
+}
+
+impl DialogueBubbleAnim {
+    pub fn sanitize(&mut self) {
+        let raw_name = self.name.trim().to_ascii_lowercase();
+        self.name = if raw_name.is_empty() {
+            default_box_state()
+        } else {
+            raw_name
+        };
+        self.idle_name = self.idle_name.trim().to_string();
+        self.loop_name = self
+            .loop_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        for v in &mut self.idle_offsets {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        for v in &mut self.loop_offsets {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        self.fps = if self.fps.is_finite() {
+            self.fps.clamp(1.0, 60.0)
+        } else {
+            default_portrait_fps()
+        };
+    }
+}
+
+/// Burbuja / cuadro de diálogo personalizado importado desde Psych Engine (`speech_bubble.json`),
+/// V-Slice (`dialogue/boxes/*.json`), Codename Engine (`<dialoguebox>` / `<box>` XML) o
+/// carga manual de spritesheet `.png`/`.webp` + Sparrow `.xml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueBubbleAsset {
+    #[serde(default)]
+    pub image_stem: Option<String>,
+    #[serde(default)]
+    pub image_path: Option<PathBuf>,
+    #[serde(default)]
+    pub xml_path: Option<PathBuf>,
+    #[serde(default)]
+    pub config_path: Option<PathBuf>,
+    #[serde(default)]
+    pub position: [f32; 2],
+    #[serde(default)]
+    pub text_offsets: [f32; 2],
+    #[serde(default = "default_one")]
+    pub scale: f32,
+    #[serde(default)]
+    pub flip_x: bool,
+    #[serde(default)]
+    pub no_antialiasing: bool,
+    #[serde(default = "default_portrait_source_format")]
+    pub source_format: String,
+    #[serde(default)]
+    pub animations: Vec<DialogueBubbleAnim>,
+    #[serde(default)]
+    pub atlas: Option<SparrowAtlas>,
+}
+
+impl Default for DialogueBubbleAsset {
+    fn default() -> Self {
+        Self {
+            image_stem: None,
+            image_path: None,
+            xml_path: None,
+            config_path: None,
+            position: [0.0, 0.0],
+            text_offsets: [0.0, 0.0],
+            scale: 1.0,
+            flip_x: false,
+            no_antialiasing: false,
+            source_format: default_portrait_source_format(),
+            animations: Vec::new(),
+            atlas: None,
+        }
+    }
+}
+
+impl DialogueBubbleAsset {
+    pub fn sanitize(&mut self) {
+        self.image_stem = self
+            .image_stem
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        for v in &mut self.position {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        for v in &mut self.text_offsets {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        self.scale = if self.scale.is_finite() {
+            self.scale.clamp(0.1, 6.0)
+        } else {
+            1.0
+        };
+        if self.source_format.trim().is_empty() {
+            self.source_format = default_portrait_source_format();
+        } else {
+            self.source_format = self.source_format.trim().to_string();
+        }
+        for anim in &mut self.animations {
+            anim.sanitize();
+        }
+        self.animations
+            .retain(|a| !a.idle_name.is_empty() || a.loop_name.is_some());
+    }
+}
+
 /// Configuración completa y opcional de diálogos pre-canción de un `ModProject`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -418,6 +559,8 @@ pub struct DialogueConfig {
     pub lines: Vec<DialogueLine>,
     #[serde(default)]
     pub portraits: Vec<DialoguePortraitAsset>,
+    #[serde(default)]
+    pub bubble: Option<DialogueBubbleAsset>,
 }
 
 impl Default for DialogueConfig {
@@ -430,6 +573,7 @@ impl Default for DialogueConfig {
             source_name: None,
             lines: Vec::new(),
             portraits: Vec::new(),
+            bubble: None,
         }
     }
 }
@@ -463,6 +607,10 @@ impl DialogueConfig {
             }
         }
         self.portraits = deduped;
+
+        if let Some(bubble) = self.bubble.as_mut() {
+            bubble.sanitize();
+        }
     }
 }
 
@@ -773,6 +921,7 @@ fn parse_codename_dialogue_xml(cleaned: &str) -> Result<(DialogueConfig, &'stati
         source_name: None,
         lines,
         portraits: Vec::new(),
+        bubble: None,
     };
     cfg.sanitize();
     Ok((cfg, "codename"))
@@ -1001,6 +1150,7 @@ fn parse_colon_txt_dialogue(cleaned: &str) -> Option<(DialogueConfig, &'static s
         source_name: None,
         lines,
         portraits: Vec::new(),
+        bubble: None,
     };
     cfg.sanitize();
     Some((cfg, "psych"))
@@ -1218,6 +1368,7 @@ pub fn parse_dialogue_str(raw: &str) -> Result<(DialogueConfig, &'static str), S
         source_name: None,
         lines,
         portraits: Vec::new(),
+        bubble: None,
     };
     cfg.sanitize();
     Ok((cfg, detected_format))
@@ -1585,6 +1736,353 @@ pub fn parse_dialogue_portrait_str(
     parse_dialogue_portrait_json(obj, id_hint)
 }
 
+fn parse_dialogue_bubble_json(
+    obj: &serde_json::Map<String, Value>,
+) -> Result<DialogueBubbleAsset, String> {
+    if obj.contains_key("dialogue_pos") || obj.contains_key("dialoguePos") {
+        return Err(
+            "Este archivo tiene 'dialogue_pos': corresponde a un retrato de personaje, no a una burbuja"
+                .to_string(),
+        );
+    }
+
+    let raw_asset_path = value_as_str(obj.get("assetPath"));
+    let has_anim_items = obj
+        .get("animations")
+        .and_then(|v| v.as_array())
+        .is_some_and(|arr| !arr.is_empty());
+    let has_bubble_keys = raw_asset_path.is_some()
+        || obj.contains_key("textOffsets")
+        || obj.contains_key("text_offsets")
+        || obj.contains_key("image")
+        || obj.contains_key("sprite")
+        || obj.contains_key("imagePath")
+        || has_anim_items;
+    if !has_bubble_keys {
+        return Err(
+            "El JSON no contiene claves válidas de burbuja de diálogo (Psych 'speech_bubble.json' o V-Slice 'dialogue/boxes/*.json')"
+                .to_string(),
+        );
+    }
+
+    let is_vslice = raw_asset_path.is_some()
+        || obj.contains_key("isPixel")
+        || obj.contains_key("version")
+        || obj.get("animations").and_then(|v| v.as_array()).is_some_and(|arr| {
+            arr.iter().any(|item| {
+                item.as_object()
+                    .is_some_and(|a| a.contains_key("prefix") && a.contains_key("name"))
+            })
+        });
+
+    let image_stem = value_as_str(
+        obj.get("image")
+            .or_else(|| obj.get("sprite"))
+            .or_else(|| obj.get("imagePath")),
+    )
+    .or_else(|| {
+        raw_asset_path
+            .and_then(|p| p.rsplit('/').next())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    })
+    .or_else(|| value_as_str(obj.get("name")))
+    .map(str::to_string);
+
+    let position = if obj.get("position").is_some_and(|v| v.is_array()) {
+        value_as_xy(obj.get("position"))
+    } else if obj.get("offsets").is_some_and(|v| v.is_array()) {
+        value_as_xy(obj.get("offsets"))
+    } else {
+        [0.0, 0.0]
+    };
+    let text_offsets = value_as_xy(obj.get("textOffsets").or_else(|| obj.get("text_offsets")));
+    let scale = value_as_f32(obj.get("scale")).unwrap_or(1.0);
+    let flip_x = value_as_bool(obj.get("flipX").or_else(|| obj.get("flip_x"))).unwrap_or(false);
+    let no_antialiasing = value_as_bool(
+        obj.get("no_antialiasing")
+            .or_else(|| obj.get("noAntialiasing"))
+            .or_else(|| obj.get("isPixel")),
+    )
+    .unwrap_or(false);
+
+    let mut animations: Vec<DialogueBubbleAnim> = Vec::new();
+    if let Some(anim_arr) = obj.get("animations").and_then(|v| v.as_array()) {
+        for item in anim_arr {
+            let Some(a) = item.as_object() else {
+                continue;
+            };
+            let name = value_as_str(a.get("anim").or_else(|| a.get("name")))
+                .unwrap_or("normal")
+                .to_string();
+            let idle_name = value_as_str(
+                a.get("idle_name")
+                    .or_else(|| a.get("idleName"))
+                    .or_else(|| a.get("open_name"))
+                    .or_else(|| a.get("prefix")),
+            )
+            .unwrap_or("")
+            .to_string();
+            let loop_name = value_as_str(a.get("loop_name").or_else(|| a.get("loopName")))
+                .map(str::to_string);
+            if idle_name.is_empty() && loop_name.is_none() {
+                continue;
+            }
+            let effective_idle = if idle_name.is_empty() {
+                loop_name.clone().unwrap_or_default()
+            } else {
+                idle_name
+            };
+            let base_offsets = value_as_xy(a.get("offsets"));
+            let idle_offsets = if a.contains_key("idle_offsets") || a.contains_key("idleOffsets") {
+                value_as_xy(a.get("idle_offsets").or_else(|| a.get("idleOffsets")))
+            } else {
+                base_offsets
+            };
+            let loop_offsets = if a.contains_key("loop_offsets") || a.contains_key("loopOffsets") {
+                value_as_xy(a.get("loop_offsets").or_else(|| a.get("loopOffsets")))
+            } else {
+                base_offsets
+            };
+            let fps = value_as_f32(a.get("fps").or_else(|| a.get("frameRate")))
+                .unwrap_or_else(default_portrait_fps);
+            let looped = value_as_bool(a.get("loop").or_else(|| a.get("looped")))
+                .unwrap_or(true);
+            let resolved_loop = if loop_name.is_some() {
+                loop_name
+            } else if looped {
+                Some(effective_idle.clone())
+            } else {
+                None
+            };
+
+            let mut parsed = DialogueBubbleAnim {
+                name,
+                idle_name: effective_idle,
+                loop_name: resolved_loop,
+                idle_offsets,
+                loop_offsets,
+                fps,
+                looped,
+            };
+            parsed.sanitize();
+            animations.push(parsed);
+        }
+    }
+
+    let mut asset = DialogueBubbleAsset {
+        image_stem,
+        image_path: None,
+        xml_path: None,
+        config_path: None,
+        position,
+        text_offsets,
+        scale,
+        flip_x,
+        no_antialiasing,
+        source_format: if is_vslice {
+            "vslice".to_string()
+        } else {
+            "psych".to_string()
+        },
+        animations,
+        atlas: None,
+    };
+    asset.sanitize();
+    Ok(asset)
+}
+
+fn parse_codename_dialogue_bubble_xml(cleaned: &str) -> Result<DialogueBubbleAsset, String> {
+    let doc = Document::parse(cleaned)
+        .map_err(|e| format!("XML de burbuja Codename inválido: {}", e))?;
+    let root = doc.root_element();
+    let root_tag = root.tag_name().name().to_ascii_lowercase();
+    if !matches!(root_tag.as_str(), "dialoguebox" | "box" | "bubble") {
+        return Err(format!(
+            "Elemento raíz XML <{}> no reconocido para burbuja de diálogo (esperado <dialoguebox> o <box>)",
+            root.tag_name().name()
+        ));
+    }
+
+    let image_stem = root
+        .attribute("sprite")
+        .or_else(|| root.attribute("image"))
+        .or_else(|| root.attribute("graphic"))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let x = root
+        .attribute("x")
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .unwrap_or(0.0);
+    let y = root
+        .attribute("y")
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .unwrap_or(0.0);
+    let scale = root
+        .attribute("scale")
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .unwrap_or(1.0);
+    let flip_x = root
+        .attribute("flipX")
+        .or_else(|| root.attribute("flipx"))
+        .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+        .unwrap_or(false);
+    let no_antialiasing = root
+        .attribute("noAntialiasing")
+        .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+        .or_else(|| {
+            root.attribute("antialiasing").map(|s| {
+                matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "false" | "0" | "no"
+                )
+            })
+        })
+        .unwrap_or(false);
+
+    let mut text_offsets = [0.0_f32, 0.0_f32];
+    let mut animations: Vec<DialogueBubbleAnim> = Vec::new();
+    let mut open_pairs: Vec<(String, String, [f32; 2], f32)> = Vec::new();
+    let mut loop_pairs: Vec<(String, String, [f32; 2], f32)> = Vec::new();
+
+    for node in root.children().filter(|n| n.is_element()) {
+        let tag = node.tag_name().name().to_ascii_lowercase();
+        if tag == "text" {
+            text_offsets[0] = node
+                .attribute("x")
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(0.0);
+            text_offsets[1] = node
+                .attribute("y")
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(0.0);
+            continue;
+        }
+        if tag != "anim" {
+            continue;
+        }
+        let anim_name = node
+            .attribute("name")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("normal")
+            .to_string();
+        let xml_prefix = node
+            .attribute("anim")
+            .or_else(|| node.attribute("prefix"))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&anim_name)
+            .to_string();
+        let fps = node
+            .attribute("fps")
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .unwrap_or_else(default_portrait_fps);
+        let looped = node
+            .attribute("loop")
+            .or_else(|| node.attribute("looped"))
+            .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+            .unwrap_or(true);
+        let ox = node
+            .attribute("x")
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .unwrap_or(0.0);
+        let oy = node
+            .attribute("y")
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .unwrap_or(0.0);
+
+        let low = anim_name.to_ascii_lowercase();
+        if let Some(base_name) = low
+            .strip_suffix("-open")
+            .or_else(|| low.strip_suffix("_open"))
+        {
+            open_pairs.push((base_name.to_string(), xml_prefix.clone(), [ox, oy], fps));
+        } else if let Some(base_name) = low
+            .strip_suffix("-loop")
+            .or_else(|| low.strip_suffix("_loop"))
+        {
+            loop_pairs.push((base_name.to_string(), xml_prefix.clone(), [ox, oy], fps));
+        }
+
+        let mut parsed = DialogueBubbleAnim {
+            name: anim_name,
+            idle_name: xml_prefix.clone(),
+            loop_name: if looped { Some(xml_prefix) } else { None },
+            idle_offsets: [ox, oy],
+            loop_offsets: [ox, oy],
+            fps,
+            looped,
+        };
+        parsed.sanitize();
+        animations.push(parsed);
+    }
+
+    for (base_low, open_prefix, open_offsets, open_fps) in open_pairs {
+        if let Some(base) = animations
+            .iter_mut()
+            .find(|a| a.name.to_ascii_lowercase() == base_low)
+        {
+            if base.loop_name.is_none() {
+                base.loop_name = Some(base.idle_name.clone());
+            }
+            base.idle_name = open_prefix;
+            base.idle_offsets = open_offsets;
+            if base.fps <= 0.0 {
+                base.fps = open_fps;
+            }
+        }
+    }
+    for (base_low, loop_prefix, loop_offsets, loop_fps) in loop_pairs {
+        if let Some(base) = animations
+            .iter_mut()
+            .find(|a| a.name.to_ascii_lowercase() == base_low)
+        {
+            base.loop_name = Some(loop_prefix);
+            base.loop_offsets = loop_offsets;
+            if base.fps <= 0.0 {
+                base.fps = loop_fps;
+            }
+        }
+    }
+
+    let mut asset = DialogueBubbleAsset {
+        image_stem,
+        image_path: None,
+        xml_path: None,
+        config_path: None,
+        position: [x, y],
+        text_offsets,
+        scale,
+        flip_x,
+        no_antialiasing,
+        source_format: "codename".to_string(),
+        animations,
+        atlas: None,
+    };
+    asset.sanitize();
+    Ok(asset)
+}
+
+/// Parsea configuraciones de burbuja/cuadro de diálogo personalizado en formato
+/// **Psych Engine** (`speech_bubble.json`), **V-Slice** (`dialogue/boxes/*.json`) o
+/// **Codename Engine** (`<dialoguebox>` / `<box>` XML).
+pub fn parse_dialogue_bubble_str(raw: &str) -> Result<DialogueBubbleAsset, String> {
+    let cleaned = raw.trim_start_matches('\u{feff}').trim();
+    if cleaned.is_empty() {
+        return Err("Archivo de burbuja de diálogo vacío".to_string());
+    }
+    if cleaned.starts_with('<') {
+        return parse_codename_dialogue_bubble_xml(cleaned);
+    }
+    let root = parse_lenient_json(cleaned)?;
+    let obj = root
+        .as_object()
+        .ok_or_else(|| "El archivo de burbuja debe ser un objeto JSON".to_string())?;
+    parse_dialogue_bubble_json(obj)
+}
+
 /// Exporta el diálogo actual a formato compatible con Psych Engine (`dialogue.json`).
 pub fn export_psych_dialogue_json(cfg: &DialogueConfig) -> String {
     let entries: Vec<Value> = cfg
@@ -1870,5 +2368,86 @@ mod tests {
         assert!(!def.is_active_at_start());
         let exported = export_psych_dialogue_json(&def);
         assert!(exported.contains("\"dialogue\": []"));
+    }
+
+    #[test]
+    fn parses_psych_vslice_and_codename_dialogue_bubble_configs() {
+        let psych_raw = r#"{
+            "image": "speech_bubble",
+            "position": [30, 390],
+            "textOffsets": [95, 48],
+            "scale": 1.15,
+            "flipX": false,
+            "no_antialiasing": false,
+            "animations": [
+                {
+                    "anim": "normal",
+                    "idle_name": "Speech Bubble Normal Open",
+                    "loop_name": "speech bubble normal",
+                    "idle_offsets": [-5, 4],
+                    "loop_offsets": [0, 0],
+                    "fps": 24,
+                    "loop": true
+                },
+                {
+                    "anim": "angry",
+                    "idle_name": "speech bubble loud open",
+                    "loop_name": "AHH speech bubble",
+                    "idle_offsets": [-12, 18],
+                    "loop_offsets": [-8, 12],
+                    "fps": 24
+                }
+            ]
+        }"#;
+        let psych = parse_dialogue_bubble_str(psych_raw).unwrap();
+        assert_eq!(psych.source_format, "psych");
+        assert_eq!(psych.image_stem.as_deref(), Some("speech_bubble"));
+        assert_eq!(psych.position, [30.0, 390.0]);
+        assert_eq!(psych.text_offsets, [95.0, 48.0]);
+        assert_eq!(psych.animations.len(), 2);
+        assert_eq!(psych.animations[0].idle_name, "Speech Bubble Normal Open");
+        assert_eq!(psych.animations[0].loop_name.as_deref(), Some("speech bubble normal"));
+        assert_eq!(psych.animations[1].name, "angry");
+
+        let vslice_raw = r#"{
+            "version": "1.0.0",
+            "name": "Pixel Box",
+            "assetPath": "dialogue/boxes/pixel",
+            "offsets": [40, 410],
+            "textOffsets": [64, 38],
+            "isPixel": true,
+            "scale": 4.0,
+            "animations": [
+                {
+                    "name": "normal",
+                    "prefix": "Box Normal",
+                    "frameRate": 18,
+                    "looped": true,
+                    "offsets": [0, 0]
+                }
+            ]
+        }"#;
+        let vslice = parse_dialogue_bubble_str(vslice_raw).unwrap();
+        assert_eq!(vslice.source_format, "vslice");
+        assert_eq!(vslice.image_stem.as_deref(), Some("pixel"));
+        assert!(vslice.no_antialiasing);
+        assert_eq!(vslice.text_offsets, [64.0, 38.0]);
+        assert!((vslice.animations[0].fps - 18.0).abs() < 0.001);
+
+        let codename_xml = r#"
+        <dialoguebox sprite="custom_bubble" x="20" y="380" scale="1.1" flipX="true" antialiasing="false">
+            <text x="88" y="44"/>
+            <anim name="normal-open" anim="Bubble Open" fps="24" loop="false" x="-4" y="6"/>
+            <anim name="normal" anim="Bubble Loop" fps="24" loop="true" x="0" y="0"/>
+        </dialoguebox>"#;
+        let codename = parse_dialogue_bubble_str(codename_xml).unwrap();
+        assert_eq!(codename.source_format, "codename");
+        assert_eq!(codename.image_stem.as_deref(), Some("custom_bubble"));
+        assert!(codename.flip_x);
+        assert!(codename.no_antialiasing);
+        assert_eq!(codename.text_offsets, [88.0, 44.0]);
+        let normal_anim = codename.animations.iter().find(|a| a.name == "normal").unwrap();
+        assert_eq!(normal_anim.idle_name, "Bubble Open");
+        assert_eq!(normal_anim.loop_name.as_deref(), Some("Bubble Loop"));
     }
 }

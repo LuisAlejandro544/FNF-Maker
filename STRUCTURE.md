@@ -61,7 +61,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── project/             # Modelo `ModProject`, Semanas (`WeekSong`), Multi-Escenas (`SongStageScene`), API de desarrollo, diálogos, videos `.mp4` y Lua
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
 │       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 3`) y migración explícita de mods antiguos
-│       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`) y parsers Psych/V-Slice `.json` + Codename `.xml`
+│       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`), burbujas (`DialogueBubbleAsset`) y parsers Psych/V-Slice `.json` + Codename `.xml`
 │       │       │   ├── video.rs         # Modelo de video animaciones `.mp4` (`ProjectVideosConfig`, Intro/Outro/Clips, capas y utilidades de eventos)
 │       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `note_splash`, `health_bar_*`, `dev_api_version`, `videos`, `preferred_render_backend` = `Gles3`), metadatos, pistas y `countdown`
 │       │       │   ├── countdown.rs     # 3 pasos oficiales (`2 · 1 · ¡YA!`): PNG/WebP/ASTC + XML Sparrow opcional (simple/combinado) y voces/SFX separadas
@@ -192,9 +192,9 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── analysis_options.yaml            # Reglas de análisis Dart (`flutter_lints`)
 │   ├── lib/
 │   │   ├── main.dart                    # Punto de entrada (`FunkyAnvilFlutterApp`) con despacho por `activeRoute` (incl. `modal_only`) y overlay de los 4 popups migrados
-│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` (Inicio/Hub, Chart + `pushChartPlayhead` 60 Hz, Diálogos/Retratos, Popups, Audio/Semanas/Escenas y Proyectos/Lobby)
+│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` (Inicio/Hub, Chart + `pushChartPlayhead` 60 Hz, Diálogos/Retratos/Burbujas, Popups, Audio/Semanas/Escenas y Proyectos/Lobby)
 │   │   ├── models/
-│   │   │   ├── chart_models.dart        # DTOs e enums de Hub (`MobileControlMode`, `RenderBackendKind`), Chart (`ChartSnapshotDto`, `NoteSpecialType`), Diálogos (`DialogueConfigDto`) y Cámaras/Videos
+│   │   │   ├── chart_models.dart        # DTOs e enums de Hub (`MobileControlMode`, `RenderBackendKind`), Chart (`ChartSnapshotDto`, `NoteSpecialType`), Diálogos (`DialogueConfigDto`, `DialogueBubbleDto`) y Cámaras/Videos
 │   │   │   ├── chart_timeline_models.dart # Constructor de línea de tiempo DAW continuo (`buildChartTimeline`), spans Flash/Blackout/Viñeta y lookup O(log N) del hilo a 60 Hz
 │   │   │   ├── popup_models.dart        # DTOs, parser Base64/Hex, layout Sparrow y paletas para los 4 diálogos modales migrados a Flutter
 │   │   │   └── studio_models.dart       # Modelos Dart inmutables (`StudioProjectPayload`, `StudioProjectSummary`, `GfxCapabilitiesDto`, popups activos y Semana/Escena)
@@ -203,21 +203,22 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   │   │   ├── hub_screen.dart          # Pantalla de Inicio (`Configuración del Mod`, controles táctiles, backend gráfico GPU, métricas y accesos) en Flutter
 │   │   │   ├── chart_screen.dart        # Coordinador del Editor DAW de Chart en 8 carriles en Flutter con hilo reproductor a 60 Hz y modal de Diálogos
 │   │   │   ├── audio_music_screen.dart  # Pantalla Audio / Semanas / Escenas rediseñada en Flutter
-│   │   │   ├── projects_screen.dart     # Lobby principal y Gestor `.mod` con insignia GPU Vulkan 1.1+ / GLES en Flutter
+│   │   │   ├── projects_screen.dart     # Lobby principal y Gestor `.mod` con insignia GPU Vulkan 1.1+ / GLES y diálogo seguro en apaisado
 │   │   │   ├── boot_loading_screen.dart # Arranque inicial del núcleo Rust + AAudio y sondeo GPU
 │   │   │   ├── project_loading_screen.dart # Carga por hitos al abrir/crear/importar proyectos desde el Lobby
-│   │   │   ├── hot_compile_screen.dart  # Progreso en vivo (`0%–100%`) del compilador en caliente Rust
+│   │   │   ├── hot_compile_screen.dart  # Progreso en vivo (`0%–100%`) del compilador Rust protagonizado por animación de martillo golpeando yunque
 │   │   │   └── audio_adapt_screen.dart  # Calibrador acústico post-compilación (AAudio, FFT 5 bandas y plan DSP)
 │   │   └── widgets/
+│   │       ├── forge_anvil_visual.dart  # Animación vectorial CustomPainter (`ForgeHammerAnvilCanvas`) de martillo forjando yunque con chispas dinámicas
 │   │       ├── studio_loading_visuals.dart # Indicadores animados compartidos (barras ecualizadoras, órbita, progreso e hitos)
 │   │       ├── waveform_painter.dart    # Renderizador de forma de onda interactiva (`CustomPainter`)
-│   │       ├── week_songs_panel.dart    # Pestaña `Semana (N)`: añadir, activar, duplicar, reordenar, eliminar y jugar canción/semana
-│   │       ├── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear en blanco, copiar, renombrar, activar y eliminar escenas
+│   │       ├── week_songs_panel.dart    # Pestaña `Semana (N)`: añadir canciones/escenas completas, activar, duplicar, reordenar, eliminar y jugar canción/semana
+│   │       ├── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear Escena Completa (Chart + Música aparte), sub-escenas en blanco/copia, renombrar y activar
 │   │       ├── chart/                   # Submódulos del Editor de Chart (`chart_tools_panel.dart`, `chart_timeline_grid.dart`, `chart_playhead_overlay.dart`, `chart_step_row_painter.dart`)
-│   │       ├── dialogue/                # Modales Flutter sin recorte horizontal (`dialogue_editor_dialog.dart`, `dialogue_portraits_dialog.dart`)
+│   │       ├── dialogue/                # Modales Flutter sin recorte horizontal ni overflow en apaisado (`dialogue_editor_dialog.dart`, `dialogue_portraits_dialog.dart`, `dialogue_bubble_dialog.dart`)
 │   │       └── popups/                  # Diálogos modales migrados (`changelog_welcome_dialog.dart`, `countdown_assets_dialog.dart`, `character_icons_dialog.dart`, `arrow_skin_dialog.dart`, `popup_image_helpers.dart`)
 │   └── test/
-│       └── studio_models_test.dart      # Pruebas unitarias y widget tests Dart (`flutter test`) de modelos, timeline, Hub, Chart, Diálogos y los 4 popups modales
+│       └── studio_models_test.dart      # Pruebas unitarias y widget tests Dart (`flutter test`) de modelos, timeline, Hub, Chart, Diálogos/Burbujas, HotCompile, ProjectsScreen y los 4 popups modales
 │
 ├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Flutter Embedder)
 │   ├── flutter_settings.gradle          # Puente Groovy para enlazar `flutter_ui/.android/include_flutter.groovy` cuando está generado

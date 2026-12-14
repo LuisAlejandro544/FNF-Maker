@@ -177,6 +177,10 @@ pub fn export_project_vanilla_mod(
         strip_to_file_name(&mut portrait.xml_path);
         strip_to_file_name(&mut portrait.config_path);
     }
+    if let Some(bubble) = cloned.dialogue.bubble.as_mut() {
+        strip_to_file_name(&mut bubble.xml_path);
+        strip_to_file_name(&mut bubble.config_path);
+    }
     for song in &mut cloned.songs {
         strip_to_file_name(&mut song.chart_source_path);
         for sc in &mut song.scenes {
@@ -188,6 +192,10 @@ pub fn export_project_vanilla_mod(
         for portrait in &mut song.dialogue.portraits {
             strip_to_file_name(&mut portrait.xml_path);
             strip_to_file_name(&mut portrait.config_path);
+        }
+        if let Some(bubble) = song.dialogue.bubble.as_mut() {
+            strip_to_file_name(&mut bubble.xml_path);
+            strip_to_file_name(&mut bubble.config_path);
         }
     }
 
@@ -624,9 +632,26 @@ pub fn export_project_vanilla_mod(
                 }
             }
         }
+        if let Some(bubble) = song.dialogue.bubble.as_mut() {
+            if let Some(img_p) = bubble.image_path.clone() {
+                if img_p.is_file() {
+                    let is_astc = is_astc_path(&img_p);
+                    let rel = stage_binary_asset(
+                        &img_p,
+                        "assets/dialogue",
+                        &format!("s{}_dlg_bubble", song_idx),
+                        "dialogue_bubble",
+                        !is_astc,
+                    )?;
+                    bubble.image_path = Some(PathBuf::from(rel));
+                } else {
+                    bubble.image_path = None;
+                }
+            }
+        }
     }
 
-    // 2d. Retratos y spritesheets de diálogo (Psych / Codename / manual)
+    // 2d. Retratos, burbujas y spritesheets de diálogo (Psych / Codename / V-Slice / manual)
     for portrait in &mut cloned.dialogue.portraits {
         if let Some(img_p) = portrait.image_path.clone() {
             if img_p.is_file() {
@@ -642,6 +667,23 @@ pub fn export_project_vanilla_mod(
                 portrait.image_path = Some(PathBuf::from(rel));
             } else {
                 portrait.image_path = None;
+            }
+        }
+    }
+    if let Some(bubble) = cloned.dialogue.bubble.as_mut() {
+        if let Some(img_p) = bubble.image_path.clone() {
+            if img_p.is_file() {
+                let is_astc = is_astc_path(&img_p);
+                let rel = stage_binary_asset(
+                    &img_p,
+                    "assets/dialogue",
+                    "dlg_bubble",
+                    "dialogue_bubble",
+                    !is_astc,
+                )?;
+                bubble.image_path = Some(PathBuf::from(rel));
+            } else {
+                bubble.image_path = None;
             }
         }
     }

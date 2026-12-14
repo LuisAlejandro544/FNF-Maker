@@ -72,6 +72,7 @@ internal class StudioGameplayCoordinator(
         scope.launch(engineIoDispatcher) {
             val bitmapsToFree = uiState.value.compiledBitmaps.values.toList()
             val portraitBitmapsToFree = uiState.value.dialoguePortraitBitmaps.values.toList()
+            val bubbleBitmapToFree = uiState.value.dialogueBubbleBitmap
             withContext(Dispatchers.Main) {
                 gameplayFrameState.reset()
             }
@@ -79,7 +80,8 @@ internal class StudioGameplayCoordinator(
                 it.copy(
                     compiledBitmaps = emptyMap(),
                     compiledBitmapsByIndex = emptyList(),
-                    dialoguePortraitBitmaps = emptyMap()
+                    dialoguePortraitBitmaps = emptyMap(),
+                    dialogueBubbleBitmap = null
                 )
             }
             clearRecycleState(recycleImmediately = true)
@@ -89,6 +91,7 @@ internal class StudioGameplayCoordinator(
             for (bmp in portraitBitmapsToFree) {
                 recycleLoadedEntityBitmap(bmp)
             }
+            bubbleBitmapToFree?.let { recycleLoadedEntityBitmap(it) }
 
             val advRaw = NativeEngineBridge.nativeAdvanceWeekNextSong()
             val advRes = StudioJsonParser.parseActionResult(advRaw)
@@ -129,6 +132,7 @@ internal class StudioGameplayCoordinator(
                 // Liberar bitmaps del editor antes de cargar los bitmaps compilados de partida
                 entityBitmaps = emptyMap(),
                 dialoguePortraitBitmaps = emptyMap(),
+                dialogueBubbleBitmap = null,
                 compiledBitmaps = emptyMap(),
                 compiledBitmapsByIndex = emptyList()
             )
@@ -335,6 +339,11 @@ internal class StudioGameplayCoordinator(
             } else {
                 emptyMap()
             }
+            val bubbleBmp = if (snap.dialogue.activeAtStart && snap.dialogue.bubble != null) {
+                bitmapLoader.loadDialogueBubbleBitmap(snap.dialogue.bubble, tier)
+            } else {
+                null
+            }
 
             updateFinalLoadProgress(
                 targetPct = 0.99f,
@@ -403,6 +412,7 @@ internal class StudioGameplayCoordinator(
                     entityLosingIcons = loadedIcons.losing,
                     entityWinningIcons = loadedIcons.winning,
                     dialoguePortraitBitmaps = portraitBmps,
+                    dialogueBubbleBitmap = bubbleBmp,
                     currentScreen = StudioScreen.Gameplay
                 )
             }
@@ -699,6 +709,13 @@ internal class StudioGameplayCoordinator(
             } else {
                 st.dialoguePortraitBitmaps
             }
+            val bubbleBmp = if (st.dialogueBubbleBitmap == null && st.snapshot.dialogue.activeAtStart && st.snapshot.dialogue.bubble != null) {
+                withContext(Dispatchers.IO) {
+                    bitmapLoader.loadDialogueBubbleBitmap(st.snapshot.dialogue.bubble, tier)
+                }
+            } else {
+                st.dialogueBubbleBitmap
+            }
 
             NativeEngineBridge.nativeRestartGameplay()
             val gpRaw = NativeEngineBridge.nativeSetGameplayDebug(
@@ -714,7 +731,8 @@ internal class StudioGameplayCoordinator(
                 it.copy(
                     compiledBitmaps = restoredMap,
                     compiledBitmapsByIndex = compiledByIndex,
-                    dialoguePortraitBitmaps = portraitBmps
+                    dialoguePortraitBitmaps = portraitBmps,
+                    dialogueBubbleBitmap = bubbleBmp
                 )
             }
         }
@@ -816,6 +834,7 @@ internal class StudioGameplayCoordinator(
             val nextSnap = res.snapshot ?: uiState.value.snapshot
             val bitmapsToFree = uiState.value.compiledBitmaps.values.toList()
             val portraitBitmapsToFree = uiState.value.dialoguePortraitBitmaps.values.toList()
+            val bubbleBitmapToFree = uiState.value.dialogueBubbleBitmap
             withContext(Dispatchers.Main) {
                 gameplayFrameState.reset()
             }
@@ -824,7 +843,8 @@ internal class StudioGameplayCoordinator(
                 it.copy(
                     compiledBitmaps = emptyMap(),
                     compiledBitmapsByIndex = emptyList(),
-                    dialoguePortraitBitmaps = emptyMap()
+                    dialoguePortraitBitmaps = emptyMap(),
+                    dialogueBubbleBitmap = null
                 )
             }
             clearRecycleState(recycleImmediately = true)
@@ -834,6 +854,7 @@ internal class StudioGameplayCoordinator(
             for (bmp in portraitBitmapsToFree) {
                 recycleLoadedEntityBitmap(bmp)
             }
+            bubbleBitmapToFree?.let { recycleLoadedEntityBitmap(it) }
             val restoredEditorBitmaps = bitmapLoader.loadEditorEntityBitmaps(
                 nextSnap.stageEntities,
                 uiState.value.selectedTier

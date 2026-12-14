@@ -282,6 +282,41 @@ pub struct DialoguePortraitSnapshotJson {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DialogueBubbleAnimSnapshotJson {
+    pub name: String,
+    pub idle_name: String,
+    pub loop_name: Option<String>,
+    pub idle_offset_x: f32,
+    pub idle_offset_y: f32,
+    pub loop_offset_x: f32,
+    pub loop_offset_y: f32,
+    pub fps: f32,
+    pub looped: bool,
+    pub idle_frames: Vec<SparrowFrameJson>,
+    pub loop_frames: Vec<SparrowFrameJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueBubbleSnapshotJson {
+    pub image_stem: Option<String>,
+    pub image_path: Option<String>,
+    pub xml_name: Option<String>,
+    pub config_name: Option<String>,
+    pub position_x: f32,
+    pub position_y: f32,
+    pub text_offset_x: f32,
+    pub text_offset_y: f32,
+    pub scale: f32,
+    pub flip_x: bool,
+    pub no_antialiasing: bool,
+    pub source_format: String,
+    pub default_frame: Option<SparrowFrameJson>,
+    pub animations: Vec<DialogueBubbleAnimSnapshotJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DialogueConfigSnapshotJson {
     pub enabled: bool,
     pub skip_allowed: bool,
@@ -291,6 +326,7 @@ pub struct DialogueConfigSnapshotJson {
     pub active_at_start: bool,
     pub lines: Vec<DialogueLineSnapshotJson>,
     pub portraits: Vec<DialoguePortraitSnapshotJson>,
+    pub bubble: Option<DialogueBubbleSnapshotJson>,
 }
 
 #[derive(Serialize)]
@@ -1369,6 +1405,143 @@ impl EngineSession {
             })
             .collect();
 
+        let bubble = dlg.bubble.as_ref().map(|b| {
+            let animations: Vec<DialogueBubbleAnimSnapshotJson> = if !b.animations.is_empty() {
+                b.animations
+                    .iter()
+                    .map(|anim| {
+                        let idle_frames = b
+                            .atlas
+                            .as_ref()
+                            .map(|atlas| {
+                                resolve_portrait_frames_by_prefix(atlas, &anim.idle_name)
+                                    .into_iter()
+                                    .map(sparrow_frame_to_json)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let loop_frames = b
+                            .atlas
+                            .as_ref()
+                            .and_then(|atlas| {
+                                anim.loop_name.as_deref().map(|q| {
+                                    resolve_portrait_frames_by_prefix(atlas, q)
+                                        .into_iter()
+                                        .map(sparrow_frame_to_json)
+                                        .collect()
+                                })
+                            })
+                            .unwrap_or_default();
+                        DialogueBubbleAnimSnapshotJson {
+                            name: anim.name.clone(),
+                            idle_name: anim.idle_name.clone(),
+                            loop_name: anim.loop_name.clone(),
+                            idle_offset_x: anim.idle_offsets[0],
+                            idle_offset_y: anim.idle_offsets[1],
+                            loop_offset_x: anim.loop_offsets[0],
+                            loop_offset_y: anim.loop_offsets[1],
+                            fps: anim.fps,
+                            looped: anim.looped,
+                            idle_frames,
+                            loop_frames,
+                        }
+                    })
+                    .collect()
+            } else if let Some(atlas) = b.atlas.as_ref() {
+                let mut keys: Vec<&String> = atlas.animations.keys().collect();
+                keys.sort();
+                keys.into_iter()
+                    .filter_map(|k| {
+                        let anim_set = atlas.animations.get(k)?;
+                        let frames: Vec<SparrowFrameJson> =
+                            anim_set.frames.iter().map(sparrow_frame_to_json).collect();
+                        Some(DialogueBubbleAnimSnapshotJson {
+                            name: k.clone(),
+                            idle_name: k.clone(),
+                            loop_name: None,
+                            idle_offset_x: 0.0,
+                            idle_offset_y: 0.0,
+                            loop_offset_x: 0.0,
+                            loop_offset_y: 0.0,
+                            fps: anim_set.fps.clamp(1.0, 60.0),
+                            looped: anim_set.looped,
+                            idle_frames: frames,
+                            loop_frames: Vec::new(),
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            let default_frame = animations
+                .iter()
+                .find(|a| {
+                    let low = a.name.to_ascii_lowercase();
+                    low == "normal" || low.contains("idle") || low.contains("loop")
+                })
+                .and_then(|a| a.loop_frames.first().or_else(|| a.idle_frames.first()))
+                .or_else(|| {
+                    animations
+                        .iter()
+                        .find_map(|a| a.loop_frames.first().or_else(|| a.idle_frames.first()))
+                })
+                .map(|f| SparrowFrameJson {
+                    found: f.found,
+                    raw_name: f.raw_name.clone(),
+                    x: f.x,
+                    y: f.y,
+                    width: f.width,
+                    height: f.height,
+                    frame_x: f.frame_x,
+                    frame_y: f.frame_y,
+                    frame_width: f.frame_width,
+                    frame_height: f.frame_height,
+                    rotated: f.rotated,
+                    page_index: f.page_index,
+                })
+                .or_else(|| {
+                    b.atlas.as_ref().and_then(|atlas| {
+                        atlas
+                            .animations
+                            .values()
+                            .next()
+                            .and_then(|anim| anim.frames.first())
+                            .map(sparrow_frame_to_json)
+                    })
+                });
+
+            DialogueBubbleSnapshotJson {
+                image_stem: b.image_stem.clone(),
+                image_path: b
+                    .image_path
+                    .as_ref()
+                    .map(|path| path.to_string_lossy().into_owned()),
+                xml_name: b
+                    .xml_path
+                    .as_ref()
+                    .and_then(|path| path.file_name())
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string),
+                config_name: b
+                    .config_path
+                    .as_ref()
+                    .and_then(|path| path.file_name())
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string),
+                position_x: b.position[0],
+                position_y: b.position[1],
+                text_offset_x: b.text_offsets[0],
+                text_offset_y: b.text_offsets[1],
+                scale: b.scale,
+                flip_x: b.flip_x,
+                no_antialiasing: b.no_antialiasing,
+                source_format: b.source_format.clone(),
+                default_frame,
+                animations,
+            }
+        });
+
         let dialogue = DialogueConfigSnapshotJson {
             enabled: dlg.enabled,
             skip_allowed: dlg.skip_allowed,
@@ -1394,6 +1567,7 @@ impl EngineSession {
                 })
                 .collect(),
             portraits,
+            bubble,
         };
 
         let vids = &self.project.videos;

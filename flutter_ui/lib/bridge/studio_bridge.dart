@@ -238,6 +238,18 @@ class StudioBridge extends ChangeNotifier {
   Future<void> importDialoguePortraitXml(String portraitId) =>
       _invokeAndApply('importDialoguePortraitXml', {'portraitId': portraitId});
 
+  Future<void> importDialogueBubbleConfig() =>
+      _invokeAndApply('importDialogueBubbleConfig');
+
+  Future<void> importDialogueBubblePng() =>
+      _invokeAndApply('importDialogueBubblePng');
+
+  Future<void> importDialogueBubbleXml() =>
+      _invokeAndApply('importDialogueBubbleXml');
+
+  Future<void> clearDialogueBubble() =>
+      _invokeAndApply('clearDialogueBubble');
+
   // --- Audio / Semanas / Escenas ---
 
   Future<void> pickAudioForTrack(int slotIndex) =>
@@ -272,14 +284,19 @@ class StudioBridge extends ChangeNotifier {
   Future<void> addWeekSong({
     required String title,
     required bool copyStageFromActive,
+    String? targetScreen,
   }) =>
       _invokeAndApply('addWeekSong', {
         'title': title,
         'copyStageFromActive': copyStageFromActive,
+        if (targetScreen != null) 'targetScreen': targetScreen,
       });
 
-  Future<void> selectWeekSong(int songIndex) =>
-      _invokeAndApply('selectWeekSong', {'songIndex': songIndex});
+  Future<void> selectWeekSong(int songIndex, {String? targetScreen}) =>
+      _invokeAndApply('selectWeekSong', {
+        'songIndex': songIndex,
+        if (targetScreen != null) 'targetScreen': targetScreen,
+      });
 
   Future<void> renameWeekSong(int songIndex, String newTitle) =>
       _invokeAndApply('renameWeekSong', {

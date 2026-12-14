@@ -209,6 +209,8 @@ internal class StudioEditorDelegate(
 
     fun removeDialoguePortrait(portraitId: String) = chartAudio.removeDialoguePortrait(portraitId)
 
+    fun clearDialogueBubble() = chartAudio.clearDialogueBubble()
+
     fun removeAudioTrack(slot: Int) = chartAudio.removeAudioTrack(slot)
 
     fun updateAudioTrackConfig(slot: Int, gain: Float, muted: Boolean, duckOnMiss: Boolean) =
@@ -376,10 +378,16 @@ internal class StudioEditorDelegate(
 
     fun renameWeek(weekName: String) = weekScenes.renameWeek(weekName)
 
-    fun addWeekSong(title: String, copyStageFromActive: Boolean) =
-        weekScenes.addWeekSong(title, copyStageFromActive)
+    fun addWeekSong(
+        title: String,
+        copyStageFromActive: Boolean,
+        targetScreen: com.funkyanvil.mobile.StudioScreen? = null
+    ) = weekScenes.addWeekSong(title, copyStageFromActive, targetScreen)
 
-    fun selectWeekSong(songIndex: Int) = weekScenes.selectWeekSong(songIndex)
+    fun selectWeekSong(
+        songIndex: Int,
+        targetScreen: com.funkyanvil.mobile.StudioScreen? = null
+    ) = weekScenes.selectWeekSong(songIndex, targetScreen)
 
     fun renameWeekSong(songIndex: Int, newTitle: String) = weekScenes.renameWeekSong(songIndex, newTitle)
 

@@ -1,13 +1,15 @@
 //! Archivo: engine/crates/pulse_android/src/session/editor_ops/dialogue_ops.rs
 //! Propósito: Operaciones de edición e importación/exportación de diálogos pre-canción
 //! en `EngineSession`: importa archivos Psych Engine (`.json`), V-Slice (`.json`),
-//! Codename Engine (`.xml`), así como retratos de personaje (`.json`/`.xml` + `.png` + Sparrow `.xml`),
-//! preservando retratos ya configurados al reemplazar líneas del diálogo.
+//! Codename Engine (`.xml`), retratos de personaje y burbujas de diálogo personalizadas
+//! (`.json`/`.xml` + `.png`/`.webp` + Sparrow `.xml`), preservando retratos y burbuja al
+//! reemplazar líneas del diálogo.
 
 use crate::session::{EngineSession, friendly_import_name};
 use pulse_core::project::dialogue::{
-    DialogueConfig, DialogueLine, DialoguePortraitAsset, DialogueSide, humanize_speaker_name,
-    parse_dialogue_portrait_str, sanitize_dialogue_portrait_id,
+    DialogueBubbleAsset, DialogueConfig, DialogueLine, DialoguePortraitAsset, DialogueSide,
+    humanize_speaker_name, parse_dialogue_bubble_str, parse_dialogue_portrait_str,
+    sanitize_dialogue_portrait_id,
 };
 use pulse_core::sparrow::SparrowAtlas;
 use pulse_core::{export_psych_dialogue_json, normalize_dialogue_box_state, parse_dialogue_str};
@@ -74,6 +76,30 @@ impl EngineSession {
         parsed.id
     }
 
+    fn apply_parsed_bubble(&mut self, mut parsed: DialogueBubbleAsset, config_name: String) {
+        parsed.config_path = Some(PathBuf::from(config_name));
+        if let Some(existing) = self.project.dialogue.bubble.as_mut() {
+            if parsed.image_stem.is_some() {
+                existing.image_stem = parsed.image_stem;
+            }
+            existing.config_path = parsed.config_path;
+            existing.position = parsed.position;
+            existing.text_offsets = parsed.text_offsets;
+            existing.scale = parsed.scale;
+            existing.flip_x = parsed.flip_x;
+            existing.no_antialiasing = parsed.no_antialiasing;
+            existing.source_format = parsed.source_format;
+            existing.animations = parsed.animations;
+            existing.sanitize();
+        } else {
+            parsed.sanitize();
+            self.project.dialogue.bubble = Some(parsed);
+        }
+        self.project.dialogue.sanitize();
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+    }
+
     pub fn import_dialogue(&mut self, path: PathBuf) -> String {
         match std::fs::read_to_string(&path) {
             Ok(raw) => match parse_dialogue_str(&raw) {
@@ -81,8 +107,10 @@ impl EngineSession {
                     let count = cfg.lines.len();
                     let display_name = friendly_import_name(&path);
                     let existing_portraits = self.project.dialogue.portraits.clone();
+                    let existing_bubble = self.project.dialogue.bubble.clone();
                     cfg.source_name = Some(display_name.clone());
                     cfg.portraits = existing_portraits;
+                    cfg.bubble = existing_bubble;
                     cfg.sanitize();
                     self.project.dialogue = cfg;
                     self.invalidate_compiled_bundle();
@@ -113,6 +141,20 @@ impl EngineSession {
                         return self.ok_response(format!(
                             "Personaje de diálogo '{}' ({} · {} animaciones) importado desde '{}'. Adjunta ahora su .png y .xml en Retratos.",
                             saved_id, fmt_label, anim_count, display_name
+                        ));
+                    }
+                    if let Ok(parsed_bubble) = parse_dialogue_bubble_str(&raw) {
+                        let display_name = friendly_import_name(&path);
+                        let fmt_label = match parsed_bubble.source_format.as_str() {
+                            "codename" => "Codename XML",
+                            "vslice" => "V-Slice Box",
+                            _ => "Psych Engine",
+                        };
+                        let anim_count = parsed_bubble.animations.len();
+                        self.apply_parsed_bubble(parsed_bubble, display_name.clone());
+                        return self.ok_response(format!(
+                            "Burbuja de diálogo ({} · {} animaciones) importada desde '{}'. Adjunta su .png y .xml en Burbuja.",
+                            fmt_label, anim_count, display_name
                         ));
                     }
                     self.err_response(format!("Diálogo inválido: {}", dlg_err))
@@ -279,6 +321,115 @@ impl EngineSession {
         self.ok_response(format!("Retrato '{}' eliminado", removed.id))
     }
 
+    /// Importa un descriptor `.json` / `.xml` de burbuja de diálogo (Psych `speech_bubble.json`,
+    /// V-Slice `dialogue/boxes/*.json` o Codename `<dialoguebox>`).
+    pub fn import_dialogue_bubble_config(&mut self, path: PathBuf) -> String {
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => return self.err_response(format!("No se pudo leer la burbuja: {}", e)),
+        };
+        let parsed = match parse_dialogue_bubble_str(&raw) {
+            Ok(b) => b,
+            Err(e) => return self.err_response(e),
+        };
+        let anim_count = parsed.animations.len();
+        let fmt_label = match parsed.source_format.as_str() {
+            "codename" => "Codename XML",
+            "vslice" => "V-Slice Box",
+            _ => "Psych JSON",
+        };
+        let config_name = friendly_import_name(&path);
+        self.apply_parsed_bubble(parsed, config_name);
+        self.ok_response(format!(
+            "Configuración de burbuja importada ({} · {} anims)",
+            fmt_label, anim_count
+        ))
+    }
+
+    /// Importa y adopta el spritesheet `.png` / `.webp` de la burbuja de diálogo.
+    pub fn import_dialogue_bubble_png(&mut self, path: PathBuf) -> String {
+        if !path.is_file() {
+            return self.err_response("Imagen de burbuja no encontrada");
+        }
+        let dest = match self.adopt_permanent_asset(&path, "dialogue", "dlg_bubble") {
+            Ok(p) => p,
+            Err(e) => return self.err_response(e),
+        };
+
+        let stem = path_stem_hint(&path);
+        let mut old_image: Option<PathBuf> = None;
+        if let Some(existing) = self.project.dialogue.bubble.as_mut() {
+            old_image = existing.image_path.replace(dest);
+            if existing.image_stem.is_none() {
+                existing.image_stem = Some(stem);
+            }
+            existing.sanitize();
+        } else {
+            let mut created = DialogueBubbleAsset {
+                image_stem: Some(stem),
+                image_path: Some(dest),
+                ..DialogueBubbleAsset::default()
+            };
+            created.sanitize();
+            self.project.dialogue.bubble = Some(created);
+        }
+
+        self.project.dialogue.sanitize();
+        self.remove_managed_asset_if_unreferenced(old_image.as_deref());
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response("Spritesheet de burbuja cargado")
+    }
+
+    /// Importa el atlas Sparrow `.xml` de la burbuja de diálogo.
+    pub fn import_dialogue_bubble_xml(&mut self, path: PathBuf) -> String {
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => return self.err_response(format!("No se pudo leer el XML de la burbuja: {}", e)),
+        };
+        let atlas = match SparrowAtlas::from_xml_str(&raw) {
+            Ok(a) => a,
+            Err(e) => return self.err_response(format!("XML Sparrow de burbuja inválido: {}", e)),
+        };
+        let xml_name = friendly_import_name(&path);
+        let anim_count = atlas.animations.len();
+        let frame_count: usize = atlas.animations.values().map(|a| a.frames.len()).sum();
+
+        if let Some(existing) = self.project.dialogue.bubble.as_mut() {
+            existing.xml_path = Some(PathBuf::from(&xml_name));
+            existing.atlas = Some(atlas);
+            existing.sanitize();
+        } else {
+            let mut created = DialogueBubbleAsset {
+                image_stem: Some(path_stem_hint(&path)),
+                xml_path: Some(PathBuf::from(&xml_name)),
+                atlas: Some(atlas),
+                ..DialogueBubbleAsset::default()
+            };
+            created.sanitize();
+            self.project.dialogue.bubble = Some(created);
+        }
+
+        self.project.dialogue.sanitize();
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response(format!(
+            "Atlas XML '{}' cargado para la burbuja ({} anims · {} frames)",
+            xml_name, anim_count, frame_count
+        ))
+    }
+
+    /// Elimina la burbuja personalizada del diálogo actual y vuelve al cuadro nativo.
+    pub fn clear_dialogue_bubble(&mut self) -> String {
+        let old_bubble = self.project.dialogue.bubble.take();
+        if let Some(b) = old_bubble {
+            self.remove_managed_asset_if_unreferenced(b.image_path.as_deref());
+        }
+        self.invalidate_compiled_bundle();
+        self.save_active_project_now();
+        self.ok_response("Burbuja personalizada eliminada")
+    }
+
     pub fn export_dialogue_json(&self) -> String {
         export_psych_dialogue_json(&self.project.dialogue)
     }
@@ -382,9 +533,13 @@ impl EngineSession {
 
     pub fn clear_dialogue(&mut self) -> String {
         let old_portraits = std::mem::take(&mut self.project.dialogue.portraits);
+        let old_bubble = self.project.dialogue.bubble.take();
         self.project.dialogue = DialogueConfig::default();
         for p in &old_portraits {
             self.remove_managed_asset_if_unreferenced(p.image_path.as_deref());
+        }
+        if let Some(b) = old_bubble {
+            self.remove_managed_asset_if_unreferenced(b.image_path.as_deref());
         }
         self.invalidate_compiled_bundle();
         self.save_active_project_now();

@@ -420,6 +420,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeDialoguePortrait(portraitId: String) = editorDelegate.removeDialoguePortrait(portraitId)
 
+    fun clearDialogueBubble() = editorDelegate.clearDialogueBubble()
+
     fun clearIntroVideo() = editorDelegate.clearIntroVideo()
 
     fun updateIntroVideoSettings(
@@ -670,10 +672,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun renameWeek(weekName: String) = editorDelegate.renameWeek(weekName)
 
-    fun addWeekSong(title: String, copyStageFromActive: Boolean) =
-        editorDelegate.addWeekSong(title, copyStageFromActive)
+    fun addWeekSong(
+        title: String,
+        copyStageFromActive: Boolean,
+        targetScreen: StudioScreen? = null
+    ) = editorDelegate.addWeekSong(title, copyStageFromActive, targetScreen)
 
-    fun selectWeekSong(songIndex: Int) = editorDelegate.selectWeekSong(songIndex)
+    fun selectWeekSong(songIndex: Int, targetScreen: StudioScreen? = null) =
+        editorDelegate.selectWeekSong(songIndex, targetScreen)
 
     fun renameWeekSong(songIndex: Int, newTitle: String) =
         editorDelegate.renameWeekSong(songIndex, newTitle)

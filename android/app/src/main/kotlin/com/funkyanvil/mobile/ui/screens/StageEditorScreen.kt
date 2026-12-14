@@ -139,14 +139,18 @@ fun StageEditorScreen(
     onSelectScene: (Int) -> Unit = {},
     onAddScene: (name: String, copyFromIndex: Int) -> Unit = { _, _ -> },
     onRenameScene: (sceneIndex: Int, newName: String) -> Unit = { _, _ -> },
-    onDeleteScene: (Int) -> Unit = {}
+    onDeleteScene: (Int) -> Unit = {},
+    onSelectWeekSong: (Int) -> Unit = {},
+    onAddWeekSong: (title: String, copyStageFromActive: Boolean) -> Unit = { _, _ -> }
 ) {
     val entities = snapshot.stageEntities
     val stageCamera = snapshot.stageCamera
     val scenes = snapshot.scenes
+    val songs = snapshot.songs
+    val activeSongIndex = snapshot.activeSongIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0))
     val activeSceneIndex = snapshot.activeSceneIndex.coerceIn(0, (scenes.size - 1).coerceAtLeast(0))
     val activeSceneName = scenes.getOrNull(activeSceneIndex)?.name ?: "Escena 1"
-    val activeSongTitle = snapshot.songs.getOrNull(snapshot.activeSongIndex)?.title ?: snapshot.chart.title
+    val activeSongTitle = songs.getOrNull(activeSongIndex)?.title ?: snapshot.chart.title
     val isCameraSelected = selectedEntityId == CAMERA_SELECTION_ID
     val selected = remember(entities, selectedEntityId, isCameraSelected) {
         if (isCameraSelected) null else (entities.find { it.id == selectedEntityId } ?: entities.firstOrNull())
@@ -158,6 +162,9 @@ fun StageEditorScreen(
     var pendingDeleteEntity by remember { mutableStateOf<StageEntitySnapshot?>(null) }
     var confirmClearScene by remember { mutableStateOf(false) }
     var addSceneCopyFrom by remember { mutableStateOf<Int?>(null) }
+    var showAddFullSongSceneDialog by remember { mutableStateOf(false) }
+    var newFullSongTitleDraft by remember { mutableStateOf("") }
+    var newFullSongCopyStage by remember { mutableStateOf(true) }
     var newSceneNameDraft by remember { mutableStateOf("") }
     var renameSceneDraft by remember { mutableStateOf<String?>(null) }
     var confirmDeleteActiveScene by remember { mutableStateOf(false) }
@@ -213,12 +220,40 @@ fun StageEditorScreen(
                     tint = StudioColors.AccentAmber,
                     modifier = Modifier.size(16.dp)
                 )
-                Text(
-                    text = "$activeSongTitle · Escena ${activeSceneIndex + 1}/${scenes.size.coerceAtLeast(1)}:",
-                    color = StudioColors.TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (songs.size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        songs.forEach { song ->
+                            val isSongAct = song.index == activeSongIndex
+                            Surface(
+                                modifier = Modifier.clickable { onSelectWeekSong(song.index) },
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (isSongAct) StudioColors.AccentEmerald.copy(alpha = 0.2f) else StudioColors.BgCard,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSongAct) StudioColors.AccentEmerald else StudioColors.BorderSubtle
+                                )
+                            ) {
+                                Text(
+                                    text = "${song.index + 1}. ${song.title}",
+                                    color = if (isSongAct) StudioColors.AccentEmerald else StudioColors.TextMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSongAct) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "$activeSongTitle · Escena ${activeSceneIndex + 1}/${scenes.size.coerceAtLeast(1)}:",
+                        color = StudioColors.TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -313,6 +348,22 @@ fun StageEditorScreen(
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Copiar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        newFullSongTitleDraft = "Escena / Canción ${songs.size + 1}"
+                        newFullSongCopyStage = true
+                        showAddFullSongSceneDialog = true
+                    },
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.AccentEmerald,
+                        contentColor = Color(0xFF041A11)
+                    )
+                ) {
+                    Icon(Icons.Rounded.LibraryAdd, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("+ Canción / Chart", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -451,18 +502,25 @@ fun StageEditorScreen(
             containerColor = StudioColors.BgPanel,
             title = {
                 Text(
-                    text = if (copyIdx >= 0) "Copiar escena actual" else "Nueva escena desde cero",
+                    text = if (copyIdx >= 0) "Copiar sub-escena visual" else "Nueva sub-escena visual",
                     color = StudioColors.TextPrimary,
                     fontSize = 15.sp
                 )
             },
             text = {
-                OutlinedTextField(
-                    value = newSceneNameDraft,
-                    onValueChange = { newSceneNameDraft = it },
-                    singleLine = true,
-                    label = { Text("Nombre de la escena", fontSize = 11.sp) }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Las sub-escenas visuales comparten la misma música y chart de \"$activeSongTitle\" (ideales para cambios en vivo con setStageScene).",
+                        color = StudioColors.TextMuted,
+                        fontSize = 11.sp
+                    )
+                    OutlinedTextField(
+                        value = newSceneNameDraft,
+                        onValueChange = { newSceneNameDraft = it },
+                        singleLine = true,
+                        label = { Text("Nombre de la sub-escena", fontSize = 11.sp) }
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -477,6 +535,74 @@ fun StageEditorScreen(
             },
             dismissButton = {
                 OutlinedButton(onClick = { addSceneCopyFrom = null }) {
+                    Text("Cancelar", color = StudioColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+        )
+    }
+
+    if (showAddFullSongSceneDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddFullSongSceneDialog = false },
+            containerColor = StudioColors.BgPanel,
+            title = {
+                Text(
+                    text = "Nueva Escena Completa (Chart + Música)",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 15.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Crea una nueva canción en tu Semana con su propio Chart aparte, su propio mezclador de Audio (1-3 pistas) y su Escenario 1.",
+                        color = StudioColors.TextMuted,
+                        fontSize = 11.5.sp
+                    )
+                    OutlinedTextField(
+                        value = newFullSongTitleDraft,
+                        onValueChange = { newFullSongTitleDraft = it },
+                        singleLine = true,
+                        label = { Text("Nombre de la nueva canción / escena", fontSize = 11.sp) }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { newFullSongCopyStage = !newFullSongCopyStage },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Heredar personajes y fondo actuales",
+                            color = StudioColors.TextPrimary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = newFullSongCopyStage,
+                            onCheckedChange = { newFullSongCopyStage = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanTitle = newFullSongTitleDraft.trim()
+                            .ifBlank { "Canción ${songs.size + 1}" }
+                        showAddFullSongSceneDialog = false
+                        onAddWeekSong(cleanTitle, newFullSongCopyStage)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.AccentEmerald,
+                        contentColor = Color(0xFF041A11)
+                    )
+                ) {
+                    Text("Crear con Chart + Audio propios", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showAddFullSongSceneDialog = false }) {
                     Text("Cancelar", color = StudioColors.TextPrimary, fontSize = 12.sp)
                 }
             }

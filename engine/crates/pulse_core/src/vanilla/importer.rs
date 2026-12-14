@@ -315,6 +315,9 @@ pub fn import_project_vanilla_mod(
     for portrait in &mut proj.dialogue.portraits {
         remap_imported_rel_path(&mut portrait.image_path, &staging_dir)?;
     }
+    if let Some(bubble) = proj.dialogue.bubble.as_mut() {
+        remap_imported_rel_path(&mut bubble.image_path, &staging_dir)?;
+    }
     proj.dialogue.sanitize();
 
     remap_imported_rel_path(&mut proj.note_splash.raw_image_path, &staging_dir)?;
@@ -385,6 +388,9 @@ pub fn import_project_vanilla_mod(
         for portrait in &mut song.dialogue.portraits {
             remap_imported_rel_path(&mut portrait.image_path, &staging_dir)?;
         }
+        if let Some(bubble) = song.dialogue.bubble.as_mut() {
+            remap_imported_rel_path(&mut bubble.image_path, &staging_dir)?;
+        }
         song.dialogue.sanitize();
     }
 
@@ -419,6 +425,9 @@ pub fn import_project_vanilla_mod(
     for portrait in &mut proj.dialogue.portraits {
         swap_prefix(&mut portrait.image_path);
     }
+    if let Some(bubble) = proj.dialogue.bubble.as_mut() {
+        swap_prefix(&mut bubble.image_path);
+    }
     for song in &mut proj.songs {
         for track in &mut song.audio_tracks {
             swap_prefix(&mut track.file_path);
@@ -439,6 +448,9 @@ pub fn import_project_vanilla_mod(
         }
         for portrait in &mut song.dialogue.portraits {
             swap_prefix(&mut portrait.image_path);
+        }
+        if let Some(bubble) = song.dialogue.bubble.as_mut() {
+            swap_prefix(&mut bubble.image_path);
         }
     }
     swap_prefix(&mut proj.note_splash.raw_image_path);

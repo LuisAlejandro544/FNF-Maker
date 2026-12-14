@@ -408,6 +408,100 @@ class DialoguePortraitDto {
   }
 }
 
+class DialogueBubbleAnimDto {
+  const DialogueBubbleAnimDto({
+    required this.name,
+    required this.idleName,
+    required this.loopName,
+    required this.fps,
+    required this.looped,
+    required this.idleFrames,
+    required this.loopFrames,
+  });
+
+  final String name;
+  final String idleName;
+  final String? loopName;
+  final double fps;
+  final bool looped;
+  final int idleFrames;
+  final int loopFrames;
+
+  factory DialogueBubbleAnimDto.fromJson(Map<String, dynamic> json) {
+    return DialogueBubbleAnimDto(
+      name: (json['name'] as String?) ?? 'normal',
+      idleName: (json['idleName'] as String?) ?? '',
+      loopName: json['loopName'] as String?,
+      fps: (json['fps'] as num?)?.toDouble() ?? 24.0,
+      looped: (json['looped'] as bool?) ?? true,
+      idleFrames: (json['idleFrames'] as num?)?.toInt() ?? 0,
+      loopFrames: (json['loopFrames'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class DialogueBubbleDto {
+  const DialogueBubbleDto({
+    required this.imageStem,
+    required this.hasImage,
+    required this.xmlName,
+    required this.configName,
+    required this.positionX,
+    required this.positionY,
+    required this.textOffsetX,
+    required this.textOffsetY,
+    required this.scale,
+    required this.flipX,
+    required this.noAntialiasing,
+    required this.sourceFormat,
+    required this.animationCount,
+    required this.frameCount,
+    required this.animations,
+  });
+
+  final String? imageStem;
+  final bool hasImage;
+  final String? xmlName;
+  final String? configName;
+  final double positionX;
+  final double positionY;
+  final double textOffsetX;
+  final double textOffsetY;
+  final double scale;
+  final bool flipX;
+  final bool noAntialiasing;
+  final String sourceFormat;
+  final int animationCount;
+  final int frameCount;
+  final List<DialogueBubbleAnimDto> animations;
+
+  factory DialogueBubbleDto.fromJson(Map<String, dynamic> json) {
+    final rawAnims = json['animations'] as List<dynamic>? ?? const [];
+    final parsedAnims = rawAnims
+        .whereType<Map<String, dynamic>>()
+        .map(DialogueBubbleAnimDto.fromJson)
+        .toList(growable: false);
+    return DialogueBubbleDto(
+      imageStem: json['imageStem'] as String?,
+      hasImage: (json['hasImage'] as bool?) ?? false,
+      xmlName: json['xmlName'] as String?,
+      configName: json['configName'] as String?,
+      positionX: (json['positionX'] as num?)?.toDouble() ?? 0.0,
+      positionY: (json['positionY'] as num?)?.toDouble() ?? 0.0,
+      textOffsetX: (json['textOffsetX'] as num?)?.toDouble() ?? 0.0,
+      textOffsetY: (json['textOffsetY'] as num?)?.toDouble() ?? 0.0,
+      scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
+      flipX: (json['flipX'] as bool?) ?? false,
+      noAntialiasing: (json['noAntialiasing'] as bool?) ?? false,
+      sourceFormat: (json['sourceFormat'] as String?) ?? 'psych_bubble',
+      animationCount:
+          (json['animationCount'] as num?)?.toInt() ?? parsedAnims.length,
+      frameCount: (json['frameCount'] as num?)?.toInt() ?? 0,
+      animations: parsedAnims,
+    );
+  }
+}
+
 class DialogueConfigDto {
   const DialogueConfigDto({
     required this.enabled,
@@ -418,6 +512,7 @@ class DialogueConfigDto {
     required this.activeAtStart,
     required this.lines,
     required this.portraits,
+    this.bubble,
   });
 
   final bool enabled;
@@ -428,6 +523,7 @@ class DialogueConfigDto {
   final bool activeAtStart;
   final List<DialogueLineDto> lines;
   final List<DialoguePortraitDto> portraits;
+  final DialogueBubbleDto? bubble;
 
   factory DialogueConfigDto.empty() {
     return const DialogueConfigDto(
@@ -439,12 +535,14 @@ class DialogueConfigDto {
       activeAtStart: false,
       lines: [],
       portraits: [],
+      bubble: null,
     );
   }
 
   factory DialogueConfigDto.fromJson(Map<String, dynamic> json) {
     final rawLines = json['lines'] as List<dynamic>? ?? const [];
     final rawPortraits = json['portraits'] as List<dynamic>? ?? const [];
+    final rawBubble = json['bubble'];
     return DialogueConfigDto(
       enabled: (json['enabled'] as bool?) ?? false,
       skipAllowed: (json['skipAllowed'] as bool?) ?? true,
@@ -460,6 +558,9 @@ class DialogueConfigDto {
           .whereType<Map<String, dynamic>>()
           .map(DialoguePortraitDto.fromJson)
           .toList(growable: false),
+      bubble: rawBubble is Map<String, dynamic>
+          ? DialogueBubbleDto.fromJson(rawBubble)
+          : null,
     );
   }
 }

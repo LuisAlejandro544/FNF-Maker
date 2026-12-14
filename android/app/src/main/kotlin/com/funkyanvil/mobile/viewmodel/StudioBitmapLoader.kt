@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.funkyanvil.mobile.CountdownStepSnapshot
 import com.funkyanvil.mobile.DeviceTier
+import com.funkyanvil.mobile.DialogueBubbleSnapshot
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.IconSheetSliceItem
 import com.funkyanvil.mobile.LoadedEntityBitmap
@@ -382,6 +383,15 @@ internal class StudioBitmapLoader {
             }
         }
         return out
+    }
+
+    fun loadDialogueBubbleBitmap(
+        bubble: DialogueBubbleSnapshot?,
+        tier: DeviceTier
+    ): LoadedEntityBitmap? {
+        val path = bubble?.imagePath ?: return null
+        val cap = if (tier == DeviceTier.LowRam32Bit) 1536 else 2560
+        return decodeEntityBitmapWithOrigDims(path, path, maxDecodeSide = cap)
     }
 
     fun loadCompiledEntityBitmaps(

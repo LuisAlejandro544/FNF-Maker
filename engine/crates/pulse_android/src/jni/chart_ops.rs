@@ -381,3 +381,53 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRemov
     to_jstr(&mut env, &json)
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialogueBubbleConfig<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_bubble_config(p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialogueBubblePng<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_bubble_png(p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeImportDialogueBubbleXml<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    path: JString<'local>,
+) -> JString<'local> {
+    let p = PathBuf::from(read_str(&mut env, &path));
+    let json = session().lock().import_dialogue_bubble_xml(p);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeClearDialogueBubble<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().clear_dialogue_bubble();
+    to_jstr(&mut env, &json)
+}
+

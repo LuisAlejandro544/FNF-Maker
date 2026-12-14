@@ -1,7 +1,7 @@
 // Archivo: flutter_ui/lib/widgets/week_songs_panel.dart
 // Propósito: Panel dedicado en Flutter para administrar la lista de canciones de la Semana
-// (`WeekSong`): renombrar Semana, crear canciones (heredando escenario o desde cero),
-// reordenar, activar, editar Chart y lanzar la Semana completa en gameplay.
+// (`WeekSong`): renombrar Semana, crear canciones (con su propio Chart, Audio y Escena 1),
+// abrir directamente su Música/Chart/Escenario en 1 toque, reordenar y lanzar la Semana.
 
 import 'package:material_ui/material_ui.dart';
 import '../models/studio_models.dart';
@@ -17,19 +17,23 @@ class WeekSongsPanel extends StatelessWidget {
     required this.onRenameSong,
     required this.onMoveSong,
     required this.onDeleteSong,
-    required this.onOpenChart,
+    required this.onOpenChartForSong,
+    required this.onOpenAudioForSong,
+    required this.onOpenStageForSong,
     required this.onPlaySong,
     required this.onPlayWeek,
   });
 
   final StudioProjectPayload payload;
   final ValueChanged<String> onRenameWeek;
-  final void Function(String title, bool copyStageFromActive) onAddSong;
+  final void Function(String title, bool copyStageFromActive, String? targetScreen) onAddSong;
   final ValueChanged<int> onSelectSong;
   final void Function(int index, String newTitle) onRenameSong;
   final void Function(int fromIndex, int toIndex) onMoveSong;
   final ValueChanged<int> onDeleteSong;
-  final VoidCallback onOpenChart;
+  final ValueChanged<int> onOpenChartForSong;
+  final ValueChanged<int> onOpenAudioForSong;
+  final ValueChanged<int> onOpenStageForSong;
   final ValueChanged<int> onPlaySong;
   final VoidCallback onPlayWeek;
 
@@ -92,7 +96,7 @@ class WeekSongsPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$count ${count == 1 ? "canción" : "canciones"} en la Semana · Cada canción conserva su música, chart y múltiples escenas',
+                      '$count ${count == 1 ? "canción" : "canciones"} en la Semana · Cada canción tiene su propio Chart, pistas de Audio y múltiples Escenas',
                       style: const TextStyle(
                         color: StudioColors.textSecondary,
                         fontSize: 12,
@@ -130,7 +134,7 @@ class WeekSongsPanel extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text(
-                  'Agregar Canción',
+                  'Agregar Canción / Escena Completa',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                 ),
               ),
@@ -233,7 +237,7 @@ class WeekSongsPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${song.bpm.toStringAsFixed(0)} BPM · ${song.trackCount} pistas · ${song.sceneCount} ${song.sceneCount == 1 ? "escena" : "escenas"} · ${song.noteCount} notas · $durLabel',
+                      '${song.bpm.toStringAsFixed(0)} BPM · ${song.trackCount}/3 pistas · ${song.sceneCount} ${song.sceneCount == 1 ? "escena" : "escenas"} · ${song.noteCount} notas · $durLabel',
                       style: const TextStyle(color: StudioColors.textSecondary, fontSize: 12),
                     ),
                   ],
@@ -257,28 +261,38 @@ class WeekSongsPanel extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              if (!active)
-                OutlinedButton.icon(
-                  onPressed: () => onSelectSong(song.index),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: StudioColors.emeraldBright,
-                    side: const BorderSide(color: StudioColors.emerald),
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              OutlinedButton.icon(
+                onPressed: () => onOpenAudioForSong(song.index),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: StudioColors.emeraldBright,
+                  side: BorderSide(
+                    color: active ? StudioColors.emerald : StudioColors.emerald.withValues(alpha: 0.6),
                   ),
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-                  label: const Text('Editar Audio / Escenas', style: TextStyle(fontSize: 12)),
-                )
-              else
-                OutlinedButton.icon(
-                  onPressed: onOpenChart,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: StudioColors.cyan,
-                    side: BorderSide(color: StudioColors.cyan.withValues(alpha: 0.7)),
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                  ),
-                  icon: const Icon(Icons.tune_rounded, size: 16),
-                  label: const Text('Abrir Chart', style: TextStyle(fontSize: 12)),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                 ),
+                icon: const Icon(Icons.graphic_eq_rounded, size: 16),
+                label: Text('Música (${song.trackCount}/3)', style: const TextStyle(fontSize: 12)),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => onOpenChartForSong(song.index),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: StudioColors.cyan,
+                  side: BorderSide(color: StudioColors.cyan.withValues(alpha: 0.7)),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: Text('Chart (${song.noteCount})', style: const TextStyle(fontSize: 12)),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => onOpenStageForSong(song.index),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: StudioColors.amber,
+                  side: BorderSide(color: StudioColors.amber.withValues(alpha: 0.65)),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                ),
+                icon: const Icon(Icons.layers_rounded, size: 15),
+                label: Text('Escenario (${song.sceneCount})', style: const TextStyle(fontSize: 12)),
+              ),
               OutlinedButton.icon(
                 onPressed: () => onPlaySong(song.index),
                 style: OutlinedButton.styleFrom(
@@ -287,7 +301,7 @@ class WeekSongsPanel extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                 ),
                 icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                label: const Text('Jugar Canción', style: TextStyle(fontSize: 12)),
+                label: const Text('Jugar', style: TextStyle(fontSize: 12)),
               ),
               OutlinedButton.icon(
                 onPressed: () => _showTextDialog(
@@ -331,7 +345,12 @@ class WeekSongsPanel extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('Nueva Canción de la Semana'),
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          title: const Text(
+            'Nueva Canción (Chart + Audio + Escena)',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,9 +360,10 @@ class WeekSongsPanel extends StatelessWidget {
                 decoration: const InputDecoration(
                   labelText: 'Título de la canción',
                   border: OutlineInputBorder(),
+                  isDense: true,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 value: copyStage,
@@ -352,8 +372,8 @@ class WeekSongsPanel extends StatelessWidget {
                 title: const Text('Heredar escenario actual', style: TextStyle(fontSize: 13)),
                 subtitle: Text(
                   copyStage
-                      ? 'Mantiene los personajes y fondo actuales como Escena 1.'
-                      : 'Inicia la canción con un escenario limpio desde cero.',
+                      ? 'Copia personajes y fondo actuales como Escena 1 con Chart y Audio nuevos.'
+                      : 'Inicia desde cero con Chart vacío, Audio limpio y Escena 1 en blanco.',
                   style: const TextStyle(fontSize: 11, color: StudioColors.textSecondary),
                 ),
               ),
@@ -361,19 +381,41 @@ class WeekSongsPanel extends StatelessWidget {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancelar')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: StudioColors.emerald),
+            OutlinedButton.icon(
               onPressed: () {
                 final clean = controller.text.trim();
                 Navigator.of(ctx).pop();
-                onAddSong(clean.isEmpty ? 'Canción ${payload.songs.length + 1}' : clean, copyStage);
+                onAddSong(
+                  clean.isEmpty ? 'Canción ${payload.songs.length + 1}' : clean,
+                  copyStage,
+                  'chart',
+                );
               },
-              child: const Text('Crear Canción'),
+              icon: const Icon(Icons.tune_rounded, size: 15),
+              label: const Text('Crear y Abrir Chart'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: StudioColors.emerald,
+                foregroundColor: const Color(0xFF041A11),
+              ),
+              onPressed: () {
+                final clean = controller.text.trim();
+                Navigator.of(ctx).pop();
+                onAddSong(
+                  clean.isEmpty ? 'Canción ${payload.songs.length + 1}' : clean,
+                  copyStage,
+                  null,
+                );
+              },
+              icon: const Icon(Icons.graphic_eq_rounded, size: 15),
+              label: const Text('Crear y Poner Música', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
       ),
     );
+    controller.dispose();
   }
 
   Future<void> _confirmDeleteSong(BuildContext context, WeekSongSummary song) async {
@@ -410,12 +452,15 @@ Future<void> _showTextDialog({
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       title: Text(title),
       content: TextField(
         controller: controller,
         decoration: InputDecoration(
           hintText: hint,
           border: const OutlineInputBorder(),
+          isDense: true,
         ),
       ),
       actions: [
@@ -432,6 +477,7 @@ Future<void> _showTextDialog({
       ],
     ),
   );
+  controller.dispose();
 }
 
 class _EmptyCard extends StatelessWidget {

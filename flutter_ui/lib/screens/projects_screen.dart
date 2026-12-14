@@ -37,51 +37,89 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
 
     final bool? confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Crear Nuevo Proyecto',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-        ),
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre del Mod',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: authorController,
-                decoration: const InputDecoration(
-                  labelText: 'Autor',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
+      builder: (ctx) {
+        final Size size = MediaQuery.sizeOf(ctx);
+        final double kb = MediaQuery.viewInsetsOf(ctx).bottom;
+        final double availH = size.height - kb;
+        final bool compactHeight = availH < 360 || size.height < 480;
+
+        final Widget nameField = TextField(
+          controller: nameController,
+          decoration: const InputDecoration(
+            labelText: 'Nombre del Mod',
+            border: OutlineInputBorder(),
+            isDense: true,
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
+        );
+        final Widget authorField = TextField(
+          controller: authorController,
+          decoration: const InputDecoration(
+            labelText: 'Autor',
+            border: OutlineInputBorder(),
+            isDense: true,
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: StudioColors.cyan,
-              foregroundColor: const Color(0xFF041A1E),
+        );
+
+        return AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          titlePadding: EdgeInsets.fromLTRB(
+            20,
+            compactHeight ? 12 : 18,
+            20,
+            compactHeight ? 6 : 10,
+          ),
+          contentPadding: EdgeInsets.fromLTRB(
+            20,
+            compactHeight ? 4 : 8,
+            20,
+            compactHeight ? 6 : 12,
+          ),
+          actionsPadding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            compactHeight ? 8 : 12,
+          ),
+          title: const Text(
+            'Crear Nuevo Proyecto',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          content: SizedBox(
+            width: compactHeight ? 480 : 360,
+            child: compactHeight
+                ? Row(
+                    children: [
+                      Expanded(flex: 3, child: nameField),
+                      const SizedBox(width: 10),
+                      Expanded(flex: 2, child: authorField),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      nameField,
+                      const SizedBox(height: 10),
+                      authorField,
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancelar'),
             ),
-            child: const Text('Crear', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
-      ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: StudioColors.cyan,
+                foregroundColor: const Color(0xFF041A1E),
+              ),
+              child: const Text('Crear', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        );
+      },
     );
 
     if (confirmed == true) {

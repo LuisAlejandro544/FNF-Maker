@@ -65,8 +65,11 @@ class _DialoguePortraitsDialogState extends State<DialoguePortraitsDialog> {
   @override
   Widget build(BuildContext context) {
     final Size screenSize = MediaQuery.sizeOf(context);
-    final double dialogW = (screenSize.width * 0.90).clamp(460.0, 920.0);
-    final double dialogH = (screenSize.height * 0.88).clamp(360.0, 620.0);
+    final double viewBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final double safeAvailW = (screenSize.width - 28).clamp(260.0, 960.0);
+    final double safeAvailH = (screenSize.height - viewBottom - 20).clamp(180.0, 640.0);
+    final double dialogW = (screenSize.width * 0.90).clamp(280.0, safeAvailW);
+    final double dialogH = (screenSize.height * 0.88).clamp(180.0, safeAvailH);
 
     return AnimatedBuilder(
       animation: widget.bridge,

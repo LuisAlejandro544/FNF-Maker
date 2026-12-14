@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../bridge/studio_bridge.dart';
 import '../../models/chart_models.dart';
 import '../../theme/studio_theme.dart';
+import 'dialogue_bubble_dialog.dart';
 import 'dialogue_portraits_dialog.dart';
 
 class _SideOption {
@@ -120,11 +121,22 @@ class _DialogueEditorDialogState extends State<DialogueEditorDialog> {
     );
   }
 
+  Future<void> _openBubbleDialog() async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => DialogueBubbleDialog(bridge: widget.bridge),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Size screenSize = MediaQuery.sizeOf(context);
-    final double dialogW = (screenSize.width * 0.94).clamp(520.0, 980.0);
-    final double dialogH = (screenSize.height * 0.92).clamp(380.0, 660.0);
+    final double viewBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final double safeAvailW = (screenSize.width - 28).clamp(280.0, 980.0);
+    final double safeAvailH = (screenSize.height - viewBottom - 20).clamp(180.0, 660.0);
+    final double dialogW = (screenSize.width * 0.94).clamp(280.0, safeAvailW);
+    final double dialogH = (screenSize.height * 0.92).clamp(180.0, safeAvailH);
 
     return AnimatedBuilder(
       animation: widget.bridge,
@@ -372,6 +384,41 @@ class _DialogueEditorDialogState extends State<DialogueEditorDialog> {
                                 icon: const Icon(Icons.face_rounded, size: 14),
                                 label: Text(
                                   'Retratos (${dialogue.portraits.length})',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              height: 30,
+                              child: OutlinedButton.icon(
+                                onPressed: _openBubbleDialog,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: dialogue.bubble != null
+                                      ? StudioColors.orange
+                                      : StudioColors.textPrimary,
+                                  side: BorderSide(
+                                    color: dialogue.bubble != null
+                                        ? StudioColors.orange
+                                            .withValues(alpha: 0.7)
+                                        : StudioColors.borderStrong,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.chat_bubble_rounded,
+                                  size: 14,
+                                ),
+                                label: Text(
+                                  dialogue.bubble != null
+                                      ? 'Burbuja ✓'
+                                      : 'Burbuja',
                                   maxLines: 1,
                                   softWrap: false,
                                   style: const TextStyle(

@@ -112,6 +112,37 @@ data class DialoguePortraitSnapshot(
     val animations: List<DialoguePortraitAnimSnapshot> = emptyList()
 )
 
+data class DialogueBubbleAnimSnapshot(
+    val name: String = "normal",
+    val idleName: String = "",
+    val loopName: String? = null,
+    val idleOffsetX: Float = 0f,
+    val idleOffsetY: Float = 0f,
+    val loopOffsetX: Float = 0f,
+    val loopOffsetY: Float = 0f,
+    val fps: Float = 24f,
+    val looped: Boolean = true,
+    val idleFrames: List<SparrowFrameInfo> = emptyList(),
+    val loopFrames: List<SparrowFrameInfo> = emptyList()
+)
+
+data class DialogueBubbleSnapshot(
+    val imageStem: String? = null,
+    val imagePath: String? = null,
+    val xmlName: String? = null,
+    val configName: String? = null,
+    val positionX: Float = 0f,
+    val positionY: Float = 0f,
+    val textOffsetX: Float = 0f,
+    val textOffsetY: Float = 0f,
+    val scale: Float = 1f,
+    val flipX: Boolean = false,
+    val noAntialiasing: Boolean = false,
+    val sourceFormat: String = "psych",
+    val defaultFrame: SparrowFrameInfo? = null,
+    val animations: List<DialogueBubbleAnimSnapshot> = emptyList()
+)
+
 data class DialogueConfigSnapshot(
     val enabled: Boolean = false,
     val skipAllowed: Boolean = true,
@@ -120,5 +151,6 @@ data class DialogueConfigSnapshot(
     val sourceName: String? = null,
     val activeAtStart: Boolean = false,
     val lines: List<DialogueLineSnapshot> = emptyList(),
-    val portraits: List<DialoguePortraitSnapshot> = emptyList()
+    val portraits: List<DialoguePortraitSnapshot> = emptyList(),
+    val bubble: DialogueBubbleSnapshot? = null
 )

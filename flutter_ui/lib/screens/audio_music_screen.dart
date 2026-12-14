@@ -70,15 +70,31 @@ class _AudioMusicScreenState extends State<AudioMusicScreen> {
                 _AudioWorkspaceTab.weekSongs => WeekSongsPanel(
                     payload: payload,
                     onRenameWeek: widget.bridge.renameWeek,
-                    onAddSong: (title, copyStage) => widget.bridge.addWeekSong(
+                    onAddSong: (title, copyStage, targetScreen) => widget.bridge.addWeekSong(
                       title: title,
                       copyStageFromActive: copyStage,
+                      targetScreen: targetScreen,
                     ),
                     onSelectSong: widget.bridge.selectWeekSong,
                     onRenameSong: widget.bridge.renameWeekSong,
                     onMoveSong: widget.bridge.moveWeekSong,
                     onDeleteSong: widget.bridge.deleteWeekSong,
-                    onOpenChart: widget.bridge.openChartForActiveSong,
+                    onOpenChartForSong: (idx) => widget.bridge.selectWeekSong(
+                      idx,
+                      targetScreen: 'chart',
+                    ),
+                    onOpenAudioForSong: (idx) async {
+                      if (idx != payload.activeSongIndex) {
+                        await widget.bridge.selectWeekSong(idx);
+                      }
+                      if (mounted) {
+                        setState(() => _tab = _AudioWorkspaceTab.mixer);
+                      }
+                    },
+                    onOpenStageForSong: (idx) => widget.bridge.selectWeekSong(
+                      idx,
+                      targetScreen: 'stage',
+                    ),
                     onPlaySong: (idx) async {
                       if (idx != payload.activeSongIndex) {
                         await widget.bridge.selectWeekSong(idx);
@@ -93,6 +109,16 @@ class _AudioMusicScreenState extends State<AudioMusicScreen> {
                       name: name,
                       copyFromIndex: copyFrom,
                     ),
+                    onAddFullSongScene: (title, copyStage, targetScreen) =>
+                        widget.bridge.addWeekSong(
+                      title: title,
+                      copyStageFromActive: copyStage,
+                      targetScreen: targetScreen,
+                    ),
+                    onSelectSong: widget.bridge.selectWeekSong,
+                    onOpenActiveAudio: () =>
+                        setState(() => _tab = _AudioWorkspaceTab.mixer),
+                    onOpenActiveChart: widget.bridge.openChartForActiveSong,
                     onSelectScene: widget.bridge.selectSongScene,
                     onRenameScene: widget.bridge.renameSongScene,
                     onDeleteScene: widget.bridge.deleteSongScene,
@@ -404,6 +430,33 @@ class _AudioMusicScreenState extends State<AudioMusicScreen> {
               ),
               const SizedBox(width: 6),
             ],
+            const SizedBox(width: 4),
+            OutlinedButton.icon(
+              onPressed: () => widget.bridge.addWeekSong(
+                title: 'Canción ${payload.songs.length + 1}',
+                copyStageFromActive: true,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: StudioColors.cyan,
+                side: BorderSide(color: StudioColors.cyan.withValues(alpha: 0.6)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 15),
+              label: const Text('+ Nueva Canción', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: widget.bridge.openChartForActiveSong,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: StudioColors.amber,
+                side: BorderSide(color: StudioColors.amber.withValues(alpha: 0.6)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(Icons.tune_rounded, size: 15),
+              label: const Text('Ir al Chart', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ),
           ],
         ),
       ),

@@ -560,6 +560,62 @@ object StudioJsonParser {
                 )
             }
         }
+        val bubbleObj = dlgObj.optJSONObject("bubble")
+        val bubble = if (bubbleObj != null) {
+            val animsArr = bubbleObj.optJSONArray("animations") ?: JSONArray()
+            val anims = buildList(animsArr.length()) {
+                for (j in 0 until animsArr.length()) {
+                    val a = animsArr.optJSONObject(j) ?: continue
+                    val idleArr = a.optJSONArray("idleFrames") ?: JSONArray()
+                    val idleFrames = buildList(idleArr.length()) {
+                        for (k in 0 until idleArr.length()) {
+                            val f = idleArr.optJSONObject(k) ?: continue
+                            add(parseSparrowFrameObject(f))
+                        }
+                    }
+                    val loopArr = a.optJSONArray("loopFrames") ?: JSONArray()
+                    val loopFrames = buildList(loopArr.length()) {
+                        for (k in 0 until loopArr.length()) {
+                            val f = loopArr.optJSONObject(k) ?: continue
+                            add(parseSparrowFrameObject(f))
+                        }
+                    }
+                    add(
+                        DialogueBubbleAnimSnapshot(
+                            name = a.optString("name", "normal"),
+                            idleName = a.optString("idleName", ""),
+                            loopName = optNullableString(a, "loopName"),
+                            idleOffsetX = a.optDouble("idleOffsetX", 0.0).toFloat(),
+                            idleOffsetY = a.optDouble("idleOffsetY", 0.0).toFloat(),
+                            loopOffsetX = a.optDouble("loopOffsetX", 0.0).toFloat(),
+                            loopOffsetY = a.optDouble("loopOffsetY", 0.0).toFloat(),
+                            fps = a.optDouble("fps", 24.0).toFloat().coerceIn(1f, 60f),
+                            looped = a.optBoolean("looped", true),
+                            idleFrames = idleFrames,
+                            loopFrames = loopFrames
+                        )
+                    )
+                }
+            }
+            DialogueBubbleSnapshot(
+                imageStem = optNullableString(bubbleObj, "imageStem"),
+                imagePath = optNullableString(bubbleObj, "imagePath"),
+                xmlName = optNullableString(bubbleObj, "xmlName"),
+                configName = optNullableString(bubbleObj, "configName"),
+                positionX = bubbleObj.optDouble("positionX", 0.0).toFloat(),
+                positionY = bubbleObj.optDouble("positionY", 0.0).toFloat(),
+                textOffsetX = bubbleObj.optDouble("textOffsetX", 0.0).toFloat(),
+                textOffsetY = bubbleObj.optDouble("textOffsetY", 0.0).toFloat(),
+                scale = bubbleObj.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 6f),
+                flipX = bubbleObj.optBoolean("flipX", false),
+                noAntialiasing = bubbleObj.optBoolean("noAntialiasing", false),
+                sourceFormat = bubbleObj.optString("sourceFormat", "psych"),
+                defaultFrame = bubbleObj.optJSONObject("defaultFrame")?.let { parseSparrowFrameObject(it) },
+                animations = anims
+            )
+        } else {
+            null
+        }
         return DialogueConfigSnapshot(
             enabled = dlgObj.optBoolean("enabled", false),
             skipAllowed = dlgObj.optBoolean("skipAllowed", true),
@@ -568,7 +624,8 @@ object StudioJsonParser {
             sourceName = optNullableString(dlgObj, "sourceName"),
             activeAtStart = dlgObj.optBoolean("activeAtStart", false),
             lines = lines,
-            portraits = portraits
+            portraits = portraits,
+            bubble = bubble
         )
     }
 

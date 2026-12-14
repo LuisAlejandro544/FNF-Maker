@@ -71,15 +71,33 @@ pub struct WeekSong {
 }
 
 impl WeekSong {
-    /// Crea una nueva canción vacía lista para configurar desde cero.
+    /// Crea una nueva canción vacía lista para configurar desde cero: incluye 4 secciones
+    /// iniciales limpias (sin notas) para que el Editor de Chart quede usable al instante.
     pub fn new_blank(id: impl Into<String>, title: impl Into<String>, inherit_stage: Option<&StageScene>) -> Self {
         let clean_title = title.into();
         let mut chart = ChartData::bundled_demo_chart();
         chart.title = clean_title.clone();
+        chart.bpm = 120.0;
+        chart.speed = 1.8;
         chart.notes.clear();
         chart.events.clear();
-        chart.sections.clear();
+        let step_ms = (60_000.0 / chart.bpm) / 4.0;
+        chart.sections = (0..4_usize)
+            .map(|sec| crate::chart::ChartSection {
+                index: sec,
+                start_ms: (sec as f64) * 16.0 * step_ms,
+                length_in_steps: 16,
+                must_hit_section: sec % 2 == 1,
+                bpm: chart.bpm,
+                change_bpm: false,
+                alt_anim: false,
+                gf_section: false,
+                camera_slot: None,
+            })
+            .collect();
         chart.recompute_stats();
+        let empty_duration = 4.0 * 16.0 * step_ms;
+        chart.stats.duration_ms = empty_duration;
 
         let base_stage = inherit_stage.cloned().unwrap_or_default();
         let scene_id = format!("scene_{}", current_epoch_ms());
@@ -642,5 +660,21 @@ mod tests {
         assert_eq!(scenes.len(), 1);
         assert_eq!(scenes[0].stage.entities.len(), 1);
         assert_eq!(scenes[0].stage.entities[0].id, "custom_actor");
+    }
+
+    #[test]
+    fn new_song_creates_isolated_editable_chart_and_clean_audio_tracks() {
+        let mut proj = ModProject::new_demo();
+        proj.audio_tracks[0].file_path = Some(PathBuf::from("/tmp/cancion1_inst.ogg"));
+        proj.sync_active_song_from_fields();
+
+        let idx = proj.add_song("Escena Independiente 2", Some(0));
+        assert_eq!(idx, 1);
+        assert_eq!(proj.chart.title, "Escena Independiente 2");
+        assert!(proj.chart.notes.is_empty());
+        assert_eq!(proj.chart.sections.len(), 4);
+        assert_eq!(proj.songs[1].active_audio_count(), 0);
+        assert!(!proj.songs[0].chart.notes.is_empty());
+        assert_eq!(proj.songs[0].active_audio_count(), 1);
     }
 }

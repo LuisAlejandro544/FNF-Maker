@@ -43,16 +43,18 @@ Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.1.0`, namesp
 
 ## Fase 5 — Semanas Multi-Canción, Múltiples Escenas y Rediseño Progresivo en Flutter `3.50.3` (`v1.1.0` — En Progreso)
 
-- [x] **Semanas Multi-Canción (`WeekSong` en `ModProject.songs`)**:
-  - Gestión completa de múltiples canciones en una Semana (`week_ops.rs` + `WeekScenesEditorDelegate.kt`): crear, activar para edición, duplicar, reordenar y eliminar canciones manteniendo charts, pistas de audio, diálogos, videos `.mp4`, scripts y escenas independientes.
+- [x] **Semanas Multi-Canción (`WeekSong` en `ModProject.songs`) y Escenas Completas**:
+  - Gestión completa de múltiples canciones/escenas completas en una Semana (`WeekSong::new_blank`, `week_ops.rs` + `WeekScenesEditorDelegate.kt`): cada nueva escena completa crea automáticamente su propio chart limpio, pistas de audio independientes y Escena 1 en blanco, con navegación directa hacia Chart, Música o Escenario.
   - Modo **`Jugar Canción`** (canción individual) y **`Jugar Semana`** (progresión continua desde canción 1 hasta N mediante **`Siguiente Canción (X/N)`** en Resultados con puntuación y fallos acumulados).
-- [x] **Múltiples Escenas por Canción (`SongStageScene`) y Cambio de Escenario en Vivo**:
+- [x] **Múltiples Sub-escenas por Canción (`SongStageScene`) y Cambio de Escenario en Vivo**:
   - Creación desde cero en blanco (`StageScene::blank()`), copia/duplicación, renombrado, cambio activo y eliminación de escenas por canción tanto desde la barra superior compacta de `StageEditorScreen` como desde Flutter.
   - Eventos de chart (`"Change Scene"` / `"Cambiar Escena"` / `"Set Stage Scene"` / `"Stage Scene"`) y script API **`setStageScene(target)`** (Lua/TS/JS) conectados con **`HotCompileManifest` v10** (claves aisladas `sc_{hash:08x}__{entity_id}`) y **`BFGP` v2 (`masks` bit `14`)** para intercambiar escenarios al instante sin recargar texturas.
   - **`CURRENT_DEV_API_VERSION = 3`** y empaquetado portátil **Vanilla `.mod`** completo para Semanas y Multi-Escenas.
+- [x] **Burbujas de Diálogo Personalizadas (`DialogueBubbleAsset`)**:
+  - Soporte multi-motor (**Psych `speech_bubble.json`**, **V-Slice `boxes/*.json`**, **Codename `<dialoguebox>`/`.xml`**) + `.png`/`.webp` + atlas Sparrow `.xml` con animación `open -> loop` en `GameplayDialogueOverlay.kt`, diálogo `DialogueBubbleDialog` en Flutter y empaquetado Vanilla `.mod`.
 - [x] **Módulos UI en Flutter `3.50.3` / Dart `3.14.3` (Add-to-App `/flutter_ui`)**:
   - Integración híbrida en Gradle (`android/flutter_settings.gradle`) y host `StudioFlutterHost.kt` (`FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel("com.funkyanvil.mobile/studio")` con canal a 60 Hz `pushChartPlayhead`).
-  - Rediseño completo en `flutter_ui/` de **`HubScreen`**, **`ChartScreen`** (DAW 8 carriles + `#` cues + hilo 60 Hz), **`DialogueEditorDialog` + `DialoguePortraitsDialog`** (barra `Wrap` sin recortes), **`AudioMusicScreen`** (pestañas `Audio`, `Semana (N)` y `Escenas (M)`), **`ProjectsScreen`**, **`BootLoadingScreen`**, **`ProjectLoadingScreen`**, **`HotCompileScreen`** y **`AudioAdaptScreen`**, con `flutter pub get`, `flutter analyze` y `flutter test` integrados en GitHub Actions Debug y Release.
+  - Rediseño completo en `flutter_ui/` de **`HubScreen`**, **`ChartScreen`** (DAW 8 carriles + `#` cues + hilo 60 Hz), **`DialogueEditorDialog` + `DialoguePortraitsDialog` + `DialogueBubbleDialog`** (barra `Wrap` sin recortes y tolerante a teclado apaisado), **`AudioMusicScreen`** (pestañas `Audio`, `Semana (N)` y `Escenas (M)`), **`ProjectsScreen`**, **`BootLoadingScreen`**, **`ProjectLoadingScreen`**, **`HotCompileScreen`** (**animación vectorial de martillo golpeando yunque** `ForgeHammerAnvilCanvas`) y **`AudioAdaptScreen`**, con pruebas reales en `sdk/ts` y `flutter test` integradas en GitHub Actions Debug y Release.
 - [ ] **Migración Gradual de Editores y Popups Restantes al Estándar Flutter**:
   - Migrar progresivamente en futuros hitos `SpriteLabScreen`, `StageEditorScreen`, `ScriptStudioScreen` y los modales nativos restantes hacia `/flutter_ui` manteniendo intacto el rendimiento nativo de `GameplayScreen` (Vulkan 1.1+ / OpenGL ES 3.0→2.0 / Canvas 2D) y el motor Rust.
 - [ ] **Iconos Adaptativos y Banner Horizontal Actualizados**:

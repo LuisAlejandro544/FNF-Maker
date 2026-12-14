@@ -10,7 +10,9 @@ import 'package:funkyanvil_studio_ui/bridge/studio_bridge.dart';
 import 'package:funkyanvil_studio_ui/main.dart';
 import 'package:funkyanvil_studio_ui/models/chart_timeline_models.dart';
 import 'package:funkyanvil_studio_ui/models/studio_models.dart';
+import 'package:funkyanvil_studio_ui/widgets/dialogue/dialogue_bubble_dialog.dart';
 import 'package:funkyanvil_studio_ui/widgets/dialogue/dialogue_editor_dialog.dart';
+import 'package:funkyanvil_studio_ui/widgets/forge_anvil_visual.dart';
 
 void main() {
   test('StudioProjectPayload parsea correctamente Semana, Canciones, Escenas y Pistas', () {
@@ -1211,6 +1213,248 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     expect(recordedCalls.any((c) => c.method == 'applyNoteSplashImport'), isTrue);
     expect(recordedCalls.any((c) => c.method == 'dismissArrowSkinDialog'), isTrue);
+  });
+
+  test('DialogueConfigDto parsea burbujas personalizadas y estados open/loop', () {
+    const bubbleJson = '''
+    {
+      "activeRoute": "chart",
+      "snapshot": {
+        "id": "proj_bubble",
+        "name": "Mod Burbuja",
+        "dialogue": {
+          "enabled": true,
+          "skipAllowed": true,
+          "boxStyle": "angry",
+          "activeAtStart": true,
+          "lines": [],
+          "portraits": [],
+          "bubble": {
+            "imageStem": "speech_bubble",
+            "hasImage": true,
+            "xmlName": "speech_bubble.xml",
+            "configName": "speech_bubble.json",
+            "positionX": 50.0,
+            "positionY": 430.0,
+            "textOffsetX": 90.0,
+            "textOffsetY": 42.0,
+            "scale": 1.1,
+            "flipX": false,
+            "noAntialiasing": true,
+            "sourceFormat": "psych_bubble",
+            "animationCount": 2,
+            "frameCount": 12,
+            "animations": [
+              {
+                "name": "normal",
+                "idleName": "Speech Bubble Normal Open",
+                "loopName": "speech bubble normal",
+                "fps": 24.0,
+                "looped": true,
+                "idleFrames": 4,
+                "loopFrames": 2
+              },
+              {
+                "name": "angry",
+                "idleName": "speech bubble loud open",
+                "loopName": "AHH speech bubble",
+                "fps": 24.0,
+                "looped": true,
+                "idleFrames": 4,
+                "loopFrames": 2
+              }
+            ]
+          }
+        }
+      }
+    }
+    ''';
+
+    final payload = StudioProjectPayload.fromEnvelopeJson(bubbleJson);
+    final bubble = payload.dialogue.bubble;
+    expect(bubble, isNotNull);
+    expect(bubble!.imageStem, 'speech_bubble');
+    expect(bubble.hasImage, isTrue);
+    expect(bubble.sourceFormat, 'psych_bubble');
+    expect(bubble.noAntialiasing, isTrue);
+    expect(bubble.textOffsetX, closeTo(90.0, 0.01));
+    expect(bubble.animations.length, 2);
+    expect(bubble.animations.last.name, 'angry');
+    expect(bubble.animations.last.loopFrames, 2);
+  });
+
+  testWidgets('ProjectsScreen sin overflow en landscape con teclado, HotCompile animado, Burbujas y Semana/Escenas', (tester) async {
+    tester.view.physicalSize = const Size(800, 460);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 220.0);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    final recordedCalls = <MethodCall>[];
+    const channel = MethodChannel('com.funkyanvil.mobile/studio');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      recordedCalls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final bridge = StudioBridge(channel: channel);
+    addTearDown(bridge.dispose);
+
+    Future<void> pushSnapshotJson(String jsonStr) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('pushSnapshot', jsonStr)),
+        (_) {},
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tester.pumpWidget(FunkyAnvilFlutterApp(bridge: bridge));
+
+    // 1. ProjectsScreen en landscape con viewInsets (simulando teclado abierto)
+    await pushSnapshotJson('''
+    {
+      "activeRoute": "projects",
+      "appVersion": "1.1.0",
+      "isLobbyMode": true,
+      "projects": []
+    }
+    ''');
+    await tester.tap(find.text('Nuevo Proyecto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Crear Nuevo Proyecto'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+
+    // 2. HotCompileScreen con animación martillo y yunque
+    tester.view.resetViewInsets();
+    await pushSnapshotJson('''
+    {
+      "activeRoute": "hot_compile",
+      "hotCompile": {
+        "tierLabel": "64-bit Pro",
+        "active": true,
+        "progress": 0.55,
+        "phase": "Forjando texturas...",
+        "detail": "2 sprites optimizados"
+      }
+    }
+    ''');
+    expect(find.byType(ForgeHammerAnvilCanvas), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('55%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 3. ChartScreen -> Diálogos -> Burbuja personalizada
+    await pushSnapshotJson('''
+    {
+      "activeRoute": "chart",
+      "snapshot": {
+        "id": "proj_b",
+        "name": "Mod Burbuja",
+        "chart": { "title": "Tema 1", "bpm": 120.0, "speed": 2.0 },
+        "dialogue": {
+          "enabled": true,
+          "skipAllowed": true,
+          "boxStyle": "normal",
+          "activeAtStart": true,
+          "lines": [],
+          "portraits": [],
+          "bubble": {
+            "imageStem": "speech_bubble",
+            "hasImage": true,
+            "xmlName": "speech_bubble.xml",
+            "configName": "speech_bubble.json",
+            "positionX": 50.0,
+            "positionY": 430.0,
+            "textOffsetX": 90.0,
+            "textOffsetY": 42.0,
+            "scale": 1.0,
+            "flipX": false,
+            "noAntialiasing": false,
+            "sourceFormat": "psych_bubble",
+            "animationCount": 1,
+            "frameCount": 6,
+            "animations": [
+              {
+                "name": "normal",
+                "idleName": "Speech Bubble Normal Open",
+                "loopName": "speech bubble normal",
+                "fps": 24.0,
+                "looped": true,
+                "idleFrames": 4,
+                "loopFrames": 2
+              }
+            ]
+          }
+        },
+        "videos": { "introEnabled": false, "outroEnabled": false, "clipCount": 0 },
+        "stageCamera": { "activeCameraIndex": 0, "cameras": [] },
+        "stageEntities": []
+      }
+    }
+    ''');
+    await tester.tap(find.text('Diálogos previos (Opcional)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Burbuja ✓'), findsOneWidget);
+    await tester.tap(find.text('Burbuja ✓'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DialogueBubbleDialog), findsOneWidget);
+    expect(find.text('Burbuja de Diálogo Personalizada'), findsOneWidget);
+    expect(find.text('PSYCH ENGINE (.JSON)'), findsOneWidget);
+    await tester.tap(find.text('Quitar burbuja'));
+    await tester.pump();
+    expect(recordedCalls.any((c) => c.method == 'clearDialogueBubble'), isTrue);
+    expect(tester.takeException(), isNull);
+
+    // 4. AudioMusicScreen -> pestañas Semana y Escenas
+    await pushSnapshotJson('''
+    {
+      "activeRoute": "audio",
+      "snapshot": {
+        "id": "proj_b",
+        "name": "Mod Burbuja",
+        "weekName": "Semana 1",
+        "activeSongIndex": 0,
+        "activeSceneIndex": 0,
+        "songs": [
+          {
+            "index": 0,
+            "id": "song_1",
+            "title": "Tema 1",
+            "bpm": 120.0,
+            "speed": 2.0,
+            "noteCount": 24,
+            "trackCount": 1,
+            "sceneCount": 1,
+            "activeSceneIndex": 0,
+            "durationMs": 60000.0,
+            "isActive": true
+          }
+        ],
+        "scenes": [
+          { "index": 0, "id": "scene_1", "name": "Escena 1", "entityCount": 2, "isActive": true }
+        ],
+        "audioTracks": []
+      }
+    }
+    ''');
+    await tester.tap(find.text('Escenas (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva Escena (Chart + Música aparte)'), findsOneWidget);
+    await tester.tap(find.text('Semana (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agregar Canción / Escena Completa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

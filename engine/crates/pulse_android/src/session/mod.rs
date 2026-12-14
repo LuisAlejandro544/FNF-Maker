@@ -20,8 +20,9 @@ pub mod sprite_ops;
 pub use dto::{
     ActionResultJson, ActiveTimerState, ActiveTweenState, AudioTrackSnapshotJson,
     ChartEventJson, ChartIntroUiSnapshotJson, ChartSectionSnapshotJson, ChartSnapshotJson,
-    CompileReportJson, CountdownStepSnapshotJson, DialogueConfigSnapshotJson,
-    DialogueLineSnapshotJson, DynamicDrawableState, DynamicScriptItemJson,
+    CompileReportJson, CountdownStepSnapshotJson, DialogueBubbleAnimSnapshotJson,
+    DialogueBubbleSnapshotJson, DialogueConfigSnapshotJson, DialogueLineSnapshotJson,
+    DynamicDrawableState, DynamicScriptItemJson,
     GameplayDialogueJson, GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson,
     GameplayVideoJson, HealthBarConfigSnapshotJson, NoteSplashSnapshotJson, NoteSplashVariantJson,
     ProjectSnapshotJson, ProjectSummaryJson, ProjectVideosSnapshotJson, ScriptSnapshotJson,

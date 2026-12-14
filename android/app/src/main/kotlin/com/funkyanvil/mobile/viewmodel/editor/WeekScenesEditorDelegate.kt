@@ -21,7 +21,11 @@ internal class WeekScenesEditorDelegate(
         }
     }
 
-    fun addWeekSong(title: String, copyStageFromActive: Boolean) {
+    fun addWeekSong(
+        title: String,
+        copyStageFromActive: Boolean,
+        targetScreen: StudioScreen? = null
+    ) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.setBusy(true)
             if (helper.uiState.value.audioPreviewPlaying) {
@@ -30,10 +34,13 @@ internal class WeekScenesEditorDelegate(
             val raw = NativeEngineBridge.nativeAddWeekSong(title, copyStageFromActive)
             helper.applySceneOrSongSwitchJson(raw, stopAudioPreview = true)
             helper.setBusy(false)
+            if (targetScreen != null) {
+                helper.uiState.update { it.copy(currentScreen = targetScreen, statusBanner = null) }
+            }
         }
     }
 
-    fun selectWeekSong(songIndex: Int) {
+    fun selectWeekSong(songIndex: Int, targetScreen: StudioScreen? = null) {
         helper.scope.launch(helper.engineIoDispatcher) {
             helper.setBusy(true)
             if (helper.uiState.value.audioPreviewPlaying) {
@@ -42,6 +49,9 @@ internal class WeekScenesEditorDelegate(
             val raw = NativeEngineBridge.nativeSelectWeekSong(songIndex)
             helper.applySceneOrSongSwitchJson(raw, stopAudioPreview = true)
             helper.setBusy(false)
+            if (targetScreen != null) {
+                helper.uiState.update { it.copy(currentScreen = targetScreen, statusBanner = null) }
+            }
         }
     }
 

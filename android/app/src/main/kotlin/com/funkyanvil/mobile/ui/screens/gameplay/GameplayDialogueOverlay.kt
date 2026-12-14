@@ -1,8 +1,8 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/screens/gameplay/GameplayDialogueOverlay.kt
 // Propósito: Superposición de caja de diálogo previo a la canción en `GameplayScreen`:
-// renderiza retratos animados de Psych Engine / Codename Engine (con animaciones idle/loop,
+// renderiza retratos animados de Psych Engine / Codename Engine / V-Slice (idle/loop,
 // frames Sparrow y escala/flipX/offsets) o respaldo desde sprites compilados del escenario,
-// placa del hablante por lado, estado visual de caja (`normal`, `angry`, `thought`, `shouting`),
+// burbuja de diálogo personalizada animada desde `.json`/`.xml` + Sparrow, placa del hablante,
 // máquina de escribir y botón opcional para saltar directo a "2, 1, ¡YA!".
 
 package com.funkyanvil.mobile.ui.screens.gameplay
@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.funkyanvil.mobile.DialogueBubbleAnimSnapshot
+import com.funkyanvil.mobile.DialogueBubbleSnapshot
 import com.funkyanvil.mobile.DialoguePortraitAnimSnapshot
 import com.funkyanvil.mobile.DialoguePortraitSnapshot
 import com.funkyanvil.mobile.GameplayHudState
@@ -162,6 +164,28 @@ private fun resolveStageFallbackSprite(
     return null
 }
 
+private fun resolveBubbleAnimation(
+    bubble: DialogueBubbleSnapshot,
+    boxState: String
+): DialogueBubbleAnimSnapshot? {
+    if (bubble.animations.isEmpty()) return null
+    val state = boxState.trim().lowercase()
+    if (state.isNotEmpty()) {
+        bubble.animations.firstOrNull { it.name.equals(state, ignoreCase = true) }?.let { return it }
+        val aliases = when (state) {
+            "angry" -> listOf("angry", "loud", "mad", "furious", "scream", "shout")
+            "shouting" -> listOf("shouting", "loud", "scream", "angry", "spike")
+            "thought" -> listOf("thought", "whisper", "quiet", "sad")
+            else -> listOf("normal", "talk", "default", "idle", "open")
+        }
+        for (alias in aliases) {
+            bubble.animations.firstOrNull { it.name.lowercase().contains(alias) }?.let { return it }
+        }
+    }
+    return bubble.animations.firstOrNull { it.name.equals("normal", ignoreCase = true) }
+        ?: bubble.animations.firstOrNull()
+}
+
 @Composable
 internal fun BoxScope.GameplayDialogueOverlay(
     hud: GameplayHudState,
@@ -172,6 +196,8 @@ internal fun BoxScope.GameplayDialogueOverlay(
     defaultOpponentNormalIcon: ImageBitmap?,
     dialoguePortraits: List<DialoguePortraitSnapshot> = emptyList(),
     dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    dialogueBubble: DialogueBubbleSnapshot? = null,
+    dialogueBubbleBitmap: LoadedEntityBitmap? = null,
     stageEntities: List<StageEntitySnapshot> = emptyList(),
     compiledBitmapsByIndex: List<LoadedEntityBitmap?> = emptyList(),
     onAdvanceDialogue: () -> Unit,
@@ -283,6 +309,83 @@ internal fun BoxScope.GameplayDialogueOverlay(
     LaunchedEffect(d.lineIndex, resolvedPortrait?.first?.id) {
         entranceProgress.snapTo(0f)
         entranceProgress.animateTo(1f, animationSpec = tween(durationMillis = 190))
+    }
+
+    val validBubbleBitmap = remember(dialogueBubble, dialogueBubbleBitmap) {
+        if (dialogueBubble != null &&
+            dialogueBubbleBitmap != null &&
+            !dialogueBubbleBitmap.bitmap.asAndroidBitmap().isRecycled
+        ) {
+            dialogueBubbleBitmap
+        } else {
+            null
+        }
+    }
+    val resolvedBubbleAnim = remember(dialogueBubble, d.boxState) {
+        dialogueBubble?.let { resolveBubbleAnimation(it, d.boxState) }
+    }
+    val bubbleOpenFrames = remember(resolvedBubbleAnim, dialogueBubble?.defaultFrame) {
+        val list = resolvedBubbleAnim?.idleFrames.orEmpty()
+        if (list.isNotEmpty()) list else emptyList()
+    }
+    val bubbleLoopFrames = remember(resolvedBubbleAnim, dialogueBubble?.defaultFrame) {
+        val list = resolvedBubbleAnim?.loopFrames.orEmpty()
+        when {
+            list.isNotEmpty() -> list
+            resolvedBubbleAnim?.idleFrames?.isNotEmpty() == true -> resolvedBubbleAnim.idleFrames
+            else -> listOfNotNull(dialogueBubble?.defaultFrame)
+        }
+    }
+    var bubbleFrameInfo by remember(d.lineIndex, d.boxState, dialogueBubble?.imageStem) {
+        androidx.compose.runtime.mutableStateOf<SparrowFrameInfo?>(
+            bubbleOpenFrames.firstOrNull() ?: bubbleLoopFrames.firstOrNull() ?: dialogueBubble?.defaultFrame
+        )
+    }
+    LaunchedEffect(
+        d.lineIndex,
+        d.boxState,
+        dialogueBubble,
+        validBubbleBitmap,
+        bubbleOpenFrames.size,
+        bubbleLoopFrames.size
+    ) {
+        if (validBubbleBitmap == null || dialogueBubble == null) {
+            bubbleFrameInfo = null
+            return@LaunchedEffect
+        }
+        val fps = (resolvedBubbleAnim?.fps ?: 24f).coerceIn(1f, 60f)
+        val openDurSec = if (bubbleOpenFrames.size > 1) bubbleOpenFrames.size / fps else 0f
+        var startNs = 0L
+        while (true) {
+            var shouldStop = false
+            withFrameNanos { ns ->
+                if (startNs == 0L) startNs = ns
+                val elapsedSec = (ns - startNs) / 1_000_000_000f
+                if (openDurSec > 0f && elapsedSec < openDurSec) {
+                    val idx = (elapsedSec * fps).toInt().coerceIn(0, bubbleOpenFrames.lastIndex)
+                    bubbleFrameInfo = bubbleOpenFrames[idx]
+                } else if (bubbleLoopFrames.isNotEmpty()) {
+                    val loopElapsed = (elapsedSec - openDurSec).coerceAtLeast(0f)
+                    val rawIdx = (loopElapsed * fps).toInt().coerceAtLeast(0)
+                    val idx = if (resolvedBubbleAnim?.looped != false) {
+                        rawIdx % bubbleLoopFrames.size
+                    } else {
+                        rawIdx.coerceAtMost(bubbleLoopFrames.lastIndex)
+                    }
+                    bubbleFrameInfo = bubbleLoopFrames[idx]
+                    if (bubbleLoopFrames.size <= 1 && resolvedBubbleAnim?.looped == false) {
+                        shouldStop = true
+                    }
+                } else if (bubbleOpenFrames.isNotEmpty()) {
+                    bubbleFrameInfo = bubbleOpenFrames.last()
+                    shouldStop = true
+                } else {
+                    bubbleFrameInfo = dialogueBubble.defaultFrame
+                    shouldStop = true
+                }
+            }
+            if (shouldStop) break
+        }
     }
 
     val sideAccent = when (d.side) {
@@ -486,65 +589,201 @@ internal fun BoxScope.GameplayDialogueOverlay(
                 }
             }
 
-            // Caja principal de texto estilo visual novel / FNF
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(cornerRadius),
-                color = boxColor,
-                border = BorderStroke(2.dp, boxBorderColor)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // Caja principal de texto: burbuja personalizada Sparrow (si existe) o cuadro nativo
+            val hasCustomBubble = dialogueBubble != null && validBubbleBitmap != null
+            val customPadX = if (hasCustomBubble && dialogueBubble != null) {
+                (18f + (dialogueBubble.textOffsetX * 0.14f)).coerceIn(14f, 44f).dp
+            } else {
+                14.dp
+            }
+            val customPadY = if (hasCustomBubble && dialogueBubble != null) {
+                (14f + (dialogueBubble.textOffsetY * 0.12f)).coerceIn(12f, 32f).dp
+            } else {
+                12.dp
+            }
+
+            if (hasCustomBubble && dialogueBubble != null && validBubbleBitmap != null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (d.side != "right") {
-                        DialogueSpeakerAvatar(
-                            iconBitmap = iconBmp,
-                            speakerTitle = speakerTitle,
-                            accent = boxBorderColor,
-                            flipHorizontal = false
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        drawDialogueBubbleFrame(
+                            loaded = validBubbleBitmap,
+                            frame = bubbleFrameInfo ?: dialogueBubble.defaultFrame,
+                            flipX = dialogueBubble.flipX xor (d.side == "right"),
+                            filterQuality = if (dialogueBubble.noAntialiasing) FilterQuality.None else FilterQuality.High
                         )
                     }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = customPadX, vertical = customPadY),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = fullText.take(revealedChars.coerceIn(0, fullText.length)),
-                            color = StudioColors.TextPrimary,
-                            fontSize = if (d.boxState == "shouting") 16.sp else 14.5.sp,
-                            fontWeight = if (d.boxState == "shouting" || d.boxState == "angry") FontWeight.Bold else FontWeight.Medium,
-                            fontStyle = if (d.boxState == "thought") FontStyle.Italic else FontStyle.Normal,
-                            lineHeight = 20.sp
-                        )
+                        if (d.side != "right") {
+                            DialogueSpeakerAvatar(
+                                iconBitmap = iconBmp,
+                                speakerTitle = speakerTitle,
+                                accent = boxBorderColor,
+                                flipHorizontal = false
+                            )
+                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (isComplete) "Toca para continuar ▶" else "Toca para completar...",
-                                color = if (isComplete) boxBorderColor else StudioColors.TextMuted,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                text = fullText.take(revealedChars.coerceIn(0, fullText.length)),
+                                color = StudioColors.TextPrimary,
+                                fontSize = if (d.boxState == "shouting") 16.sp else 14.5.sp,
+                                fontWeight = if (d.boxState == "shouting" || d.boxState == "angry") FontWeight.Bold else FontWeight.Medium,
+                                fontStyle = if (d.boxState == "thought") FontStyle.Italic else FontStyle.Normal,
+                                lineHeight = 20.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = if (isComplete) "Toca para continuar ▶" else "Toca para completar...",
+                                    color = if (isComplete) boxBorderColor else StudioColors.TextMuted,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (d.side == "right") {
+                            DialogueSpeakerAvatar(
+                                iconBitmap = iconBmp,
+                                speakerTitle = speakerTitle,
+                                accent = boxBorderColor,
+                                flipHorizontal = true
                             )
                         }
                     }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(cornerRadius),
+                    color = boxColor,
+                    border = BorderStroke(2.dp, boxBorderColor)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (d.side != "right") {
+                            DialogueSpeakerAvatar(
+                                iconBitmap = iconBmp,
+                                speakerTitle = speakerTitle,
+                                accent = boxBorderColor,
+                                flipHorizontal = false
+                            )
+                        }
 
-                    if (d.side == "right") {
-                        DialogueSpeakerAvatar(
-                            iconBitmap = iconBmp,
-                            speakerTitle = speakerTitle,
-                            accent = boxBorderColor,
-                            flipHorizontal = true
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = fullText.take(revealedChars.coerceIn(0, fullText.length)),
+                                color = StudioColors.TextPrimary,
+                                fontSize = if (d.boxState == "shouting") 16.sp else 14.5.sp,
+                                fontWeight = if (d.boxState == "shouting" || d.boxState == "angry") FontWeight.Bold else FontWeight.Medium,
+                                fontStyle = if (d.boxState == "thought") FontStyle.Italic else FontStyle.Normal,
+                                lineHeight = 20.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = if (isComplete) "Toca para continuar ▶" else "Toca para completar...",
+                                    color = if (isComplete) boxBorderColor else StudioColors.TextMuted,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (d.side == "right") {
+                            DialogueSpeakerAvatar(
+                                iconBitmap = iconBmp,
+                                speakerTitle = speakerTitle,
+                                accent = boxBorderColor,
+                                flipHorizontal = true
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun DrawScope.drawDialogueBubbleFrame(
+    loaded: LoadedEntityBitmap,
+    frame: SparrowFrameInfo?,
+    flipX: Boolean,
+    filterQuality: FilterQuality
+) {
+    val bmp = loaded.bitmap
+    if (bmp.asAndroidBitmap().isRecycled) return
+    val scaleRatioX = bmp.width.toFloat() / loaded.origWidth.coerceAtLeast(1).toFloat()
+    val scaleRatioY = bmp.height.toFloat() / loaded.origHeight.coerceAtLeast(1).toFloat()
+
+    if (frame != null && frame.found && frame.width > 0 && frame.height > 0) {
+        val srcX = (frame.x * scaleRatioX).roundToInt().coerceIn(0, bmp.width - 1)
+        val srcY = (frame.y * scaleRatioY).roundToInt().coerceIn(0, bmp.height - 1)
+        val srcW = (frame.width * scaleRatioX).roundToInt().coerceIn(1, bmp.width - srcX)
+        val srcH = (frame.height * scaleRatioY).roundToInt().coerceIn(1, bmp.height - srcY)
+        val dstW = size.width.roundToInt().coerceAtLeast(2)
+        val dstH = size.height.roundToInt().coerceAtLeast(2)
+
+        withTransform({
+            if (flipX) {
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(size.width * 0.5f, size.height * 0.5f))
+            }
+            if (frame.rotated) {
+                rotate(-90f, pivot = Offset(size.width * 0.5f, size.height * 0.5f))
+            }
+        }) {
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(srcX, srcY),
+                srcSize = IntSize(srcW, srcH),
+                dstOffset = IntOffset(0, 0),
+                dstSize = IntSize(dstW, dstH),
+                alpha = 0.96f,
+                filterQuality = filterQuality
+            )
+        }
+    } else {
+        val dstW = size.width.roundToInt().coerceAtLeast(2)
+        val dstH = size.height.roundToInt().coerceAtLeast(2)
+        withTransform({
+            if (flipX) {
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(size.width * 0.5f, size.height * 0.5f))
+            }
+        }) {
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(0, 0),
+                srcSize = IntSize(bmp.width, bmp.height),
+                dstOffset = IntOffset(0, 0),
+                dstSize = IntSize(dstW, dstH),
+                alpha = 0.96f,
+                filterQuality = filterQuality
+            )
         }
     }
 }

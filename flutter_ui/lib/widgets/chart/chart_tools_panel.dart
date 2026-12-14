@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../models/chart_models.dart';
 import '../../models/chart_timeline_models.dart';
+import '../../models/studio_models.dart';
 import '../../theme/studio_theme.dart';
 
 class ChartToolsPanel extends StatelessWidget {
@@ -42,6 +43,11 @@ class ChartToolsPanel extends StatelessWidget {
     required this.onOpenCueAtPlayhead,
     required this.onAddSection,
     required this.onSelectSection,
+    this.songs = const [],
+    this.activeSongIndex = 0,
+    this.onSelectSong,
+    this.onCreateFullSongScene,
+    this.onOpenAudio,
   });
 
   final ChartSnapshotDto chart;
@@ -73,6 +79,11 @@ class ChartToolsPanel extends StatelessWidget {
   final VoidCallback onOpenCueAtPlayhead;
   final ValueChanged<bool> onAddSection;
   final void Function(int secIndex, int rowIdx) onSelectSection;
+  final List<WeekSongSummary> songs;
+  final int activeSongIndex;
+  final ValueChanged<int>? onSelectSong;
+  final VoidCallback? onCreateFullSongScene;
+  final VoidCallback? onOpenAudio;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +145,106 @@ class ChartToolsPanel extends StatelessWidget {
                       fontSize: 10.5,
                     ),
                   ),
+                  if (songs.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final s in songs) ...[
+                            InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: s.index != activeSongIndex
+                                  ? () => onSelectSong?.call(s.index)
+                                  : null,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: s.index == activeSongIndex
+                                      ? StudioColors.emeraldDeep.withValues(alpha: 0.75)
+                                      : StudioColors.bgWell,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: s.index == activeSongIndex
+                                        ? StudioColors.emerald
+                                        : StudioColors.borderSubtle,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${s.index + 1}. ${s.title}',
+                                  style: TextStyle(
+                                    color: s.index == activeSongIndex
+                                        ? StudioColors.emeraldBright
+                                        : StudioColors.textSecondary,
+                                    fontSize: 10,
+                                    fontWeight: s.index == activeSongIndex
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          if (onCreateFullSongScene != null) ...[
+                            InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: onCreateFullSongScene,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: StudioColors.cyan.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: StudioColors.cyan.withValues(alpha: 0.55),
+                                  ),
+                                ),
+                                child: const Text(
+                                  '+ Canción',
+                                  style: TextStyle(
+                                    color: StudioColors.cyan,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          if (onOpenAudio != null)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: onOpenAudio,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: StudioColors.bgWell,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: StudioColors.borderStrong),
+                                ),
+                                child: const Text(
+                                  'Audio',
+                                  style: TextStyle(
+                                    color: StudioColors.amber,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

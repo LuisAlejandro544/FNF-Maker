@@ -106,6 +106,9 @@ sealed class ImportKind(val tag: String, val mimeTypes: Array<String>) {
     data class DialoguePortraitConfig(val portraitId: String) : ImportKind("dlg_prt_cfg", arrayOf("application/json", "text/xml", "application/xml", "text/plain", "*/*"))
     data class DialoguePortraitPng(val portraitId: String) : ImportKind("dlg_prt_png", arrayOf("image/png", "image/webp", "image/*", "application/octet-stream", "*/*"))
     data class DialoguePortraitXml(val portraitId: String) : ImportKind("dlg_prt_xml", arrayOf("text/xml", "application/xml", "text/plain", "*/*"))
+    data object DialogueBubbleConfig : ImportKind("dlg_bbl_cfg", arrayOf("application/json", "text/xml", "application/xml", "text/plain", "*/*"))
+    data object DialogueBubblePng : ImportKind("dlg_bbl_png", arrayOf("image/png", "image/webp", "image/*", "application/octet-stream", "*/*"))
+    data object DialogueBubbleXml : ImportKind("dlg_bbl_xml", arrayOf("text/xml", "application/xml", "text/plain", "*/*"))
     data object VideoIntro : ImportKind("video_intro", arrayOf("video/mp4", "video/*", "*/*"))
     data object VideoOutro : ImportKind("video_outro", arrayOf("video/mp4", "video/*", "*/*"))
     data class VideoClip(

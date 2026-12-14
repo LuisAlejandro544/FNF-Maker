@@ -121,6 +121,7 @@ data class StudioUiState(
     val popupPreviews: FlutterPopupPreviewCache = FlutterPopupPreviewCache(),
     val entityBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val dialoguePortraitBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
+    val dialogueBubbleBitmap: LoadedEntityBitmap? = null,
     val compiledBitmaps: Map<String, LoadedEntityBitmap> = emptyMap(),
     val compiledBitmapsByIndex: List<LoadedEntityBitmap?> = emptyList()
 )
