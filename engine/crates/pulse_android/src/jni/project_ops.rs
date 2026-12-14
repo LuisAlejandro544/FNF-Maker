@@ -8,7 +8,7 @@ use crate::{
 };
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jdouble, jlong};
+use jni::sys::{jboolean, jdouble, jint, jlong};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -179,5 +179,117 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeUpgra
     _cls: JClass<'local>,
 ) -> JString<'local> {
     let json = session().lock().upgrade_dev_api_version();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRenameWeek<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    week_name: JString<'local>,
+) -> JString<'local> {
+    let name = read_str(&mut env, &week_name);
+    let json = session().lock().rename_week(&name);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddWeekSong<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    title: JString<'local>,
+    copy_stage_from_active: jboolean,
+) -> JString<'local> {
+    let t = read_str(&mut env, &title);
+    let json = session()
+        .lock()
+        .add_week_song(&t, copy_stage_from_active != 0);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSelectWeekSong<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    song_index: jint,
+) -> JString<'local> {
+    let json = session().lock().select_week_song(song_index);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRenameWeekSong<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    song_index: jint,
+    new_title: JString<'local>,
+) -> JString<'local> {
+    let title = read_str(&mut env, &new_title);
+    let json = session().lock().rename_week_song(song_index, &title);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeMoveWeekSong<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    from_index: jint,
+    to_index: jint,
+) -> JString<'local> {
+    let json = session().lock().move_week_song(from_index, to_index);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeDeleteWeekSong<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    song_index: jint,
+) -> JString<'local> {
+    let json = session().lock().delete_week_song(song_index);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAddSongScene<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    name: JString<'local>,
+    copy_from_index: jint,
+) -> JString<'local> {
+    let n = read_str(&mut env, &name);
+    let json = session().lock().add_song_scene(&n, copy_from_index);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSelectSongScene<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    scene_index: jint,
+) -> JString<'local> {
+    let json = session().lock().select_song_scene(scene_index);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeRenameSongScene<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    scene_index: jint,
+    new_name: JString<'local>,
+) -> JString<'local> {
+    let n = read_str(&mut env, &new_name);
+    let json = session().lock().rename_song_scene(scene_index, &n);
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeDeleteSongScene<'local>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+    scene_index: jint,
+) -> JString<'local> {
+    let json = session().lock().delete_song_scene(scene_index);
     to_jstr(&mut env, &json)
 }

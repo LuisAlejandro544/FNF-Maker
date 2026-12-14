@@ -608,4 +608,46 @@ object NativeEngineBridge {
 
     @JvmStatic
     external fun nativeSkipActiveVideo(): String
+
+    @JvmStatic
+    external fun nativeRenameWeek(weekName: String): String
+
+    @JvmStatic
+    external fun nativeAddWeekSong(title: String, copyStageFromActive: Boolean): String
+
+    @JvmStatic
+    external fun nativeSelectWeekSong(songIndex: Int): String
+
+    @JvmStatic
+    external fun nativeRenameWeekSong(songIndex: Int, newTitle: String): String
+
+    @JvmStatic
+    external fun nativeMoveWeekSong(fromIndex: Int, toIndex: Int): String
+
+    @JvmStatic
+    external fun nativeDeleteWeekSong(songIndex: Int): String
+
+    @JvmStatic
+    external fun nativeAddSongScene(name: String, copyFromIndex: Int): String
+
+    @JvmStatic
+    external fun nativeSelectSongScene(sceneIndex: Int): String
+
+    @JvmStatic
+    external fun nativeRenameSongScene(sceneIndex: Int, newName: String): String
+
+    @JvmStatic
+    external fun nativeDeleteSongScene(sceneIndex: Int): String
+
+    @JvmStatic
+    external fun nativePrepareSingleSongGameplay(): String
+
+    @JvmStatic
+    external fun nativeStartWeekGameplay(): String
+
+    @JvmStatic
+    external fun nativeAdvanceWeekNextSong(): String
+
+    @JvmStatic
+    external fun nativeGetGameplayActiveSceneJson(): String
 }

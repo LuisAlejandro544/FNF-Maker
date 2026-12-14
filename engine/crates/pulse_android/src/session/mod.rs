@@ -25,8 +25,9 @@ pub use dto::{
     GameplayDialogueJson, GameplayEntityFrameJson, GameplayRuntimeState, GameplayStepJson,
     GameplayVideoJson, HealthBarConfigSnapshotJson, NoteSplashSnapshotJson, NoteSplashVariantJson,
     ProjectSnapshotJson, ProjectSummaryJson, ProjectVideosSnapshotJson, ScriptSnapshotJson,
-    SparrowFrameJson, StageCameraSlotSnapshotJson, StageEntitySnapshotJson, StrumOverrideJson,
-    StrumOverrideState, TweenTarget, VideoClipSnapshotJson, VideoSlotSnapshotJson, VisibleNoteJson,
+    SongSceneSummaryJson, SparrowFrameJson, StageCameraSlotSnapshotJson, StageEntitySnapshotJson,
+    StrumOverrideJson, StrumOverrideState, TweenTarget, VideoClipSnapshotJson,
+    VideoSlotSnapshotJson, VisibleNoteJson, WeekSongSummaryJson,
 };
 
 use pulse_audio::{AudioAdaptationReport, AudioEngineHandle, AudioMixerState, DecodedTrack};
@@ -72,6 +73,11 @@ pub struct EngineSession {
     pub last_timeline_windows: Vec<EntityLifecycleWindow>,
     pub last_audio_adapt_report: Option<AudioAdaptationReport>,
     pub gameplay: Option<GameplayRuntimeState>,
+    pub week_play_mode: bool,
+    pub week_cumulative_score: i64,
+    pub week_cumulative_misses: u32,
+    pub week_cumulative_hits: u32,
+    pub week_songs_completed: usize,
     pub dirty: bool,
     pub last_save_at: Instant,
 }
@@ -120,6 +126,11 @@ impl EngineSession {
             last_timeline_windows: Vec::new(),
             last_audio_adapt_report: None,
             gameplay: None,
+            week_play_mode: false,
+            week_cumulative_score: 0,
+            week_cumulative_misses: 0,
+            week_cumulative_hits: 0,
+            week_songs_completed: 0,
             dirty: false,
             last_save_at: Instant::now(),
         };

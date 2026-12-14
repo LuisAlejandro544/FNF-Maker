@@ -295,6 +295,19 @@ pub(super) fn register_world_bindings<'js>(
             });
         });
     }
+    {
+        let h = Arc::clone(host);
+        bind_js!("__nativeSetStageScene", move |target: String| {
+            if !target.trim().is_empty() {
+                h.push_command(ScriptCommand::SetStageScene { target });
+            }
+        });
+        let _: rquickjs::Value = ctx
+            .eval(
+                "globalThis.setStageScene = function(target) { __nativeSetStageScene(target == null ? '' : String(target)); };",
+            )
+            .map_err(|e| JsVmError::Eval(e.to_string()))?;
+    }
 
     // --- Strums / Modcharts ---
     {

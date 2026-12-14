@@ -116,6 +116,7 @@ impl EngineSession {
         let prev_dialogue_idx = session.dialogue_index;
         let prev_video_rev = session.video_revision;
         let prev_hb_rev = session.health_bar_revision;
+        let prev_scene_rev = session.scene_revision;
 
         let mut just_pressed = [
             (lane_just_pressed_mask & 1) != 0,
@@ -242,7 +243,18 @@ impl EngineSession {
                 if song_pos_ms < ev.time_ms {
                     break;
                 }
-                if !try_apply_chart_video_event(
+                let ev_lower = ev.name.trim().to_ascii_lowercase();
+                if matches!(
+                    ev_lower.as_str(),
+                    "change scene" | "cambiar escena" | "set stage scene" | "stage scene"
+                ) {
+                    let target = if !ev.value1.trim().is_empty() {
+                        ev.value1.trim()
+                    } else {
+                        ev.value2.trim()
+                    };
+                    let _ = super::switch_gameplay_scene(session, &mut self.project.stage, target);
+                } else if !try_apply_chart_video_event(
                     session,
                     &self.project.videos,
                     &mut self.audio_engine,
@@ -389,6 +401,7 @@ impl EngineSession {
             || prev_dialogue_idx != session.dialogue_index
             || prev_video_rev != session.video_revision
             || prev_hb_rev != session.health_bar_revision
+            || prev_scene_rev != session.scene_revision
         {
             hud_changed = true;
         }

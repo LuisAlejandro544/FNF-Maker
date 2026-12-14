@@ -1176,6 +1176,7 @@ const NECESSARY_ENGINE_APIS = [
   'setHealthBarAlpha',
   'getHealthBarAlpha',
   'tweenHealthBarOffset',
+  'setStageScene',
 ] as const;
 
 function stripCommentsForApiScan(body: string): string {
@@ -8386,7 +8387,7 @@ export function computeHotCompileFinalTailProgress(spec: {
 }
 
 export const LEGACY_DEV_API_VERSION = 1;
-export const CURRENT_DEV_API_VERSION = 2;
+export const CURRENT_DEV_API_VERSION = 3;
 
 export interface DevApiMigrationOutcome<T extends object> {
   project: T & { devApiVersion: number };
@@ -10592,4 +10593,91 @@ export function collectScheduledCuesForClip(
   }
   return out;
 }
+
+export const BFGP_MASK_SCENE_CHANGED = 1 << 14;
+
+export function decodeBfgpSceneChangedMask(masks: number): boolean {
+  return (masks & BFGP_MASK_SCENE_CHANGED) !== 0;
+}
+
+export function isChangeSceneEventName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return (
+    lower === 'change scene' ||
+    lower === 'cambiar escena' ||
+    lower === 'set stage scene' ||
+    lower === 'stage scene'
+  );
+}
+
+/**
+ * Espejo puro de `pulse_core::hot_compile`: genera un prefijo determinista `sc_{fnv32:08x}__{entityId}`
+ * para aislar las texturas compiladas de múltiples escenas dentro de la misma canción.
+ */
+export function buildSceneScopedCacheEntityKey(sceneId: string, entityId: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < sceneId.length; i += 1) {
+    hash ^= sceneId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  const hex8 = hash.toString(16).padStart(8, '0');
+  return `sc_${hex8}__${entityId}`;
+}
+
+export interface WeekSceneDescriptor {
+  id: string;
+  name: string;
+}
+
+export function resolveTargetSongScene<T extends WeekSceneDescriptor>(
+  scenes: ReadonlyArray<T>,
+  query: string,
+): { index: number; scene: T } | null {
+  const trimmed = query.trim();
+  if (!trimmed || scenes.length === 0) return null;
+  if (/^\d+$/.test(trimmed)) {
+    const idx = Number(trimmed);
+    if (idx >= 0 && idx < scenes.length) {
+      return { index: idx, scene: scenes[idx] };
+    }
+  }
+  const exactIdx = scenes.findIndex((s) => s.id === trimmed);
+  if (exactIdx >= 0) return { index: exactIdx, scene: scenes[exactIdx] };
+  const lower = trimmed.toLowerCase();
+  const ciIdIdx = scenes.findIndex((s) => s.id.toLowerCase() === lower);
+  if (ciIdIdx >= 0) return { index: ciIdIdx, scene: scenes[ciIdIdx] };
+  const ciNameIdx = scenes.findIndex((s) => s.name.trim().toLowerCase() === lower);
+  if (ciNameIdx >= 0) return { index: ciNameIdx, scene: scenes[ciNameIdx] };
+  return null;
+}
+
+export interface WeekProgressionInput {
+  playFullWeek: boolean;
+  songIndex: number;
+  songCount: number;
+  currentSongScore: number;
+  currentSongMisses: number;
+  accumulatedScore: number;
+  accumulatedMisses: number;
+}
+
+export interface WeekProgressionOutput {
+  hasNext: boolean;
+  nextSongIndex: number;
+  accumulatedScore: number;
+  accumulatedMisses: number;
+}
+
+export function advanceWeekSongProgression(state: WeekProgressionInput): WeekProgressionOutput {
+  const totalScore = Math.max(0, state.accumulatedScore) + Math.max(0, state.currentSongScore);
+  const totalMisses = Math.max(0, state.accumulatedMisses) + Math.max(0, state.currentSongMisses);
+  const canAdvance = state.playFullWeek && state.songIndex + 1 < state.songCount;
+  return {
+    hasNext: canAdvance,
+    nextSongIndex: canAdvance ? state.songIndex + 1 : state.songIndex,
+    accumulatedScore: totalScore,
+    accumulatedMisses: totalMisses,
+  };
+}
+
 

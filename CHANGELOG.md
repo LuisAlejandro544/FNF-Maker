@@ -4,9 +4,30 @@ Historial oficial de lanzamientos y novedades de **FunkyAnvil Mobile**.
 
 ---
 
-## v1.1.0 — Note Splashes Animados, Barra de Vida Personalizable, Video `.mp4`, Pantallas Anchas y Diálogos Opcionales
+## v1.1.0 — Semanas Multi-Canción, Múltiples Escenas, UI Flutter 3.50.3, Note Splashes, Barra de Vida, Video `.mp4` y Diálogos Opcionales
 
-Nueva versión **v1.1.0** con soporte completo de **Note Splashes animados** compatibles con mods reales, **Barras de Vida Personalizadas** (marcos `.png/.svg`, colores por personaje y comandos nativos en Lua/TS/JS), **video animaciones `.mp4`**, fidelidad visual al importar mods externos, proporciones exactas en teléfonos ultra-anchos y diálogos previos opcionales.
+Versión **v1.1.0** en desarrollo con soporte jugable de **Semanas con múltiples canciones**, **múltiples escenas independientes por canción** (con cambios de escenario en vivo), el primer módulo de interfaz rediseñada en **Flutter `3.50.3` / Dart `3.14.3` (Add-to-App)**, **Note Splashes animados**, **Barras de Vida Personalizadas**, **video animaciones `.mp4`**, fidelidad visual al importar mods externos, pantallas ultra-anchas, diálogos opcionales y búsqueda web segura para el Asistente IA.
+
+### Semanas Multi-Canción (`WeekSong`)
+- **Gestión completa de canciones dentro de la Semana**: Desde la nueva pestaña **Semana (N)** en Música/Audio puedes agregar nuevas canciones, cambiar la canción activa para editar su chart, pistas de audio, scripts, diálogos, videos `.mp4` y escenas de forma aislada, duplicar canciones, reordenarlas o eliminarlas.
+- **Modo Individual vs Semana Completa**:
+  - **`Jugar Canción`**: compila y reproduce únicamente la canción seleccionada actualmente.
+  - **`Jugar Semana`**: inicia desde la primera canción de la semana y avanza canción por canción mediante el botón **`Siguiente Canción (X/N)`** en la pantalla de Resultados, acumulando puntaje y fallos totales de la semana.
+
+### Múltiples Escenas por Canción (`SongStageScene`) y Cambio en Vivo
+- **Varias escenas asociadas a cada música**: Cada canción puede tener 1 o más escenas propias (`StageScene`). Desde la barra superior de **Escena** o la pestaña **Escenas (M)** en Flutter puedes crear una **escena en blanco desde cero**, **copiar/duplicar** una escena existente con todos sus sprites y cámaras, renombrarla, cambiar la escena activa de edición o eliminar escenas sobrantes.
+- **Cambio de escenario en medio de una canción**:
+  - Soporta eventos directos de chart (**`"Change Scene"`**, **`"Cambiar Escena"`**, **`"Set Stage Scene"`** y **`"Stage Scene"`**) y la nueva función de script **`setStageScene(target)`** en **Lua 5.4, TypeScript y JavaScript**.
+  - Hot Compile (`MANIFEST_SCHEMA_VERSION = 10`) precompila las texturas de todas las escenas con claves aisladas **`sc_{hash:08x}__{entity_id}`** para evitar colisiones y cambiar de escenario al instante durante gameplay mediante el bit **`14`** de `masks` en **`BFGP` v2** y `nativeGetGameplayActiveSceneJson`.
+
+### Rediseño Progresivo en Flutter `3.50.3` / Dart `3.14.3` (`Add-to-App`)
+- **Primer módulo embebido en `StudioScreen.Audio` (`StudioFlutterHost` + `/flutter_ui`)**:
+  - Nueva interfaz **Audio / Semanas / Escenas** escrita en **Flutter `3.50.3` / Dart `3.14.3`** sobre `FlutterTextureView` y `MethodChannel("com.funkyanvil.mobile/studio")`, manteniendo la estética oscura con bordes ámbar/esmeralda del estudio y reduciendo la fricción visual del mezclador de 1–3 pistas (forma de onda interactiva, Adaptador Acústico Rust DSP, volumen, bajar al fallar, silencio y `Voces 2-1-¡YA!`).
+  - Las pantallas existentes en Jetpack Compose se conservan intactas y futuras renovaciones visuales migrarán de forma progresiva hacia `/flutter_ui`.
+
+### API de Desarrollo v3 y GitHub Actions
+- **`CURRENT_DEV_API_VERSION = 3`**: Nuevo nivel oficial de capacidades del motor (`Pulse Core` + `Pulse Scripting` + `SDK TS`).
+- **Workflows Debug y Release actualizados**: Ambos workflows (`.github/workflows/build-apk.yml` y `build-release-apk.yml`) configuran **Flutter `3.50.3`** (`subosito/flutter-action@v2`) y ejecutan `flutter pub get`, `flutter analyze` y `flutter test` antes de compilar los APKs de 32 bits (`armeabi-v7a`), 64 bits (`arm64-v8a`) y `universal`.
 
 ### Note Splashes Animados (Psych, Codename, V-Slice y Adobe Animate)
 - **Compatibilidad automática multi-motor (`splash_skin.rs` + `ArrowSkinDialog`)**:

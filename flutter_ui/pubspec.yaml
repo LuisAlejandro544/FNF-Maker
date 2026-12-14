@@ -1,0 +1,23 @@
+name: funkyanvil_studio_ui
+description: Modulo Flutter Add-to-App (Flutter 3.50.3 / Dart 3.14.3) para Mezclador de Audio, Semanas Multi-Cancion y Multiples Escenas en FunkyAnvil Mobile.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '^3.14.0'
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  module:
+    androidX: true
+    androidPackage: com.funkyanvil.mobile.flutter_ui

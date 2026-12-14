@@ -10,23 +10,26 @@ use crate::stage::{EntityRole, StageEntity};
 use std::collections::HashSet;
 
 /// Recorre las fuentes de todos los scripts activos Y los eventos del chart (`chart.events`)
-/// para saber qué IDs de entidad podrían revelarse, intercambiarse o animarse durante la canción.
+/// a través de todas las escenas de la canción para saber qué IDs de entidad podrían usarse.
 pub fn collect_script_referenced_ids(project: &ModProject) -> HashSet<String> {
     let mut referenced = HashSet::new();
-    for script in project.scripts.iter().filter(|s| s.enabled) {
-        for entity in &project.stage.entities {
-            if script.source_code.contains(&entity.id) {
-                referenced.insert(entity.id.clone());
+    let scenes = project.active_song_scenes();
+    for scene in &scenes {
+        for script in project.scripts.iter().filter(|s| s.enabled) {
+            for entity in &scene.stage.entities {
+                if script.source_code.contains(&entity.id) {
+                    referenced.insert(entity.id.clone());
+                }
             }
         }
-    }
-    for ev in &project.chart.events {
-        for entity in &project.stage.entities {
-            if ev.value1.contains(&entity.id)
-                || ev.value2.contains(&entity.id)
-                || ev.name.contains(&entity.id)
-            {
-                referenced.insert(entity.id.clone());
+        for ev in &project.chart.events {
+            for entity in &scene.stage.entities {
+                if ev.value1.contains(&entity.id)
+                    || ev.value2.contains(&entity.id)
+                    || ev.name.contains(&entity.id)
+                {
+                    referenced.insert(entity.id.clone());
+                }
             }
         }
     }
@@ -93,7 +96,7 @@ pub fn analyze_reused_entity_ids(project: &ModProject) -> HashSet<String> {
     reused_later
 }
 
-/// Calcula el zoom máximo alcanzado por la cámara en toda la partida (ranuras `Cam 0..N` + eventos `ZoomCamera` / `Add Camera Zoom`).
+/// Calcula el zoom máximo alcanzado por la cámara en toda la partida (ranuras `Cam 0..N` de todas las escenas + eventos `ZoomCamera` / `Add Camera Zoom`).
 pub fn compute_project_max_camera_zoom(project: &ModProject) -> f32 {
     let mut max_zoom = if project.stage.camera.base_zoom.is_finite() {
         project.stage.camera.base_zoom.clamp(0.35, 2.5)
@@ -103,6 +106,16 @@ pub fn compute_project_max_camera_zoom(project: &ModProject) -> f32 {
     for slot in &project.stage.camera.cameras {
         if slot.zoom.is_finite() {
             max_zoom = max_zoom.max(slot.zoom.clamp(0.35, 2.5));
+        }
+    }
+    for sc in project.active_song_scenes() {
+        if sc.stage.camera.base_zoom.is_finite() {
+            max_zoom = max_zoom.max(sc.stage.camera.base_zoom.clamp(0.35, 2.5));
+        }
+        for slot in &sc.stage.camera.cameras {
+            if slot.zoom.is_finite() {
+                max_zoom = max_zoom.max(slot.zoom.clamp(0.35, 2.5));
+            }
         }
     }
 

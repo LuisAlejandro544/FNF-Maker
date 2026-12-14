@@ -161,6 +161,8 @@ pub fn export_project_vanilla_mod(
     }
 
     let mut cloned = project.clone();
+    cloned.ensure_week_initialized();
+    cloned.sync_active_song_from_fields();
     cloned.id = "vanilla_export".to_string();
     strip_to_file_name(&mut cloned.chart_source_path);
     strip_to_file_name(&mut cloned.health_bar_svg_path);
@@ -174,6 +176,19 @@ pub fn export_project_vanilla_mod(
     for portrait in &mut cloned.dialogue.portraits {
         strip_to_file_name(&mut portrait.xml_path);
         strip_to_file_name(&mut portrait.config_path);
+    }
+    for song in &mut cloned.songs {
+        strip_to_file_name(&mut song.chart_source_path);
+        for sc in &mut song.scenes {
+            for ent in &mut sc.stage.entities {
+                strip_to_file_name(&mut ent.xml_path);
+                strip_to_file_name(&mut ent.animate_json_path);
+            }
+        }
+        for portrait in &mut song.dialogue.portraits {
+            strip_to_file_name(&mut portrait.xml_path);
+            strip_to_file_name(&mut portrait.config_path);
+        }
     }
 
     let mut used_rel_paths: HashSet<String> = HashSet::new();
@@ -447,6 +462,166 @@ pub fn export_project_vanilla_mod(
                 clip.file_path = Some(PathBuf::from(rel));
             } else {
                 clip.file_path = None;
+            }
+        }
+    }
+
+    // 2f. Todas las canciones de la Semana (`songs`) y todas sus escenas (`scenes`) con deduplicación global
+    for (song_idx, song) in cloned.songs.iter_mut().enumerate() {
+        for slot in 0..MAX_AUDIO_TRACKS {
+            if let Some(src_path) = song.audio_tracks[slot].file_path.clone() {
+                if src_path.is_file() {
+                    let stem = src_path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("audio");
+                    let rel = stage_binary_asset(
+                        &src_path,
+                        "assets/audio",
+                        &format!("s{}_track{}_{}", song_idx, slot, stem),
+                        "audio",
+                        false,
+                    )?;
+                    song.audio_tracks[slot].file_path = Some(PathBuf::from(rel));
+                } else {
+                    song.audio_tracks[slot].file_path = None;
+                }
+            }
+        }
+        for (scene_idx, sc) in song.scenes.iter_mut().enumerate() {
+            for ent in &mut sc.stage.entities {
+                let ent_stem = format!("s{}_sc{}_{}", song_idx, scene_idx, sanitize_slug(&ent.id, "entity", 24));
+                let skip_redundant_astc_decoded_webp = ent.animate_doc.is_none()
+                    && ent
+                        .raw_image_path
+                        .as_ref()
+                        .is_some_and(|p| p.is_file() && is_astc_path(p));
+
+                if let Some(raw_p) = ent.raw_image_path.clone() {
+                    if raw_p.is_file() {
+                        let is_astc = is_astc_path(&raw_p);
+                        let rel = stage_binary_asset(
+                            &raw_p,
+                            "assets/sprites",
+                            &ent_stem,
+                            "sprite",
+                            !is_astc,
+                        )?;
+                        ent.raw_image_path = Some(PathBuf::from(rel));
+                    } else {
+                        ent.raw_image_path = None;
+                    }
+                }
+                if skip_redundant_astc_decoded_webp {
+                    ent.image_path = None;
+                } else if let Some(img_p) = ent.image_path.clone() {
+                    if img_p.is_file() {
+                        let is_astc = is_astc_path(&img_p);
+                        let rel = stage_binary_asset(
+                            &img_p,
+                            "assets/sprites",
+                            &format!("{}_sheet", ent_stem),
+                            "sprite",
+                            !is_astc,
+                        )?;
+                        ent.image_path = Some(PathBuf::from(rel));
+                    } else {
+                        ent.image_path = None;
+                    }
+                }
+                if let Some(icon_n) = ent.icon_normal_path.clone() {
+                    if icon_n.is_file() {
+                        let rel = stage_binary_asset(
+                            &icon_n,
+                            "assets/icons",
+                            &format!("{}_normal", ent_stem),
+                            "icon",
+                            true,
+                        )?;
+                        ent.icon_normal_path = Some(PathBuf::from(rel));
+                    } else {
+                        ent.icon_normal_path = None;
+                    }
+                }
+                if let Some(icon_l) = ent.icon_losing_path.clone() {
+                    if icon_l.is_file() {
+                        let rel = stage_binary_asset(
+                            &icon_l,
+                            "assets/icons",
+                            &format!("{}_losing", ent_stem),
+                            "icon",
+                            true,
+                        )?;
+                        ent.icon_losing_path = Some(PathBuf::from(rel));
+                    } else {
+                        ent.icon_losing_path = None;
+                    }
+                }
+                if let Some(icon_w) = ent.icon_winning_path.clone() {
+                    if icon_w.is_file() {
+                        let rel = stage_binary_asset(
+                            &icon_w,
+                            "assets/icons",
+                            &format!("{}_winning", ent_stem),
+                            "icon",
+                            true,
+                        )?;
+                        ent.icon_winning_path = Some(PathBuf::from(rel));
+                    } else {
+                        ent.icon_winning_path = None;
+                    }
+                }
+            }
+        }
+        if let Some(intro_p) = song.videos.intro.file_path.clone() {
+            if intro_p.is_file() {
+                let rel = stage_binary_asset(&intro_p, "assets/videos", &format!("s{}_intro", song_idx), "video", false)?;
+                song.videos.intro.file_path = Some(PathBuf::from(rel));
+            } else {
+                song.videos.intro.file_path = None;
+            }
+        }
+        if let Some(outro_p) = song.videos.outro.file_path.clone() {
+            if outro_p.is_file() {
+                let rel = stage_binary_asset(&outro_p, "assets/videos", &format!("s{}_outro", song_idx), "video", false)?;
+                song.videos.outro.file_path = Some(PathBuf::from(rel));
+            } else {
+                song.videos.outro.file_path = None;
+            }
+        }
+        for clip in &mut song.videos.clips {
+            if let Some(clip_p) = clip.file_path.clone() {
+                if clip_p.is_file() {
+                    let clip_stem = sanitize_slug(&clip.id, "clip", 24);
+                    let rel = stage_binary_asset(
+                        &clip_p,
+                        "assets/videos",
+                        &format!("s{}_clip_{}", song_idx, clip_stem),
+                        "video",
+                        false,
+                    )?;
+                    clip.file_path = Some(PathBuf::from(rel));
+                } else {
+                    clip.file_path = None;
+                }
+            }
+        }
+        for portrait in &mut song.dialogue.portraits {
+            if let Some(img_p) = portrait.image_path.clone() {
+                if img_p.is_file() {
+                    let p_stem = sanitize_slug(&portrait.id, "portrait", 24);
+                    let is_astc = is_astc_path(&img_p);
+                    let rel = stage_binary_asset(
+                        &img_p,
+                        "assets/dialogue",
+                        &format!("s{}_dlg_{}", song_idx, p_stem),
+                        "dialogue_portrait",
+                        !is_astc,
+                    )?;
+                    portrait.image_path = Some(PathBuf::from(rel));
+                } else {
+                    portrait.image_path = None;
+                }
             }
         }
     }

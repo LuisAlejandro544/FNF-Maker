@@ -148,13 +148,53 @@ data class ProjectVideosSnapshot(
     val clips: List<VideoClipSnapshot> = emptyList()
 )
 
+data class SongSceneSummarySnapshot(
+    val index: Int = 0,
+    val id: String = "scene_1",
+    val name: String = "Escena 1",
+    val entityCount: Int = 0,
+    val isActive: Boolean = false
+)
+
+data class WeekSongSummarySnapshot(
+    val index: Int = 0,
+    val id: String = "song_1",
+    val title: String = "Demo",
+    val bpm: Double = 120.0,
+    val speed: Double = 1.8,
+    val noteCount: Int = 0,
+    val trackCount: Int = 0,
+    val sceneCount: Int = 1,
+    val activeSceneIndex: Int = 0,
+    val durationMs: Double = 0.0,
+    val isActive: Boolean = false
+)
+
+data class GameplayActiveSceneSnapshot(
+    val activeSceneIndex: Int = 0,
+    val activeSceneName: String = "Escena 1",
+    val sceneRevision: Int = 0,
+    val entities: List<StageEntitySnapshot> = emptyList(),
+    val compiledTexturePaths: Map<String, String> = emptyMap(),
+    val compiledTexturePages: Map<String, List<String>> = emptyMap(),
+    val texturePixelFormats: Map<String, String> = emptyMap(),
+    val compiledIconNormalPaths: Map<String, String> = emptyMap(),
+    val compiledIconLosingPaths: Map<String, String> = emptyMap(),
+    val compiledIconWinningPaths: Map<String, String> = emptyMap()
+)
+
 data class ProjectSnapshot(
     val id: String = "",
     val name: String = "Nuevo Mod FunkyAnvil",
     val author: String = "Creador",
-    val devApiVersion: Int = 2,
-    val currentDevApiVersion: Int = 2,
-    val devApiLabel: String = "v2 · Scripting Pro & Multicámara",
+    val weekName: String = "Semana 1",
+    val activeSongIndex: Int = 0,
+    val activeSceneIndex: Int = 0,
+    val songs: List<WeekSongSummarySnapshot> = emptyList(),
+    val scenes: List<SongSceneSummarySnapshot> = emptyList(),
+    val devApiVersion: Int = 3,
+    val currentDevApiVersion: Int = 3,
+    val devApiLabel: String = "v3 · Semanas, Escenas y Eventos",
     val downscroll: Boolean = false,
     val controlMode: String = "tap_arrows",
     val audioOffsetMs: Double = 0.0,
@@ -316,6 +356,17 @@ data class GameplayStep(
     val gameOverPhase: Int = 0,
     val botplay: Boolean = false,
     val practiceMode: Boolean = false,
+    val weekMode: Boolean = false,
+    val weekName: String = "",
+    val songTitle: String = "",
+    val weekSongIndex: Int = 0,
+    val weekTotalSongs: Int = 1,
+    val hasNextWeekSong: Boolean = false,
+    val weekCumulativeScore: Long = 0L,
+    val weekCumulativeMisses: Int = 0,
+    val activeSceneIndex: Int = 0,
+    val activeSceneName: String = "Escena 1",
+    val sceneRevision: Int = 0,
     val dialogue: GameplayDialogueState = GameplayDialogueState(),
     val video: GameplayVideoState = GameplayVideoState(),
     val scriptErrors: List<String> = emptyList(),

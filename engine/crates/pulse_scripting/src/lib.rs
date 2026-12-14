@@ -605,4 +605,48 @@ function onCreate(): void {
             ScriptCommand::TweenHealthBarOffset { tag, .. } if tag == "hb_tw"
         )));
     }
+
+    #[test]
+    fn lua_and_ts_set_stage_scene_emit_commands() {
+        let lua_asset = ScriptAsset {
+            id: "scene_lua".to_string(),
+            name: "scene_test.lua".to_string(),
+            language: ScriptLanguage::Lua,
+            enabled: true,
+            source_code: r#"
+function onBeatHit(beat)
+    setStageScene("Escena 2")
+end
+"#
+            .to_string(),
+            precompiled_bytecode: None,
+            precompiled_js: None,
+        };
+        let ts_asset = ScriptAsset {
+            id: "scene_ts".to_string(),
+            name: "scene_test.ts".to_string(),
+            language: ScriptLanguage::TypeScript,
+            enabled: true,
+            source_code: r#"
+function onBeatHit(beat: number): void {
+    setStageScene(2);
+}
+"#
+            .to_string(),
+            precompiled_bytecode: None,
+            precompiled_js: None,
+        };
+        let (mut rt, errs) = ModScriptRuntime::load_from_scripts(&[lua_asset, ts_asset]);
+        assert!(errs.is_empty(), "errores inesperados: {:?}", errs);
+        rt.call_on_beat_hit(4);
+        let cmds = rt.drain_commands();
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::SetStageScene { target } if target == "Escena 2"
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCommand::SetStageScene { target } if target == "2"
+        )));
+    }
 }

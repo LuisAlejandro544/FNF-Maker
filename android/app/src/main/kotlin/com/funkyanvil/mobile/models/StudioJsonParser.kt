@@ -97,10 +97,11 @@ object StudioJsonParser {
                             bpm = obj.optDouble("bpm", 120.0),
                             noteCount = obj.optInt("noteCount", 0),
                             trackCount = obj.optInt("trackCount", 0),
+                            songCount = obj.optInt("songCount", 1),
                             entityCount = obj.optInt("entityCount", 0),
                             scriptCount = obj.optInt("scriptCount", 0),
                             devApiVersion = obj.optInt("devApiVersion", 1),
-                            currentDevApiVersion = obj.optInt("currentDevApiVersion", 2),
+                            currentDevApiVersion = obj.optInt("currentDevApiVersion", 3),
                             updatedAtMs = obj.optLong("updatedAtMs", 0L),
                             isActive = obj.optBoolean("isActive", false)
                         )
@@ -109,6 +110,65 @@ object StudioJsonParser {
             }
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun parseStageEntityObject(e: JSONObject): StageEntitySnapshot {
+        return StageEntitySnapshot(
+            id = e.optString("id", ""),
+            displayName = e.optString("displayName", "Objeto"),
+            role = e.optString("role", "decoration"),
+            roleLabel = e.optString("roleLabel", "Decoración"),
+            imagePath = optNullableString(e, "imagePath"),
+            rawImagePath = optNullableString(e, "rawImagePath"),
+            xmlPath = optNullableString(e, "xmlPath"),
+            animateJsonPath = optNullableString(e, "animateJsonPath"),
+            characterConfigPath = optNullableString(e, "characterConfigPath"),
+            iconNormalPath = optNullableString(e, "iconNormalPath"),
+            iconLosingPath = optNullableString(e, "iconLosingPath"),
+            iconWinningPath = optNullableString(e, "iconWinningPath"),
+            healthbarColorHex = optNullableString(e, "healthbarColorHex"),
+            x = e.optDouble("x", 0.0).toFloat(),
+            y = e.optDouble("y", 0.0).toFloat(),
+            width = e.optDouble("width", 200.0).toFloat(),
+            height = e.optDouble("height", 200.0).toFloat(),
+            scale = e.optDouble("scale", 1.0).toFloat(),
+            opacity = e.optDouble("opacity", 1.0).toFloat(),
+            flipX = e.optBoolean("flipX", false),
+            zIndex = e.optInt("zIndex", 0),
+            visible = e.optBoolean("visible", true),
+            animationPrefixes = stringList(e.optJSONArray("animationPrefixes")),
+            animBindings = stringMap(e.optJSONObject("animBindings")),
+            animOffsets = offsetMap(e.optJSONObject("animOffsets")),
+            previewFrame = e.optJSONObject("previewFrame")?.let { parseSparrowFrameObject(it) }
+        )
+    }
+
+    fun parseGameplayActiveSceneSnapshot(rawJson: String): GameplayActiveSceneSnapshot? {
+        return try {
+            val obj = JSONObject(rawJson)
+            if (!obj.has("entities")) return null
+            val entArr = obj.optJSONArray("entities") ?: JSONArray()
+            val entities = buildList(entArr.length()) {
+                for (i in 0 until entArr.length()) {
+                    val e = entArr.optJSONObject(i) ?: continue
+                    add(parseStageEntityObject(e))
+                }
+            }
+            GameplayActiveSceneSnapshot(
+                activeSceneIndex = obj.optInt("activeSceneIndex", 0),
+                activeSceneName = obj.optString("activeSceneName", "Escena 1"),
+                sceneRevision = obj.optInt("sceneRevision", 0),
+                entities = entities,
+                compiledTexturePaths = stringMap(obj.optJSONObject("compiledTexturePaths")),
+                compiledTexturePages = stringListMap(obj.optJSONObject("compiledTexturePages")),
+                texturePixelFormats = stringMap(obj.optJSONObject("texturePixelFormats")),
+                compiledIconNormalPaths = stringMap(obj.optJSONObject("compiledIconNormalPaths")),
+                compiledIconLosingPaths = stringMap(obj.optJSONObject("compiledIconLosingPaths")),
+                compiledIconWinningPaths = stringMap(obj.optJSONObject("compiledIconWinningPaths"))
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -139,34 +199,43 @@ object StudioJsonParser {
         val entities = buildList {
             for (i in 0 until entArr.length()) {
                 val e = entArr.optJSONObject(i) ?: continue
+                add(parseStageEntityObject(e))
+            }
+        }
+
+        val songsArr = obj.optJSONArray("songs") ?: JSONArray()
+        val songs = buildList(songsArr.length()) {
+            for (i in 0 until songsArr.length()) {
+                val s = songsArr.optJSONObject(i) ?: continue
                 add(
-                    StageEntitySnapshot(
-                        id = e.optString("id", ""),
-                        displayName = e.optString("displayName", "Objeto"),
-                        role = e.optString("role", "decoration"),
-                        roleLabel = e.optString("roleLabel", "Decoración"),
-                        imagePath = optNullableString(e, "imagePath"),
-                        rawImagePath = optNullableString(e, "rawImagePath"),
-                        xmlPath = optNullableString(e, "xmlPath"),
-                        animateJsonPath = optNullableString(e, "animateJsonPath"),
-                        characterConfigPath = optNullableString(e, "characterConfigPath"),
-                        iconNormalPath = optNullableString(e, "iconNormalPath"),
-                        iconLosingPath = optNullableString(e, "iconLosingPath"),
-                        iconWinningPath = optNullableString(e, "iconWinningPath"),
-                        healthbarColorHex = optNullableString(e, "healthbarColorHex"),
-                        x = e.optDouble("x", 0.0).toFloat(),
-                        y = e.optDouble("y", 0.0).toFloat(),
-                        width = e.optDouble("width", 200.0).toFloat(),
-                        height = e.optDouble("height", 200.0).toFloat(),
-                        scale = e.optDouble("scale", 1.0).toFloat(),
-                        opacity = e.optDouble("opacity", 1.0).toFloat(),
-                        flipX = e.optBoolean("flipX", false),
-                        zIndex = e.optInt("zIndex", 0),
-                        visible = e.optBoolean("visible", true),
-                        animationPrefixes = stringList(e.optJSONArray("animationPrefixes")),
-                        animBindings = stringMap(e.optJSONObject("animBindings")),
-                        animOffsets = offsetMap(e.optJSONObject("animOffsets")),
-                        previewFrame = e.optJSONObject("previewFrame")?.let { parseSparrowFrameObject(it) }
+                    WeekSongSummarySnapshot(
+                        index = s.optInt("index", i),
+                        id = s.optString("id", "song_${i + 1}"),
+                        title = s.optString("title", "Canción ${i + 1}"),
+                        bpm = s.optDouble("bpm", 120.0),
+                        speed = s.optDouble("speed", 1.8),
+                        noteCount = s.optInt("noteCount", 0),
+                        trackCount = s.optInt("trackCount", 0),
+                        sceneCount = s.optInt("sceneCount", 1),
+                        activeSceneIndex = s.optInt("activeSceneIndex", 0),
+                        durationMs = s.optDouble("durationMs", 0.0),
+                        isActive = s.optBoolean("isActive", false)
+                    )
+                )
+            }
+        }
+
+        val scenesArr = obj.optJSONArray("scenes") ?: JSONArray()
+        val scenes = buildList(scenesArr.length()) {
+            for (i in 0 until scenesArr.length()) {
+                val sc = scenesArr.optJSONObject(i) ?: continue
+                add(
+                    SongSceneSummarySnapshot(
+                        index = sc.optInt("index", i),
+                        id = sc.optString("id", "scene_${i + 1}"),
+                        name = sc.optString("name", "Escena ${i + 1}"),
+                        entityCount = sc.optInt("entityCount", 0),
+                        isActive = sc.optBoolean("isActive", false)
                     )
                 )
             }
@@ -246,15 +315,25 @@ object StudioJsonParser {
         }
 
         val parsedDevApiVersion = obj.optInt("devApiVersion", 1).coerceAtLeast(1)
-        val parsedCurrentDevApi = obj.optInt("currentDevApiVersion", 2).coerceAtLeast(1)
+        val parsedCurrentDevApi = obj.optInt("currentDevApiVersion", 3).coerceAtLeast(1)
         val parsedDevApiLabel = obj.optString("devApiLabel", "").ifBlank {
-            if (parsedDevApiVersion >= 2) "v2 · Scripting Pro & Multicámara" else "v1 · Base Inicial"
+            when {
+                parsedDevApiVersion >= 3 -> "v3 · Semanas, Escenas y Eventos"
+                parsedDevApiVersion == 2 -> "v2 · Scripting Pro & Multicámara"
+                else -> "v1 · Base Inicial"
+            }
         }
+        val projectName = obj.optString("name", "Nuevo Mod")
 
         return ProjectSnapshot(
             id = obj.optString("id", ""),
-            name = obj.optString("name", "Nuevo Mod"),
+            name = projectName,
             author = obj.optString("author", "Creador"),
+            weekName = obj.optString("weekName", "").ifBlank { projectName },
+            activeSongIndex = obj.optInt("activeSongIndex", 0).coerceAtLeast(0),
+            activeSceneIndex = obj.optInt("activeSceneIndex", 0).coerceAtLeast(0),
+            songs = songs,
+            scenes = scenes,
             devApiVersion = parsedDevApiVersion,
             currentDevApiVersion = parsedCurrentDevApi,
             devApiLabel = parsedDevApiLabel,
@@ -785,6 +864,17 @@ object StudioJsonParser {
                 gameOverPhase = obj.optInt("gameOverPhase", 0),
                 botplay = obj.optBoolean("botplay", false),
                 practiceMode = obj.optBoolean("practiceMode", false),
+                weekMode = obj.optBoolean("weekMode", false),
+                weekName = obj.optString("weekName", ""),
+                songTitle = obj.optString("songTitle", ""),
+                weekSongIndex = obj.optInt("weekSongIndex", 0).coerceAtLeast(0),
+                weekTotalSongs = obj.optInt("weekTotalSongs", 1).coerceAtLeast(1),
+                hasNextWeekSong = obj.optBoolean("hasNextWeekSong", false),
+                weekCumulativeScore = obj.optLong("weekCumulativeScore", 0L),
+                weekCumulativeMisses = obj.optInt("weekCumulativeMisses", 0).coerceAtLeast(0),
+                activeSceneIndex = obj.optInt("activeSceneIndex", 0).coerceAtLeast(0),
+                activeSceneName = obj.optString("activeSceneName", "Escena 1"),
+                sceneRevision = obj.optInt("sceneRevision", 0).coerceAtLeast(0),
                 dialogue = gpDialogue,
                 video = gpVideo,
                 scriptErrors = stringList(obj.optJSONArray("scriptErrors")),

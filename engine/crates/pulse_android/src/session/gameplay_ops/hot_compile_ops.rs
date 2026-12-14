@@ -83,6 +83,7 @@ impl EngineSession {
             "Comprobando imágenes, escenario y scripts guardados",
         );
 
+        self.project.sync_active_song_from_fields();
         let mut manifest = HotCompileManifest::load_or_default(&out_dir, &self.project.id);
 
         let mut bundle = hot_compile_project_to_dir_with_manifest_viewport(

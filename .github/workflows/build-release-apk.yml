@@ -1,8 +1,9 @@
 # Archivo: .github/workflows/build-release-apk.yml
 # Propósito: Flujo de GitHub Actions que se ejecuta EXCLUSIVAMENTE al publicar un Release oficial.
-# Reutiliza la configuración Rust + Android SDK/NDK + cachés del flujo Debug, pero compila
-# en modo Release optimizado (Cargo `--release` con LTO/strip + R8 + ShrinkResources),
-# firma con los GitHub Secrets configurados y sube 3 APKs directamente a los Assets del Release:
+# Configura Flutter 3.50.3 (Dart 3.14.3) con `flutter pub get`, `flutter analyze` y `flutter test`
+# antes de Gradle, reutiliza Rust + Android SDK/NDK + cachés, compila en modo Release optimizado
+# (Cargo `--release` con LTO/strip + R8 + ShrinkResources), firma con los GitHub Secrets
+# configurados y sube 3 APKs directamente a los Assets del Release:
 # 1. arm64-v8a (64 bits)
 # 2. armeabi-v7a (32 bits)
 # 3. universal (ambas arquitecturas)
@@ -40,6 +41,24 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+
+      - name: Configurar Flutter 3.50.3 (Dart 3.14.3, Add-to-App)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.50.3'
+          cache: true
+          cache-key: 'flutter-3.50.3-${{ runner.os }}'
+
+      - name: Preparar dependencias Flutter y generar puente .android/include_flutter.groovy
+        working-directory: flutter_ui
+        run: flutter pub get
+
+      - name: Analizar y ejecutar pruebas del módulo Flutter UI
+        working-directory: flutter_ui
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
 
       - name: Configurar Rust + targets 64 bits y 32 bits
         uses: dtolnay/rust-toolchain@stable

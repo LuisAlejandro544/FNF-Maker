@@ -30,8 +30,13 @@ pub(super) struct AtlasRepackStats {
 }
 
 pub(super) enum CompiledTexOutcome {
-    CacheHit(String, CachedTextureEntry),
+    CacheHit {
+        cache_key: String,
+        entity_id: String,
+        entry: CachedTextureEntry,
+    },
     DiskWebp {
+        cache_key: String,
         entity_id: String,
         entry: Option<CachedTextureEntry>,
         path: PathBuf,
@@ -46,6 +51,7 @@ pub(super) enum CompiledTexOutcome {
         repacked_atlas: Option<SparrowAtlas>,
     },
     PassThrough {
+        cache_key: String,
         entity_id: String,
         path: PathBuf,
         entry: Option<CachedTextureEntry>,
@@ -133,8 +139,22 @@ fn select_webp_pixel_policy(
 
 /// Procesa una entidad de escenario dentro del pool paralelo `rayon`:
 /// intenta reutilizar caché en disco, pass-through 1:1 o reempaquetar/codificar WebP.
+#[allow(dead_code)]
 pub(super) fn compile_single_entity_texture<F>(
     entity: &StageEntity,
+    ctx: &EntityCompileContext<'_, F>,
+) -> Option<CompiledTexOutcome>
+where
+    F: Fn(f32, &str) + Send + Sync,
+{
+    compile_single_entity_texture_with_key(entity, &entity.id, ctx)
+}
+
+/// Variante multi-escena que separa en disco las texturas compiladas usando `cache_key`
+/// mientras conserva `entity.id` como clave lógica de runtime.
+pub(super) fn compile_single_entity_texture_with_key<F>(
+    entity: &StageEntity,
+    cache_key: &str,
     ctx: &EntityCompileContext<'_, F>,
 ) -> Option<CompiledTexOutcome>
 where
@@ -153,7 +173,7 @@ where
 
     // 1. Cache Hit incremental en disco: misma huella, mismo tier y todas las páginas WebP existentes
     if ctx.out_dir.is_some() {
-        if let (Some(fp), Some(cached)) = (fp_opt.as_ref(), ctx.prev_textures.get(&entity.id)) {
+        if let (Some(fp), Some(cached)) = (fp_opt.as_ref(), ctx.prev_textures.get(cache_key)) {
             let all_extra_ok = cached
                 .extra_page_paths
                 .iter()
@@ -203,10 +223,11 @@ where
                     pct,
                     &format!("Imagen lista al instante ({}/{})", completed, ctx.total_entities),
                 );
-                return Some(CompiledTexOutcome::CacheHit(
-                    entity.id.clone(),
-                    cached.clone(),
-                ));
+                return Some(CompiledTexOutcome::CacheHit {
+                    cache_key: cache_key.to_string(),
+                    entity_id: entity.id.clone(),
+                    entry: cached.clone(),
+                });
             }
         }
     }
@@ -233,8 +254,9 @@ where
                     &format!("Imagen lista ({}/{})", completed, ctx.total_entities),
                 );
                 let entry =
-                    build_passthrough_cache_entry(&entity.id, path, fp_opt, ctx.out_dir);
+                    build_passthrough_cache_entry(cache_key, path, fp_opt, ctx.out_dir);
                 return Some(CompiledTexOutcome::PassThrough {
+                    cache_key: cache_key.to_string(),
                     entity_id: entity.id.clone(),
                     path: path.clone(),
                     entry,
@@ -285,8 +307,9 @@ where
                     &format!("Personaje listo ({}/{})", completed, ctx.total_entities),
                 );
                 let entry =
-                    build_passthrough_cache_entry(&entity.id, path, fp_opt, ctx.out_dir);
+                    build_passthrough_cache_entry(cache_key, path, fp_opt, ctx.out_dir);
                 return Some(CompiledTexOutcome::PassThrough {
+                    cache_key: cache_key.to_string(),
                     entity_id: entity.id.clone(),
                     path: path.clone(),
                     entry,
@@ -392,8 +415,9 @@ where
                 &format!("Imagen lista ({}/{})", completed, ctx.total_entities),
             );
             let entry =
-                build_passthrough_cache_entry(&entity.id, path, fp_opt, ctx.out_dir);
+                build_passthrough_cache_entry(cache_key, path, fp_opt, ctx.out_dir);
             return Some(CompiledTexOutcome::PassThrough {
+                cache_key: cache_key.to_string(),
                 entity_id: entity.id.clone(),
                 path: path.clone(),
                 entry,
@@ -443,7 +467,7 @@ where
     );
 
     if let Some(dir) = ctx.out_dir {
-        let target_webp = dir.join(format!("{}.webp", entity.id));
+        let target_webp = dir.join(format!("{}.webp", cache_key));
         if let Ok(save_info) = save_compiled_webp(&final_img, &target_webp, policy) {
             ctx.counters.webp_encoded.fetch_add(1, Ordering::Relaxed);
 
@@ -468,7 +492,7 @@ where
             let mut any_quantized = save_info.palette_quantized;
             let mut extra_paths = Vec::with_capacity(extra_pages.len());
             for extra in &extra_pages {
-                let page_path = dir.join(format!("{}_p{}.webp", entity.id, extra.page_index));
+                let page_path = dir.join(format!("{}_p{}.webp", cache_key, extra.page_index));
                 let extra_policy = select_webp_pixel_policy(
                     true,
                     ctx.tier,
@@ -487,13 +511,13 @@ where
             }
 
             // Limpiar formato heredado `.png` si existía de versiones previas del caché
-            let legacy_png = dir.join(format!("{}.png", entity.id));
+            let legacy_png = dir.join(format!("{}.png", cache_key));
             if legacy_png.exists() {
                 let _ = std::fs::remove_file(&legacy_png);
             }
             let stats = repack_stats.unwrap_or_default();
             let entry = fp_opt.map(|fingerprint| CachedTextureEntry {
-                entity_id: entity.id.clone(),
+                entity_id: cache_key.to_string(),
                 fingerprint,
                 compiled_webp_path: target_webp.clone(),
                 extra_page_paths: extra_paths.clone(),
@@ -509,6 +533,7 @@ where
                 pruned_unused_anims: stats.pruned_unused_anims,
             });
             return Some(CompiledTexOutcome::DiskWebp {
+                cache_key: cache_key.to_string(),
                 entity_id: entity.id.clone(),
                 entry,
                 path: target_webp,

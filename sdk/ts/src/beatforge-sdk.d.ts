@@ -84,6 +84,7 @@ declare function preloadEntity(entityId: string): void;
 declare function retireEntity(entityId: string): void;
 declare function swapEntity(hideId: string, showId: string, disposeOld?: boolean): void;
 declare function setActiveCharacter(role: 'player' | 'opponent', entityId: string, disposeOld?: boolean): void;
+declare function setStageScene(target: string | number): void;
 declare function setEntityProp(entityId: string, prop: EntityPropName, value: number | boolean | string): void;
 declare function getEntityProp(entityId: string, prop: EntityPropName): number;
 declare function getEntityX(entityIdOrRole: string): number | null;

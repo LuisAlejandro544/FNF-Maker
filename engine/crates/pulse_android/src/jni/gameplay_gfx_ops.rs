@@ -241,3 +241,47 @@ pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeSetPr
     let json = session().lock().set_preferred_render_backend(&key);
     to_jstr(&mut env, &json)
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativePrepareSingleSongGameplay<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().prepare_single_song_gameplay();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeStartWeekGameplay<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().start_week_gameplay();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeAdvanceWeekNextSong<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().advance_week_next_song();
+    to_jstr(&mut env, &json)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_funkyanvil_mobile_NativeEngineBridge_nativeGetGameplayActiveSceneJson<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _cls: JClass<'local>,
+) -> JString<'local> {
+    let json = session().lock().active_scene_snapshot_json();
+    to_jstr(&mut env, &json)
+}

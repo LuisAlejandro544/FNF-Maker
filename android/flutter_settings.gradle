@@ -1,0 +1,10 @@
+// Archivo: android/flutter_settings.gradle
+// Propósito: Puente Groovy necesario para evaluar `flutter_ui/.android/include_flutter.groovy`
+// desde `settings.gradle.kts` (Kotlin DSL) y registrar el módulo embebido `:flutter`
+// cuando `flutter pub get` ya ha generado `.android/`.
+
+def flutterInclude = new File(settingsDir.parentFile, 'flutter_ui/.android/include_flutter.groovy')
+if (flutterInclude.exists()) {
+    setBinding(new Binding([gradle: this, mainModuleName: 'app']))
+    evaluate(flutterInclude)
+}

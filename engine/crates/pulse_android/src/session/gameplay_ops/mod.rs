@@ -52,6 +52,7 @@ impl EngineSession {
         self.project.stage.camera_shake = 0.0;
 
         let out_dir = self.active_compiled_cache_dir();
+        self.project.sync_active_song_from_fields();
         let bundle = if let Some(b) = self.compiled_bundle.clone() {
             if out_dir.is_dir() {
                 touch_dir_last_used(&out_dir);
@@ -82,6 +83,20 @@ impl EngineSession {
             .chart
             .events
             .sort_by(|a, b| a.time_ms.total_cmp(&b.time_ms));
+
+        let init_scene_idx = self.project.active_scene_index();
+        let active_scene_ref = bundle
+            .compiled_scenes
+            .get(init_scene_idx)
+            .or_else(|| bundle.compiled_scenes.first());
+        let active_scene_index = if active_scene_ref.is_some() {
+            init_scene_idx.min(bundle.compiled_scenes.len().saturating_sub(1))
+        } else {
+            0
+        };
+        let active_scene_name = active_scene_ref
+            .map(|sc| sc.name.clone())
+            .unwrap_or_else(|| "Escena 1".to_string());
 
         let active_player_id = bundle
             .active_entities
@@ -478,6 +493,14 @@ impl EngineSession {
             last_countdown_stage: -2,
             hud_revision: 1,
             last_binary_hud_revision: 0,
+            active_scene_index,
+            active_scene_name,
+            scene_revision: 1,
+            last_binary_scene_revision: 1,
+            texture_pixel_formats: self.texture_pixel_formats.clone(),
+            compiled_icon_normal_paths: self.compiled_icon_normal_paths.clone(),
+            compiled_icon_losing_paths: self.compiled_icon_losing_paths.clone(),
+            compiled_icon_winning_paths: self.compiled_icon_winning_paths.clone(),
         };
 
         if gp.dialogue_active {
@@ -723,12 +746,99 @@ impl EngineSession {
         self.step_gameplay(0.0, 0, 0)
     }
 
-    /// Finaliza el gameplay, cierra el streaming de disco y recarga las pistas PCM del editor.
+    /// Marca reproducción de una sola canción (desactiva el modo Semana secuencial).
+    pub fn prepare_single_song_gameplay(&mut self) -> String {
+        self.project.ensure_week_initialized();
+        self.project.sync_active_song_from_fields();
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
+        self.ok_response("Listo para reproducir canción individual")
+    }
+
+    /// Inicia el modo **Semana** desde la Canción 1, reiniciando los acumuladores de puntuación
+    /// y seleccionando la primera canción si no estaba activa.
+    pub fn start_week_gameplay(&mut self) -> String {
+        self.project.ensure_week_initialized();
+        self.project.sync_active_song_from_fields();
+        self.week_play_mode = true;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
+        if self.project.active_song_index != 0 {
+            let _ = self.project.select_song(0);
+            self.invalidate_compiled_bundle();
+            self.reload_project_audio_tracks();
+            self.sync_mixer_chart_duration();
+            self.save_active_project_now();
+        }
+        self.ok_response(format!(
+            "Semana '{}' lista ({} canciones)",
+            self.project.week_name,
+            self.project.songs.len()
+        ))
+    }
+
+    /// Acumula los resultados de la canción recién completada y avanza a la siguiente canción
+    /// de la Semana manteniendo activo `week_play_mode` para que Kotlin recompile y arranque.
+    pub fn advance_week_next_song(&mut self) -> String {
+        self.audio_engine.mixer.pause();
+        self.audio_engine.mixer.clear_gameover_sfx();
+        self.audio_engine.mixer.clear_stream_source();
+        if let Some(gp) = self.gameplay.take() {
+            if self.week_play_mode {
+                self.week_cumulative_score += gp.score;
+                self.week_cumulative_misses += gp.misses;
+                self.week_cumulative_hits += gp.hits;
+                self.week_songs_completed += 1;
+            }
+        }
+        // Restaurar la escena original del editor antes de saltar a la siguiente canción
+        self.project.load_active_song_to_fields();
+
+        let next_idx = self.project.active_song_index + 1;
+        if next_idx >= self.project.songs.len() {
+            self.week_play_mode = false;
+            return self.err_response("Semana completada: no hay más canciones");
+        }
+        if let Err(err) = self.project.select_song(next_idx) {
+            self.week_play_mode = false;
+            return self.err_response(err);
+        }
+        self.week_play_mode = true;
+        self.invalidate_compiled_bundle();
+        self.reload_project_audio_tracks();
+        self.sync_mixer_chart_duration();
+        self.save_active_project_now();
+        let next_title = self
+            .project
+            .active_song()
+            .map(|s| s.title.clone())
+            .unwrap_or_else(|| format!("Canción {}", next_idx + 1));
+        self.ok_response(format!(
+            "Siguiente canción ({}/{}): {}",
+            next_idx + 1,
+            self.project.songs.len(),
+            next_title
+        ))
+    }
+
+    /// Finaliza el gameplay, cierra el streaming de disco, restaura el escenario original de la canción
+    /// (por si scripts cambiaron de escena en vivo) y recarga las pistas PCM del editor.
     pub fn stop_gameplay(&mut self) -> String {
         self.audio_engine.mixer.pause();
         self.audio_engine.mixer.clear_gameover_sfx();
         self.audio_engine.mixer.clear_stream_source();
         self.gameplay = None;
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
+        self.project.load_active_song_to_fields();
         if self.project.active_audio_count() > 0
             && self.decoded_tracks.iter().all(|t| t.is_none())
         {
@@ -736,6 +846,164 @@ impl EngineSession {
         }
         self.ok_response("Partida finalizada")
     }
+}
+
+/// Cambia en caliente el escenario activo durante la partida hacia otra escena compilada de
+/// la canción actual (por nombre, id o índice base 0; también acepta `#N` base 1).
+pub(in crate::session::gameplay_ops) fn switch_gameplay_scene(
+    session: &mut GameplayRuntimeState,
+    stage: &mut StageScene,
+    target: &str,
+) -> bool {
+    let scene_count = session.bundle.compiled_scenes.len();
+    if scene_count <= 1 {
+        return false;
+    }
+    let trimmed = target.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let resolved_idx = session
+        .bundle
+        .compiled_scenes
+        .iter()
+        .position(|sc| sc.id == trimmed)
+        .or_else(|| {
+            session
+                .bundle
+                .compiled_scenes
+                .iter()
+                .position(|sc| sc.name.eq_ignore_ascii_case(trimmed))
+        })
+        .or_else(|| {
+            if let Some(rest) = trimmed.strip_prefix('#') {
+                if let Ok(one_based) = rest.trim().parse::<usize>() {
+                    return Some(one_based.saturating_sub(1).min(scene_count - 1));
+                }
+            }
+            if let Ok(num) = trimmed.parse::<isize>() {
+                if num >= 0 {
+                    return Some((num as usize).min(scene_count - 1));
+                }
+            }
+            None
+        });
+
+    let Some(target_idx) = resolved_idx else {
+        return false;
+    };
+    if target_idx == session.active_scene_index {
+        return false;
+    }
+
+    let next_scene = session.bundle.compiled_scenes[target_idx].clone();
+    session.active_scene_index = target_idx;
+    session.active_scene_name = next_scene.name;
+    session.scene_revision = session.scene_revision.wrapping_add(1);
+
+    session.bundle.active_entities = next_scene.active_entities;
+    session.compiled_texture_paths = next_scene
+        .compiled_texture_paths
+        .iter()
+        .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+        .collect();
+    session.compiled_texture_pages = next_scene
+        .compiled_texture_pages
+        .iter()
+        .map(|(k, pages)| {
+            (
+                k.clone(),
+                pages
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect(),
+            )
+        })
+        .collect();
+    session.texture_pixel_formats = next_scene
+        .texture_pixel_formats
+        .iter()
+        .map(|(k, fmt)| (k.clone(), fmt.as_key().to_string()))
+        .collect();
+    session.compiled_icon_normal_paths = next_scene
+        .compiled_icon_normal_paths
+        .iter()
+        .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+        .collect();
+    session.compiled_icon_losing_paths = next_scene
+        .compiled_icon_losing_paths
+        .iter()
+        .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+        .collect();
+    session.compiled_icon_winning_paths = next_scene
+        .compiled_icon_winning_paths
+        .iter()
+        .map(|(k, v)| (k.clone(), v.to_string_lossy().into_owned()))
+        .collect();
+
+    session.preload_requested_entities.clear();
+    session.retired_entities.clear();
+
+    session.active_player_id = session
+        .bundle
+        .active_entities
+        .iter()
+        .find(|e| e.role == EntityRole::Player && e.visible)
+        .or_else(|| {
+            session
+                .bundle
+                .active_entities
+                .iter()
+                .find(|e| e.role == EntityRole::Player)
+        })
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    session.active_opponent_id = session
+        .bundle
+        .active_entities
+        .iter()
+        .find(|e| e.role == EntityRole::Opponent && e.visible)
+        .or_else(|| {
+            session
+                .bundle
+                .active_entities
+                .iter()
+                .find(|e| e.role == EntityRole::Opponent)
+        })
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+
+    stage.entities = session.bundle.active_entities.clone();
+    stage.camera = next_scene.stage.camera;
+    stage.camera.ensure_default_cameras();
+    stage.apply_camera_config(stage.camera.clone());
+    stage.vignette_color_argb = next_scene.stage.vignette_color_argb;
+    stage.vignette_alpha = next_scene.stage.vignette_alpha;
+    stage.vignette_width = next_scene.stage.vignette_width;
+    stage.vignette_pulse = next_scene.stage.vignette_pulse;
+    stage.vignette_over_hud = next_scene.stage.vignette_over_hud;
+    session.camera_follow_lock = None;
+    session.camera_gf_override = false;
+    session.camera_offset_override = [0.0, 0.0];
+    session.camera_slot_zoom_override = None;
+
+    let max_slot = stage.camera.cameras.len().saturating_sub(1);
+    session.active_camera_slot = session.active_camera_slot.min(max_slot);
+    let (cam_x, cam_y, cam_zoom, _) = stage.resolve_camera_slot_target(
+        session.active_camera_slot,
+        &session.active_player_id,
+        &session.active_opponent_id,
+    );
+    let (cx, cy) = stage.clamp_camera_to_background(cam_x, cam_y, cam_zoom);
+    stage.camera_x = cx;
+    stage.camera_y = cy;
+    stage.camera_base_zoom = cam_zoom;
+    stage.camera_zoom = cam_zoom;
+
+    session.hud_revision = session.hud_revision.wrapping_add(1);
+    session.health_bar_revision = session.health_bar_revision.wrapping_add(1);
+    true
 }
 
 /// Activa el estado de Game Over pausando la música, disparando el sonido sintetizado y animando `DeathStart`.
@@ -1456,6 +1724,71 @@ end
         gp_mut.script_health_bar_plr_color = None;
         let (fallback_opp, _) = gp_mut.effective_health_bar_colors();
         assert_eq!(fallback_opp, 0xFFAF_66CE);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn mid_song_scene_switch_sets_binary_bit14_and_week_sequencer_advances_songs() {
+        let tmp = std::env::temp_dir().join("beatforge_week_scene_runtime_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut session = EngineSession::new_with_dirs(tmp.clone(), tmp.clone());
+
+        // Crear Escena 2 desde cero (1 entidad fondo) y volver a Escena 1
+        let _ = session.add_song_scene("Fase Oscura", -1);
+        let _ = session.select_song_scene(0);
+        let scene0_count = session.project.stage.entities.len();
+        assert!(scene0_count >= 3);
+
+        // Agregar Canción 2 a la Semana
+        let _ = session.add_week_song("Duelo Eléctrico", true);
+        let _ = session.select_week_song(0);
+        assert_eq!(session.project.songs.len(), 2);
+
+        // Iniciar Semana desde Canción 1
+        let week_res = session.start_week_gameplay();
+        assert!(week_res.contains("\"ok\":true"));
+        assert!(session.week_play_mode);
+        assert_eq!(session.project.active_song_index, 0);
+
+        let compile_res = session.hot_compile(1);
+        assert!(compile_res.contains("\"ok\":true"));
+        let step0 = session.start_gameplay();
+        assert!(step0.contains("\"weekMode\":true"));
+        assert!(step0.contains("\"hasNextWeekSong\":true"));
+
+        // Simular cambio de escena en vivo mediante switch_gameplay_scene
+        {
+            let gp = session.gameplay.as_mut().unwrap();
+            assert_eq!(gp.active_scene_index, 0);
+            let switched = switch_gameplay_scene(gp, &mut session.project.stage, "Fase Oscura");
+            assert!(switched);
+            assert_eq!(gp.active_scene_index, 1);
+            assert_eq!(gp.bundle.active_entities.len(), 1);
+        }
+
+        let mut buf = vec![0u8; 32 * 1024];
+        let written = session.step_gameplay_binary(0.016, 0, 0, &mut buf);
+        assert!(written >= BINARY_HEADER_SIZE as i32);
+        let masks = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        assert_ne!(masks & (1 << 14), 0);
+        let scene_json = session.active_scene_snapshot_json();
+        assert!(scene_json.contains("Fase Oscura"));
+
+        // Avanzar a Canción 2 acumula estadísticas y cambia active_song_index = 1
+        if let Some(gp) = session.gameplay.as_mut() {
+            gp.score = 12500;
+            gp.misses = 2;
+        }
+        let next_res = session.advance_week_next_song();
+        assert!(next_res.contains("\"ok\":true"));
+        assert!(session.week_play_mode);
+        assert_eq!(session.project.active_song_index, 1);
+        assert_eq!(session.week_cumulative_score, 12500);
+        assert_eq!(session.week_cumulative_misses, 2);
+
+        let _ = session.stop_gameplay();
+        assert!(!session.week_play_mode);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

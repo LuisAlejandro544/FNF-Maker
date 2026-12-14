@@ -1,8 +1,8 @@
 # FunkyAnvil Mobile (`v1.1.0`) — Motor y Juego Modular de Mods de Ritmo
 
-FunkyAnvil Mobile (namespace interno `com.funkyanvil.mobile`) es un **motor de creación de mods de ritmo y juego horizontal jugable** para Android, construido con un núcleo nativo modular en **Rust** (`pulse_core`, `pulse_audio`, `pulse_scripting`, `pulse_android`), **audio AAudio en Rust puro** (sin C++), **Lua 5.4**, **TypeScript**, **JavaScript** y una interfaz moderna en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended**.
+FunkyAnvil Mobile (namespace interno `com.funkyanvil.mobile`) es un **motor de creación de mods de ritmo y juego horizontal jugable** para Android, construido con un núcleo nativo modular en **Rust** (`pulse_core`, `pulse_audio`, `pulse_scripting`, `pulse_android`), **audio AAudio en Rust puro** (sin C++), **Lua 5.4**, **TypeScript**, **JavaScript** y una arquitectura híbrida de interfaz en **Flutter `3.50.3` / Dart `3.14.3` (Add-to-App)** + **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended**.
 
-> **Nota sobre la vista web (`src/App.tsx`):** La aplicación web Vite muestra únicamente `Hello World` para compilar y previsualizar limpiamente en este entorno de navegador. Todo el motor nativo móvil, la interfaz Compose y la configuración Android residen de forma modular en `/engine`, `/android`, `/sdk` y `/.github/workflows`.
+> **Nota sobre la vista web (`src/App.tsx`):** La aplicación web Vite muestra únicamente `Hello World` para compilar y previsualizar limpiamente en este entorno de navegador. Todo el motor nativo móvil, el módulo Flutter, la interfaz Compose y la configuración Android residen de forma modular en `/engine`, `/flutter_ui`, `/android`, `/sdk` y `/.github/workflows`.
 
 ---
 
@@ -88,6 +88,10 @@ FunkyAnvil Mobile (namespace interno `com.funkyanvil.mobile`) es un **motor de c
 11. **Video Animaciones `.mp4` (Intro Pre-Canción, Inicio `0:00`, Eventos en Canción y Outro)**:
     - **Intro / Outro y Clips en Canción (`Chart → Videos .mp4` / `VideoCutscenesDialog`)**: Importa cinemáticas `.mp4` para reproducir antes de diálogos y `2 · 1 · ¡YA!` (**Intro**), justo al iniciar la canción (**`0:00`**), en momentos exactos durante la canción (**pestaña `Video` en columna `#`** o scripts `playVideo`/`stopVideo`/`preloadVideo`/`isVideoPlaying`) y al acabar el tema (**Outro** antes de Resultados).
     - **Precarga 4000 ms, Audio Configurable y 3 Capas GPU/Canvas**: Soporta precarga anticipada 4 s antes del evento, pausa opcional de música/notas (`pause_song`) o mezcla paralela con volumen independiente, bucle, botón **Saltar video** configurable, encuadre `16:9` y renderizado hardware (`MediaPlayer` + `SurfaceTexture`) en **3 capas** (`Fondo`, `Sobre Escena` y `Sobre HUD`) tanto en **OpenGL ES 3.0 / 2.0** (`GlesVideoQuadDrawer` OES cero copias) como en **Canvas 2D** (`TextureView`).
+12. **Semanas Multi-Canción (`WeekSong`), Múltiples Escenas por Canción (`SongStageScene`) y UI Progresiva en Flutter `3.50.3`**:
+    - **Semanas con múltiples canciones**: Añade, duplica, reordena y elimina canciones dentro de una misma Semana desde **Audio → Semana (N)**, editando pistas, `chart.json`, scripts, diálogos, videos `.mp4` y escenas de forma independiente por canción. Elige **`Jugar Canción`** (individual) o **`Jugar Semana`** (progresión continua `Siguiente Canción (X/N)` con puntaje y fallos acumulados).
+    - **Múltiples escenas por canción y cambio en vivo**: Asocia varias escenas a cada canción desde la barra superior de **Escena** o desde **Audio → Escenas (M)** (crear **desde cero en blanco**, **copiar/duplicar** una existente, renombrar, activar o eliminar). Cambia de escenario durante la partida con eventos de chart (`"Change Scene"` / `"Cambiar Escena"` / `"Set Stage Scene"` / `"Stage Scene"`) o el script API **`setStageScene(target)`**, precompilando sus texturas sin colisiones bajo `sc_{hash:08x}__{entity_id}` (`MANIFEST_SCHEMA_VERSION = 10`) y señalizando al renderizador mediante **`BFGP` v2 (`masks` bit `14`)**.
+    - **Primer módulo Flutter `3.50.3` / Dart `3.14.3` (Add-to-App `/flutter_ui`)**: La pantalla de Música/Audio (`StudioScreen.Audio`) se aloja en `StudioFlutterHost` (`FlutterTextureView` + `MethodChannel("com.funkyanvil.mobile/studio")`), iniciando la migración visual gradual hacia Flutter mientras se mantienen intactas las demás pantallas en Jetpack Compose.
 
 ---
 
@@ -98,13 +102,13 @@ El proyecto está pensado para compilarse directamente en la nube desde tu telé
 ### 1. Compilación Manual Debug (`/.github/workflows/build-apk.yml`)
 1. Abre la pestaña **Actions** desde el navegador del teléfono.
 2. Selecciona el workflow **Compilar FunkyAnvil Mobile APK (Debug Manual)** y pulsa **Run workflow** (solo se ejecuta manualmente mediante `workflow_dispatch`; nunca en `push` ni `pull_request`).
-3. Al terminar, descarga el artefacto correspondiente a tu dispositivo:
+3. El flujo configura **Flutter `3.50.3` (Dart `3.14.3`)** ejecutando `flutter pub get`, `flutter analyze` y `flutter test`, luego `cargo test --workspace` y finalmente `./gradlew assembleDebug`. Al terminar, descarga el artefacto correspondiente a tu dispositivo:
    - `FunkyAnvilMobile-64bit-arm64-v8a-Debug` (teléfonos modernos de 64 bits)
    - `FunkyAnvilMobile-32bit-armeabi-v7a-Debug` (teléfonos de 32 bits)
 
 ### 2. Compilación Automática Release + 3 APKs en Assets (`/.github/workflows/build-release-apk.yml`)
 - Se activa **únicamente cuando publicas un Release oficial en GitHub** (`on: release: types: [published]`).
-- Compila en modo **Release optimizado** (Cargo `--release` con LTO/strip + R8 `isMinifyEnabled` + `isShrinkResources`), adjunta `CHANGELOG.md` si no redactaste notas manuales y sube **3 APKs** directamente a los **Assets** del Release:
+- Valida el módulo Flutter (`3.50.3`: `flutter pub get`, `flutter analyze`, `flutter test`) + pruebas Rust (`cargo test --workspace`), compila en modo **Release optimizado** (Cargo `--release` con LTO/strip + R8 `isMinifyEnabled` + `isShrinkResources`), adjunta `CHANGELOG.md` si no redactaste notas manuales y sube **3 APKs** directamente a los **Assets** del Release:
   - `FunkyAnvilMobile-<tag>-arm64-v8a-release.apk` (64 bits)
   - `FunkyAnvilMobile-<tag>-armeabi-v7a-release.apk` (32 bits)
   - `FunkyAnvilMobile-<tag>-universal-release.apk` (Universal 32+64 bits)
@@ -144,8 +148,8 @@ También puedes abrir esta misma guía dentro de la app tocando **`¿Dónde van?
 ## Documentación Relacionada
 
 - `CHANGELOG.md` — Historial de lanzamientos y novedades (`v1.1.0`, mostrado también al primer inicio).
-- `STRUCTURE.md` — Árbol completo de carpetas y propósito de cada módulo Rust y Kotlin Compose.
+- `STRUCTURE.md` — Árbol completo de carpetas y propósito de cada módulo Rust, Flutter (`flutter_ui`) y Kotlin Compose.
 - `ROADMAP.md` — Fases completadas y próximos hitos del motor y comunidad.
-- `AI_CONTEXT.md` — Contexto técnico profundo (crates Rust, AAudio puro, JNI, Jetpack Compose, `oxc`).
+- `AI_CONTEXT.md` — Contexto técnico profundo (crates Rust, AAudio puro, JNI, Flutter `3.50.3` Add-to-App, Jetpack Compose, `oxc`).
 - `AGENTS.md` — Reglas estrictas para agentes de IA y colaboradores.
 - `README_AI.md` — Guía rápida de prompts y comandos de verificación.

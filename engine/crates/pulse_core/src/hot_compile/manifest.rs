@@ -8,14 +8,14 @@ use super::fingerprints::{AssetFileFingerprint, AudioMergeFingerprint, TextureFi
 use crate::chart::NoteDirection;
 use crate::project::{ScriptAsset, ScriptLanguage};
 use crate::sparrow::SparrowAtlas;
-use crate::stage::StageEntity;
+use crate::stage::{StageEntity, StageScene};
 use crate::svg_skin::RasterizedArrow;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Versión del esquema de manifiesto incremental en `compiled_cache/manifest.json`.
-pub const MANIFEST_SCHEMA_VERSION: u32 = 9;
+pub const MANIFEST_SCHEMA_VERSION: u32 = 10;
 /// Versión del analizador de bucles en scripts; incrementarla invalida caché previa de scripts.
 pub const SCRIPT_OPTIMIZER_CACHE_VERSION: u32 = 3;
 
@@ -234,6 +234,22 @@ pub struct HotCompileReport {
     pub script_precompile_errors: Vec<String>,
 }
 
+/// Artefactos ya compilados de una escena concreta perteneciente a la canción activa.
+#[derive(Debug, Clone)]
+pub struct CompiledSceneData {
+    pub id: String,
+    pub name: String,
+    pub stage: StageScene,
+    pub active_entities: Vec<StageEntity>,
+    pub compiled_texture_paths: HashMap<String, PathBuf>,
+    pub compiled_texture_pages: HashMap<String, Vec<PathBuf>>,
+    pub texture_pixel_formats: HashMap<String, TexturePixelFormat>,
+    pub passthrough_paths: HashMap<String, PathBuf>,
+    pub compiled_icon_normal_paths: HashMap<String, PathBuf>,
+    pub compiled_icon_losing_paths: HashMap<String, PathBuf>,
+    pub compiled_icon_winning_paths: HashMap<String, PathBuf>,
+}
+
 /// Paquete final ya compilado y optimizado que consume la pantalla de gameplay.
 /// Cuando se compila hacia caché en disco (`out_dir`), `textures` queda vacío para evitar
 /// copias dobles/triples de píxeles RGBA en RAM.
@@ -251,6 +267,8 @@ pub struct CompiledBundle {
     pub compiled_icon_winning_paths: HashMap<String, PathBuf>,
     pub compiled_splash_path: Option<PathBuf>,
     pub compiled_health_bar_path: Option<PathBuf>,
+    pub compiled_scenes: Vec<CompiledSceneData>,
+    pub active_scene_index: usize,
     pub timeline_windows: Vec<EntityLifecycleWindow>,
     pub optimized_scripts: Vec<ScriptAsset>,
     pub arrow_textures: HashMap<NoteDirection, RasterizedArrow>,

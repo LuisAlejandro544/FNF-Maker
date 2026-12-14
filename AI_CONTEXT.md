@@ -1,6 +1,6 @@
 # AI Context — Arquitectura Técnica de FunkyAnvil Mobile (`v1.1.0`)
 
-Este archivo concentra el contexto técnico profundo necesario para entender cómo interactúan **Rust** (lógica, audio AAudio puro, scripting y rasterizado), **JNI**, **Kotlin Coroutines (`Dispatchers.IO`)** y **Jetpack Compose + Material 3** dentro de **FunkyAnvil Mobile** (namespace interno `com.funkyanvil.mobile`).
+Este archivo concentra el contexto técnico profundo necesario para entender cómo interactúan **Rust** (lógica, audio AAudio puro, scripting y rasterizado), **JNI**, **Kotlin Coroutines (`Dispatchers.IO`)**, **Flutter `3.50.3` / Dart `3.14.3` (Add-to-App)** y **Jetpack Compose + Material 3** dentro de **FunkyAnvil Mobile** (namespace interno `com.funkyanvil.mobile`).
 
 ---
 
@@ -10,10 +10,11 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
    - Debe mantenerse estrictamente como un `"Hello World"` mínimo.
    - Existe para que `npm run build` y el servidor de desarrollo en el puerto `3000` dentro de AI Studio compilen y arranquen sin errores.
    - **No** debe mezclarse aquí la lógica pesada del motor móvil.
-2. **Motor Móvil Real (`/engine`, `/android`, `/sdk`)**:
-   - Toda la lógica del juego, parseo de charts, decodificación de audio, mezcla en tiempo real, XML Sparrow, scripting Lua/TS/JS, SVG `resvg`, compilación en caliente (`rayon`) y simulación de gameplay vive en **Rust** (`/engine`).
-   - Toda la interfaz gráfica horizontal, edición de texto con teclado nativo, navegación por pantallas y renderizado Compose Canvas vive en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended** (`/android`), conectado al motor mediante **JNI directo (`NativeEngineBridge.kt` ↔ `pulse_android`)**.
-   - El contenedor del entorno web no tiene `rustc` ni Android NDK instalados localmente; la compilación nativa de las arquitecturas `arm64-v8a` (64 bits), `armeabi-v7a` (32 bits) y `universal` (Release) se ejecuta mediante GitHub Actions (`.github/workflows/build-apk.yml` para Debug manual y `.github/workflows/build-release-apk.yml` para Releases publicados).
+2. **Motor Móvil Real (`/engine`, `/flutter_ui`, `/android`, `/sdk`)**:
+   - Toda la lógica del juego, Semanas Multi-Canción (`WeekSong`), Múltiples Escenas por Canción (`SongStageScene`), parseo de charts, decodificación de audio, mezcla en tiempo real, XML Sparrow, scripting Lua/TS/JS, SVG `resvg`, compilación en caliente (`rayon`) y simulación de gameplay vive en **Rust** (`/engine`).
+   - Las pantallas nuevas o rediseñadas migran de forma progresiva hacia **Flutter `3.50.3` / Dart `3.14.3`** en `/flutter_ui` (Add-to-App mediante `android/flutter_settings.gradle` + `StudioFlutterHost.kt` sobre `FlutterTextureView` y `MethodChannel("com.funkyanvil.mobile/studio")`), comenzando por `StudioScreen.Audio` (**Mezclador de Audio + Semanas + Escenas**).
+   - El host Android, el renderizador OpenGL ES / Canvas 2D y las pantallas de edición existentes continúan en **Kotlin + Jetpack Compose + Material 3 + Material Icons Extended** (`/android`), conectados al motor mediante **JNI directo (`NativeEngineBridge.kt` ↔ `pulse_android`)**.
+   - El contenedor del entorno web no tiene `rustc`, `flutter` ni Android NDK instalados localmente; la compilación nativa de las arquitecturas `arm64-v8a` (64 bits), `armeabi-v7a` (32 bits) y `universal` (Release) se ejecuta mediante GitHub Actions (`.github/workflows/build-apk.yml` para Debug manual y `.github/workflows/build-release-apk.yml` para Releases publicados).
 
 ---
 
@@ -21,10 +22,11 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
 
 | Componente | Versión | Detalles Críticos de API |
 | :--- | :--- | :--- |
+| Flutter / Dart (Add-to-App) | `3.50.3` / `3.14.3` | Módulo `flutter_ui/` (`funkyanvil_studio_ui`) enlazado vía `android/flutter_settings.gradle` (`RepositoriesMode.PREFER_PROJECT` en `settings.gradle.kts` + `include_flutter.groovy` generado por `flutter pub get`). Embebido en `MainActivity` con `FlutterEngine("funkyanvil_studio_engine")` y `FlutterView(FlutterTextureView)` sobre `MethodChannel("com.funkyanvil.mobile/studio")`. |
 | Jetpack Compose BOM | `2025.02.00` | Incluye `material3`, `material-icons-extended`, `ui`, `ui-graphics`, `activity-compose:1.10.1`, `lifecycle-viewmodel-compose:2.8.7`, `lifecycle-runtime-compose:2.8.7` y plugin `org.jetbrains.kotlin.plugin.compose:2.1.20`. |
 | Android Gradle / Kotlin | AGP `8.9.1` / Kotlin `2.1.20` | `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`, `ndkVersion = "27.2.12479018"`. Sin `GameActivity` ni `prefab`. |
 | Audio Android (`AAudio` Rust puro) | `libc` (`dlopen` C ABI) | En `pulse_audio/src/rust_audio_backend.rs`, se eliminó por completo C++ Oboe (`oboe-sys`) y `libc++_shared.so`. Carga `libaaudio.so` vía `dlopen`/`dlsym` en Rust puro (nativo en Android 8.0+ / `minSdk = 26`) con reloj de respaldo defensivo (`FallbackClockThread`) para emuladores o hardware que rechace AAudio. |
-| Puente JNI (`jni` crate) | `0.21.1` | `pulse_android/src/lib.rs` exporta símbolos `Java_com_funkyanvil_mobile_NativeEngineBridge_*` conectados a `EngineSession` (`parking_lot::Mutex`) más un estado `HOT_COMPILE_PROGRESS` (`OnceLock<Mutex<...>>`) independiente para sondeo sin bloqueo durante `nativeHotCompile`. |
+| Puente JNI (`jni` crate) | `0.21.1` | `pulse_android/src/lib.rs` exporta símbolos `Java_com_funkyanvil_mobile_NativeEngineBridge_*` conectados a `EngineSession` (`parking_lot::Mutex`) más estados `HOT_COMPILE_PROGRESS` y `AUDIO_ADAPT_PROGRESS` independientes. |
 | `oxc_*` | `0.158.0` | `ParserReturn`, `SemanticBuilderReturn` y `TransformerReturn` exponen `.diagnostics` (`oxc_diagnostics::Diagnostics`) en lugar de `.errors`. Incluye `validate_js_syntax` (`SourceType::default()`) para scripts ES2022. |
 | `mlua` | `0.12.2` | `Lua::new()` con `lua54` y `vendored`; `precompile_bytecode` (`dump(false)`), `load(&bytes)` y watchdog por `HookTriggers::new().every_nth_instruction(4096)`. |
 | `rquickjs` | `0.14.0` | `Function::new(ctx.clone(), closure)` + `runtime.set_interrupt_handler(...)` watchdog con `features = ["rust-alloc", "macro", "bindgen"]`. |
@@ -220,4 +222,19 @@ Este archivo concentra el contexto técnico profundo necesario para entender có
 - **Buscador Automático de Actualizaciones solo en Release (`android/.../update/` + `AppUpdateDialog.kt`)**:
   - Corre únicamente cuando `!BuildConfig.DEBUG` sobre `Dispatchers.IO` consultando `https://api.github.com/repos/LuisAlejandro544/FNF-Maker/releases`.
   - `GitHubReleaseUpdateChecker.isRemoteReleaseNewer()` rechaza `draft == true`, `prerelease == true`, sufijos SemVer `-alpha`/`-beta`/`-rc`, tags iguales al instalado y versiones menores o iguales; solo descarga lanzamientos estables estrictamente más nuevos, seleccionando automáticamente el asset `arm64-v8a`, `armeabi-v7a` o `universal` según `Build.SUPPORTED_ABIS` e instalándolo con `FileProvider` + `REQUEST_INSTALL_PACKAGES`.
+
+---
+
+## 8. Semanas Multi-Canción, Múltiples Escenas por Canción, `DEV API v3` y Flutter Add-to-App (`v1.1.0`)
+
+- **Modelo Multi-Canción y Multi-Escena (`pulse_core` + `pulse_android/src/session/editor_ops/week_ops.rs`)**:
+  - `ModProject` mantiene `songs: Vec<WeekSong>` y `active_song_index`. Cada `WeekSong` conserva su propio `chart`, `audio_tracks`, `stage_scenes: Vec<SongStageScene>`, `active_scene_index`, `scripts`, `dialogue`, `videos` y `countdown`, sincronizando automáticamente la canción activa con los campos de primer nivel del proyecto por compatibilidad con mods v1/v2 y scripts heredados.
+  - Cada `SongStageScene` aloja un `StageScene` independiente (incluyendo `StageScene::blank()` para crear escenas desde cero o duplicar/copiar una existente con sus entidades y cámaras).
+- **Compilación Aislada por Escena (`MANIFEST_SCHEMA_VERSION = 10`) y Cambio en Vivo (`BFGP` v2 bit `14`)**:
+  - `hot_compile` v10 compila las texturas de todas las escenas de la canción usando prefijos deterministas **`sc_{hash:08x}__{entity_id}`**, evitando colisiones de IDs entre escenas distintas dentro del mismo `compiled_cache/<projectId>/`.
+  - Durante gameplay, los eventos de chart (`"Change Scene"`, `"Cambiar Escena"`, `"Set Stage Scene"`, `"Stage Scene"`) o el script API **`setStageScene(target)`** (en Lua/TS/JS, `pulse_scripting` + `CURRENT_DEV_API_VERSION = 3`) ejecutan `switch_gameplay_scene()`, activan el **bit `14` (`1 << 14`) de `masks`** en el paquete binario `BFGP` v2 y permiten a `StudioGameplayCoordinator` consultar `nativeGetGameplayActiveSceneJson()` y recargar los bitmaps de la nueva escena sin interrumpir la música ni perder sincronía.
+  - `StudioGameplayCoordinator` soporta tanto **`Jugar Canción`** (`prepare_single_song_gameplay`) como **`Jugar Semana`** (`start_week_gameplay` -> `advance_week_next_song`), exponiendo `Siguiente Canción (X/N)` en `GameplayHudOverlay` con acumulación de puntaje y fallos de la Semana.
+- **Módulo Flutter `3.50.3` / Dart `3.14.3` Embebido (`/flutter_ui` + `StudioFlutterHost.kt`)**:
+  - `android/settings.gradle.kts` aplica `android/flutter_settings.gradle` (puente Groovy para invocar `flutter_ui/.android/include_flutter.groovy` cuando está generado tras `flutter pub get`), y `android/app/build.gradle.kts` enlaza `project(":flutter")` condicionalmente si está disponible.
+  - `StudioFlutterHost.kt` reutiliza el motor cacheado `FlutterEngine("funkyanvil_studio_engine")`, lo adjunta a `FlutterView(context, FlutterTextureView(context))` para integrarse sin artefactos de z-order dentro de `MainActivity` y comunica estado/acciones en tiempo real vía `MethodChannel("com.funkyanvil.mobile/studio")` (`AudioMusicScreen`, `WeekSongsPanel`, `SongScenesPanel`, `WaveformPainter`).
 

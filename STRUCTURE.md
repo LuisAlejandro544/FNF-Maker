@@ -6,8 +6,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 .
 ├── .github/
 │   └── workflows/
-│       ├── build-apk.yml                # CI manual (workflow_dispatch): compila 2 APKs Debug (64b + 32b)
-│       └── build-release-apk.yml        # CI automático en Release (published): compila 3 APKs Release (64b, 32b, universal) y los sube al Release con CHANGELOG.md
+│       ├── build-apk.yml                # CI manual (workflow_dispatch): Flutter 3.50.3 (analyze/test) + cargo test + 2 APKs Debug (64b + 32b)
+│       └── build-release-apk.yml        # CI automático en Release (published): Flutter 3.50.3 + cargo test + 3 APKs Release (64b, 32b, universal) + CHANGELOG.md
 │
 ├── src/                                 # Cascarón Web Vite/React ("Hello World" para entorno AI Studio)
 │   ├── App.tsx                          # Vista mínima Hello World (mantiene compilación web verde)
@@ -58,9 +58,9 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── splash_skin.rs       # Note Splashes animados Psych (`noteSplashes.png+.xml` + `.json`/`.txt`), Codename (`<splashes>.xml`), V-Slice (`notestyles/*.json`) y Animate + autodetección escala de grises
 │       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, `detect_health_bar_fill_insets`, íconos, ratings y Note Splash SVG vía resvg
 │       │       ├── gfx_backend.rs       # Tipos base `RenderBackendKind` (`Gles3` por defecto con fallback `Gles2`, `Canvas2d` seguro, `Vulkan`) y `GfxCapabilities`
-│       │       ├── project/             # Modelo `ModProject`, API de desarrollo, diálogos opcionales, videos `.mp4` y generadores Lua predeterminados
+│       │       ├── project/             # Modelo `ModProject`, Semanas (`WeekSong`), Multi-Escenas (`SongStageScene`), API de desarrollo, diálogos, videos `.mp4` y Lua
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
-│       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 2` y migración explícita de mods antiguos)
+│       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 3`) y migración explícita de mods antiguos
 │       │       │   ├── dialogue.rs      # Modelo opcional de diálogos pre-canción (`SongDialogueConfig`) y parsers Psych/V-Slice `.json` + Codename `.xml`
 │       │       │   ├── video.rs         # Modelo de video animaciones `.mp4` (`ProjectVideosConfig`, Intro/Outro/Clips, capas y utilidades de eventos)
 │       │       │   ├── models.rs        # Estructuras `ModProject` (incl. `note_splash`, `health_bar_*`, `dev_api_version`, `videos`, `preferred_render_backend` = `Gles3`), metadatos, pistas y `countdown`
@@ -81,10 +81,10 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       │   ├── trim_dedup.rs    # Recorte alfa estricto, detección de frames muertos `(0,0) 1x1`, deduplicación FNV-1a y poda segura
 │       │       │   ├── packer.rs        # Empaquetado rectángulos `crunch` en una o múltiples páginas (`pack_multi_page_with_crunch`)
 │       │       │   └── tests.rs         # Pruebas unitarias de deduplicación, recorte alfa, poda y paginación multi-página
-│       │       ├── hot_compile/         # Compilación incremental modularizada (`HotCompileManifest` v8)
+│       │       ├── hot_compile/         # Compilación incremental modularizada (`HotCompileManifest` v10 con soporte multi-escena `sc_{hash}__`)
 │       │       │   ├── mod.rs           # Orquestación pública y reexportaciones de compilación en caliente
 │       │       │   ├── fingerprints.rs  # Huellas FNV-1a de texturas, pantalla física, zoom máx., audio (desde 1 pista activa) y scripts
-│       │       │   ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v8 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`, `splash`, `health_bar`)
+│       │       │   ├── manifest.rs      # Lectura/escritura atómica de `HotCompileManifest` v10 en disco (`TexturePixelFormat`, `timeline_windows`, `countdown`, `icons`, `splash`, `health_bar`)
 │       │       │   ├── analysis.rs      # Planificación incremental, `compute_timeline_asset_lifecycle` (4s/1.5s), zoom máx. y escala `Lanczos3` por pantalla
 │       │       │   ├── aux_textures.rs  # Compilación/caché incremental WebP + Lanczos3 para Cuenta Regresiva, íconos, `note_splash_sheet.webp` y `health_bar_frame.webp`
 │       │       │   ├── script_cache.rs  # Optimización incremental de scripts con caché por `source_hash` en `manifest.scripts`
@@ -181,14 +181,31 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                       │   └── note_judge.rs # Evaluación de notas (`Sick`/`Good`/`Bad`/`Miss`), sostenidas y notas especiales X
 │                       └── packet_encoder.rs # Serialización JSON y binaria `BFGP` v2 (`168B` + bit `1<<22` cola barra de vida `21B`, bits `page_index`, GameOver/Debug/`vignetteOverHud`, `noteKindCode`)
 │
-├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Material 3)
-│   ├── settings.gradle.kts
+├── flutter_ui/                          # Módulo UI Add-to-App en Flutter 3.50.3 / Dart 3.14.3 (migración visual progresiva)
+│   ├── pubspec.yaml                     # Paquete `funkyanvil_studio_ui` (`sdk: ^3.14.0`, `flutter: >=3.50.0`, `flutter_lints`)
+│   ├── analysis_options.yaml            # Reglas de análisis Dart (`flutter_lints`)
+│   ├── lib/
+│   │   ├── main.dart                    # Punto de entrada del módulo (`FunkyAnvilFlutterApp` -> `AudioMusicScreen`)
+│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` con hidratación y acciones reactivas
+│   │   ├── models/studio_models.dart    # Modelos Dart inmutables (`StudioAudioPayload`, `WeekSongSummary`, `SongSceneSummary`)
+│   │   ├── theme/studio_theme.dart      # Paleta carbón mate + bordes ámbar/esmeralda del estudio en Flutter
+│   │   ├── screens/audio_music_screen.dart # Pantalla Audio / Semanas / Escenas rediseñada en Flutter
+│   │   └── widgets/
+│   │       ├── waveform_painter.dart    # Renderizador de forma de onda interactiva (`CustomPainter`)
+│   │       ├── week_songs_panel.dart    # Pestaña `Semana (N)`: añadir, activar, duplicar, reordenar, eliminar y jugar canción/semana
+│   │       └── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear en blanco, copiar, renombrar, activar y eliminar escenas
+│   └── test/
+│       └── studio_models_test.dart      # Pruebas unitarias Dart (`flutter test`) de modelos y serialización JSON
+│
+├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Flutter Embedder)
+│   ├── flutter_settings.gradle          # Puente Groovy para enlazar `flutter_ui/.android/include_flutter.groovy` cuando está generado
+│   ├── settings.gradle.kts              # `RepositoriesMode.PREFER_PROJECT` + repositorio Flutter + `apply(from = "flutter_settings.gradle")`
 │   ├── build.gradle.kts                 # AGP 8.9.1 + Kotlin 2.1.20 + Compose Compiler Plugin
 │   ├── gradle.properties
 │   ├── gradle/wrapper/gradle-wrapper.properties
 │   └── app/
-│       ├── build.gradle.kts             # Splits 32b/64b (+ universal en Release), v1.1.0, R8/ShrinkResources, OkHttp, Jsoup + Readability4J, syncChangelogToAssets y cargo-ndk
-│       ├── proguard-rules.pro           # Reglas JNI/R8 para NativeEngineBridge, OkHttp, Readability4J, Jsoup, SLF4J y FileProvider
+│       ├── build.gradle.kts             # Splits 32b/64b (+ universal en Release), `implementation(project(":flutter"))` condicional, R8, `cargo-ndk`
+│       ├── proguard-rules.pro           # Reglas JNI/R8 para NativeEngineBridge, `io.flutter.**`, `ui.flutter.**`, OkHttp, Readability4J, Jsoup y FileProvider
 │       └── src/main/
 │           ├── AndroidManifest.xml      # `sensorLandscape`, `REQUEST_INSTALL_PACKAGES`, `FileProvider`, `<uses-feature>` GLES/Vulkan y permisos Android 8..15
 │           ├── res/
@@ -249,9 +266,12 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   │   ├── SafImportExportDelegate.kt # Staging SAF, exportación `.json`/`.mod`, importación universal (incl. videos `.mp4`) y flujo 2 pasos `NOTE_assets`
 │               │   │   ├── ChartAudioEditorDelegate.kt # Edición de `chart.json` (BPM, eventos, notas, secciones) y pistas/preview de audio
 │               │   │   ├── VideoEditorDelegate.kt     # Limpieza, configuración de capa/pausa/audio/bucle/skip/volumen de videos `.mp4` Intro/Outro/Clips
-│               │   │   └── StageAssetsEditorDelegate.kt # Entidades del escenario, íconos, SVGs, Sparrow offsets, cuenta regresiva, multicámara y scripts
-│               │   └── StudioGameplayCoordinator.kt # Ciclo RAM (`nativeHotCompileWithViewport`), cruce `nativeGetAAudioDeviceId`, fase `AudioAdaptScreen`, colas timeline/precarga 4s y reciclaje a 3 frames
+│               │   │   ├── StageAssetsEditorDelegate.kt # Entidades del escenario, íconos, SVGs, Sparrow offsets, cuenta regresiva, multicámara y scripts
+│               │   │   └── WeekScenesEditorDelegate.kt # Delegado JNI modular de Semanas Multi-Canción y Múltiples Escenas por Canción
+│               │   └── StudioGameplayCoordinator.kt # Ciclo RAM (`nativeHotCompileWithViewport`), cruce `nativeGetAAudioDeviceId`, progresión de Semana y hot-swap de escena (bit 14)
 │               └── ui/
+│                   ├── flutter/
+│                   │   └── StudioFlutterHost.kt # Host `FlutterEngine` + `FlutterTextureView` + `MethodChannel` para `StudioScreen.Audio`
 │                   ├── theme/
 │                   │   └── StudioTheme.kt         # Paleta estudio carbón mate, naranja estudio, ámbar y verde Material 3
 │                   ├── components/
@@ -338,9 +358,9 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── assets/arrows/                   # Flechas SVG originales libres de derechos (`left`, `down`, `up`, `right`, `hurt_x`)
 │   ├── samples/                         # Scripts de muestra (.lua, .ts, .js)
 │   └── ts/src/
-│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (`setHealthBarColors`, `setHealthBarVisible`, `setHealthBarOffset`, `tweenHealthBarOffset`, `switchCamera`, `setCameraVignette`, `playVideo`, `triggerGameOver`, `noteType`)
-│       ├── engine-tools.ts              # Validación, actualizador Release SemVer/ABI, búsqueda web segura/anti-SSRF/anti-inyección, Note Splashes/Barra de vida, `Lanczos3`, `TimelineAssetLifecycle`, `RGB_565`+`exoquant`, adaptador DSP, Vanilla `.mod` y `BFGP` v2
-│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test` (104 tests)
+│       ├── beatforge-sdk.d.ts           # Tipado TypeScript oficial del API completo (incl. `setStageScene`, `setHealthBar*`, `switchCamera`, `setCameraVignette`, `playVideo`, `triggerGameOver`, `noteType`)
+│       ├── engine-tools.ts              # Validación, Semanas/Escenas, `CURRENT_DEV_API_VERSION = 3`, actualizador Release, búsqueda web segura, Note Splashes/Barra de vida, Vanilla `.mod` y `BFGP` v2
+│       └── engine-tools.test.ts         # Suite de pruebas unitarias ejecutables con `npx tsx --test`
 │
 ├── branding/                            # Recursos gráficos vectoriales maestros e íconos PNG de tienda/miniatura
 │   ├── generate_pngs.mjs                # Conversor automático SVG -> PNG (resvg-js) para Android y tiendas

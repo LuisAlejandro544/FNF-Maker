@@ -20,6 +20,7 @@ import com.funkyanvil.mobile.viewmodel.editor.ProjectLifecycleDelegate
 import com.funkyanvil.mobile.viewmodel.editor.SafImportExportDelegate
 import com.funkyanvil.mobile.viewmodel.editor.StageAssetsEditorDelegate
 import com.funkyanvil.mobile.viewmodel.editor.VideoEditorDelegate
+import com.funkyanvil.mobile.viewmodel.editor.WeekScenesEditorDelegate
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ internal class StudioEditorDelegate(
     private val chartAudio = ChartAudioEditorDelegate(helper)
     private val stageAssets = StageAssetsEditorDelegate(helper)
     private val videoEditor = VideoEditorDelegate(helper)
+    private val weekScenes = WeekScenesEditorDelegate(helper)
 
     fun initializeEngine() = projectLifecycle.initializeEngine()
 
@@ -371,4 +373,27 @@ internal class StudioEditorDelegate(
     )
 
     fun removeVideoClip(clipId: String) = videoEditor.removeVideoClip(clipId)
+
+    fun renameWeek(weekName: String) = weekScenes.renameWeek(weekName)
+
+    fun addWeekSong(title: String, copyStageFromActive: Boolean) =
+        weekScenes.addWeekSong(title, copyStageFromActive)
+
+    fun selectWeekSong(songIndex: Int) = weekScenes.selectWeekSong(songIndex)
+
+    fun renameWeekSong(songIndex: Int, newTitle: String) = weekScenes.renameWeekSong(songIndex, newTitle)
+
+    fun moveWeekSong(fromIndex: Int, toIndex: Int) = weekScenes.moveWeekSong(fromIndex, toIndex)
+
+    fun deleteWeekSong(songIndex: Int) = weekScenes.deleteWeekSong(songIndex)
+
+    fun addSongScene(name: String, copyFromIndex: Int) = weekScenes.addSongScene(name, copyFromIndex)
+
+    fun selectSongScene(sceneIndex: Int) = weekScenes.selectSongScene(sceneIndex)
+
+    fun selectSongSceneAndOpenStage(sceneIndex: Int) = weekScenes.selectSongSceneAndOpenStage(sceneIndex)
+
+    fun renameSongScene(sceneIndex: Int, newName: String) = weekScenes.renameSongScene(sceneIndex, newName)
+
+    fun deleteSongScene(sceneIndex: Int) = weekScenes.deleteSongScene(sceneIndex)
 }

@@ -56,6 +56,17 @@ data class GameplayHudState(
     val dialogueActive: Boolean = false,
     val dialogue: GameplayDialogueState = GameplayDialogueState(),
     val video: GameplayVideoState = GameplayVideoState(),
+    val weekMode: Boolean = false,
+    val weekName: String = "",
+    val songTitle: String = "",
+    val weekSongIndex: Int = 0,
+    val weekTotalSongs: Int = 1,
+    val hasNextWeekSong: Boolean = false,
+    val weekCumulativeScore: Long = 0L,
+    val weekCumulativeMisses: Int = 0,
+    val activeSceneIndex: Int = 0,
+    val activeSceneName: String = "Escena 1",
+    val sceneRevision: Int = 0,
     val scriptError: String = "",
     val scriptLog: String = ""
 )
@@ -518,6 +529,17 @@ class GameplayFrameState {
             dialogueActive = step.dialogue.active,
             dialogue = cachedDialogue,
             video = cachedVideoState,
+            weekMode = step.weekMode,
+            weekName = step.weekName,
+            songTitle = step.songTitle,
+            weekSongIndex = step.weekSongIndex,
+            weekTotalSongs = step.weekTotalSongs,
+            hasNextWeekSong = step.hasNextWeekSong,
+            weekCumulativeScore = step.weekCumulativeScore,
+            weekCumulativeMisses = step.weekCumulativeMisses,
+            activeSceneIndex = step.activeSceneIndex,
+            activeSceneName = step.activeSceneName,
+            sceneRevision = step.sceneRevision,
             scriptError = cachedScriptError,
             scriptLog = cachedScriptLog
         )
@@ -526,20 +548,40 @@ class GameplayFrameState {
         onDrawTickCommitted?.invoke()
     }
 
+    fun updateActiveSceneMetadata(
+        entityIds: List<String>,
+        activeSceneIndex: Int,
+        activeSceneName: String,
+        sceneRevision: Int
+    ) {
+        synchronized(renderLock) {
+            entityIdsByIndex = entityIds
+            hudState = hudState.copy(
+                activeSceneIndex = activeSceneIndex,
+                activeSceneName = activeSceneName,
+                sceneRevision = sceneRevision
+            )
+            drawTick += 1L
+        }
+        onDrawTickCommitted?.invoke()
+    }
+
     /**
      * Decodifica el paquete binario `BFGP` v2 escrito por Rust en `directBuffer`
      * reutilizando los pools sin crear objetos por frame.
+     * Devuelve `true` cuando Rust señaló un cambio de escena en vivo (bit 14 de `masks`).
      */
-    fun decodeFromDirectBuffer(byteCount: Int) {
+    fun decodeFromDirectBuffer(byteCount: Int): Boolean {
         var committed = false
+        var sceneChanged = false
         synchronized(renderLock) {
-            if (byteCount < BINARY_HEADER_SIZE) return@synchronized
+            if (byteCount < BINARY_HEADER_SIZE) return false
             val buf = directBuffer
             buf.position(0)
             buf.limit(byteCount)
 
             val magic = buf.int
-            if (magic != BINARY_FRAME_MAGIC) return@synchronized
+            if (magic != BINARY_FRAME_MAGIC) return false
 
         val flags = buf.int
         /* val hudRev = */ buf.int
@@ -617,6 +659,7 @@ class GameplayFrameState {
         } else {
             0
         }
+        sceneChanged = (masks and (1 shl 14)) != 0
         val hasHbPacket = (masks and (1 shl 15)) != 0
         val hasVideoPacket = (masks and (1 shl 24)) != 0
         videoActive = (masks and (1 shl 25)) != 0
@@ -897,6 +940,17 @@ class GameplayFrameState {
                 dialogueActive = dialogueActive,
                 dialogue = cachedDialogue,
                 video = cachedVideoState,
+                weekMode = prev.weekMode,
+                weekName = prev.weekName,
+                songTitle = prev.songTitle,
+                weekSongIndex = prev.weekSongIndex,
+                weekTotalSongs = prev.weekTotalSongs,
+                hasNextWeekSong = prev.hasNextWeekSong,
+                weekCumulativeScore = prev.weekCumulativeScore,
+                weekCumulativeMisses = prev.weekCumulativeMisses,
+                activeSceneIndex = prev.activeSceneIndex,
+                activeSceneName = prev.activeSceneName,
+                sceneRevision = prev.sceneRevision,
                 scriptError = cachedScriptError,
                 scriptLog = cachedScriptLog
             )
@@ -908,6 +962,7 @@ class GameplayFrameState {
         if (committed) {
             onDrawTickCommitted?.invoke()
         }
+        return sceneChanged
     }
 
     private fun readUtf16LenStr(buf: ByteBuffer): String {

@@ -10,6 +10,7 @@ use super::dialogue::DialogueConfig;
 use super::stage_events_lua::render_stage_events_lua_script;
 use super::ui_blackout_lua::{UI_BLACKOUT_RUNTIME_V2_MARKER, render_ui_blackout_lua_script};
 use super::video::ProjectVideosConfig;
+use super::week::WeekSong;
 use crate::chart::ChartData;
 use crate::gfx_backend::RenderBackendKind;
 use crate::splash_skin::NoteSplashConfig;
@@ -198,6 +199,12 @@ pub struct ModProject {
     pub dialogue: DialogueConfig,
     #[serde(default)]
     pub videos: ProjectVideosConfig,
+    #[serde(default)]
+    pub week_name: String,
+    #[serde(default)]
+    pub songs: Vec<WeekSong>,
+    #[serde(default)]
+    pub active_song_index: usize,
 }
 
 impl ModProject {
@@ -234,7 +241,7 @@ function onNoteHit(lane: number, isPlayer: boolean): void {
 }
 "#;
 
-        Self {
+        let mut proj = Self {
             id: "proj_neon_pulse".to_string(),
             name: "Neon Pulse Demo".to_string(),
             author: "Creador Local".to_string(),
@@ -310,7 +317,12 @@ function onNoteHit(lane: number, isPlayer: boolean): void {
             countdown: CountdownAssetsConfig::default(),
             dialogue: DialogueConfig::default(),
             videos: ProjectVideosConfig::default(),
-        }
+            week_name: "Semana 1 · Neon Pulse".to_string(),
+            songs: Vec::new(),
+            active_song_index: 0,
+        };
+        proj.ensure_week_initialized();
+        proj
     }
 
     /// Garantiza que proyectos antiguos cargados desde disco cuenten con `camera_system.lua` actualizado (V2).
@@ -451,9 +463,15 @@ function onNoteHit(lane: number, isPlayer: boolean): void {
         proj.id = id.into();
         let clean_name = name.into();
         proj.name = clean_name.clone();
+        proj.week_name = clean_name.clone();
         proj.author = author.into();
-        proj.chart.title = clean_name;
+        proj.chart.title = clean_name.clone();
+        if let Some(song) = proj.songs.first_mut() {
+            song.title = clean_name.clone();
+            song.chart.title = clean_name;
+        }
         proj.updated_at_ms = current_epoch_ms();
+        proj.sync_active_song_from_fields();
         proj
     }
 

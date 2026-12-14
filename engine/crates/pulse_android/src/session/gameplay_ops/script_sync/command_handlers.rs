@@ -613,6 +613,9 @@ pub(in crate::session::gameplay_ops) fn drain_and_apply_script_commands(
                     super::super::enter_game_over(session, audio_engine);
                 }
             }
+            ScriptCommand::SetStageScene { target } => {
+                let _ = super::super::switch_gameplay_scene(session, stage, &target);
+            }
             ScriptCommand::Log(msg) => {
                 session.last_logs.push(msg);
                 if session.last_logs.len() > 6 {

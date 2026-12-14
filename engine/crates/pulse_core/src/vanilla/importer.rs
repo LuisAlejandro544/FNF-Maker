@@ -347,6 +347,47 @@ pub fn import_project_vanilla_mod(
         }
     }
 
+    // Remapear también todas las canciones de la Semana (`songs`) y sus escenas (`scenes`)
+    for (song_idx, song) in proj.songs.iter_mut().enumerate() {
+        for track in &mut song.audio_tracks {
+            remap_imported_rel_path(&mut track.file_path, &staging_dir)?;
+        }
+        for (scene_idx, sc) in song.scenes.iter_mut().enumerate() {
+            for ent in &mut sc.stage.entities {
+                remap_imported_rel_path(&mut ent.raw_image_path, &staging_dir)?;
+                remap_imported_rel_path(&mut ent.image_path, &staging_dir)?;
+                remap_imported_rel_path(&mut ent.icon_normal_path, &staging_dir)?;
+                remap_imported_rel_path(&mut ent.icon_losing_path, &staging_dir)?;
+                remap_imported_rel_path(&mut ent.icon_winning_path, &staging_dir)?;
+
+                if ent.image_path.is_none() {
+                    if let Some(raw_p) = ent.raw_image_path.as_ref() {
+                        if raw_p.is_file() && is_astc_path(raw_p) {
+                            let decoded = load_sprite_image(raw_p)?;
+                            let dec_dir = staging_dir.join("textures").join("decoded_textures");
+                            let safe_ent = sanitize_slug(&ent.id, "entity", 24);
+                            let out_webp = dec_dir.join(format!("s{}_sc{}_{}.webp", song_idx, scene_idx, safe_ent));
+                            save_lossless_webp(&decoded, &out_webp)?;
+                            ent.image_path = Some(out_webp);
+                            decoded_astc_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+        remap_imported_rel_path(&mut song.videos.intro.file_path, &staging_dir)?;
+        remap_imported_rel_path(&mut song.videos.outro.file_path, &staging_dir)?;
+        for clip in &mut song.videos.clips {
+            remap_imported_rel_path(&mut clip.file_path, &staging_dir)?;
+        }
+        song.videos.clips.retain(|c| c.file_path.is_some());
+        song.videos.sanitize();
+        for portrait in &mut song.dialogue.portraits {
+            remap_imported_rel_path(&mut portrait.image_path, &staging_dir)?;
+        }
+        song.dialogue.sanitize();
+    }
+
     // Reemplazar prefijo `staging_dir` -> `target_project_dir` antes de grabar `project.json`
     let swap_prefix = |slot: &mut Option<PathBuf>| {
         if let Some(cur) = slot.as_ref() {
@@ -378,13 +419,35 @@ pub fn import_project_vanilla_mod(
     for portrait in &mut proj.dialogue.portraits {
         swap_prefix(&mut portrait.image_path);
     }
+    for song in &mut proj.songs {
+        for track in &mut song.audio_tracks {
+            swap_prefix(&mut track.file_path);
+        }
+        for sc in &mut song.scenes {
+            for ent in &mut sc.stage.entities {
+                swap_prefix(&mut ent.raw_image_path);
+                swap_prefix(&mut ent.image_path);
+                swap_prefix(&mut ent.icon_normal_path);
+                swap_prefix(&mut ent.icon_losing_path);
+                swap_prefix(&mut ent.icon_winning_path);
+            }
+        }
+        swap_prefix(&mut song.videos.intro.file_path);
+        swap_prefix(&mut song.videos.outro.file_path);
+        for clip in &mut song.videos.clips {
+            swap_prefix(&mut clip.file_path);
+        }
+        for portrait in &mut song.dialogue.portraits {
+            swap_prefix(&mut portrait.image_path);
+        }
+    }
     swap_prefix(&mut proj.note_splash.raw_image_path);
     swap_prefix(&mut proj.note_splash.image_path);
     swap_prefix(&mut proj.health_bar_raw_image_path);
     swap_prefix(&mut proj.health_bar_image_path);
 
-    proj.ensure_camera_script();
-    proj.ensure_stage_events_script();
+    proj.ensure_week_initialized();
+    proj.load_active_song_to_fields();
 
     let final_json = serde_json::to_vec(&proj)
         .map_err(|e| format!("Error guardando project.json importado: {}", e))?;

@@ -72,6 +72,7 @@ const NECESSARY_ENGINE_APIS: &[&str] = &[
     "setHealthBarAlpha",
     "getHealthBarAlpha",
     "tweenHealthBarOffset",
+    "setStageScene",
 ];
 
 fn strip_comments_for_api_scan(body: &str) -> String {

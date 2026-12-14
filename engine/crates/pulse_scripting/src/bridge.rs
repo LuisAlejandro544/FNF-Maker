@@ -383,6 +383,9 @@ pub enum ScriptCommand {
         skip_allowed: bool,
     },
     StopVideo,
+    SetStageScene {
+        target: String,
+    },
     TriggerGameOver,
 }
 

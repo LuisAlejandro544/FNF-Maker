@@ -7,17 +7,35 @@
 package com.funkyanvil.mobile.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
@@ -30,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.funkyanvil.mobile.CAMERA_SELECTION_ID
@@ -116,10 +135,18 @@ fun StageEditorScreen(
     onRemoveCustomCamera: (slotIndex: Int) -> Unit,
     onOpenCameraScript: () -> Unit,
     onImportStageConfig: () -> Unit,
-    onOpenFilesGuide: () -> Unit
+    onOpenFilesGuide: () -> Unit,
+    onSelectScene: (Int) -> Unit = {},
+    onAddScene: (name: String, copyFromIndex: Int) -> Unit = { _, _ -> },
+    onRenameScene: (sceneIndex: Int, newName: String) -> Unit = { _, _ -> },
+    onDeleteScene: (Int) -> Unit = {}
 ) {
     val entities = snapshot.stageEntities
     val stageCamera = snapshot.stageCamera
+    val scenes = snapshot.scenes
+    val activeSceneIndex = snapshot.activeSceneIndex.coerceIn(0, (scenes.size - 1).coerceAtLeast(0))
+    val activeSceneName = scenes.getOrNull(activeSceneIndex)?.name ?: "Escena 1"
+    val activeSongTitle = snapshot.songs.getOrNull(snapshot.activeSongIndex)?.title ?: snapshot.chart.title
     val isCameraSelected = selectedEntityId == CAMERA_SELECTION_ID
     val selected = remember(entities, selectedEntityId, isCameraSelected) {
         if (isCameraSelected) null else (entities.find { it.id == selectedEntityId } ?: entities.firstOrNull())
@@ -130,6 +157,10 @@ fun StageEditorScreen(
     var lockedEntityIds by remember { mutableStateOf(emptySet<String>()) }
     var pendingDeleteEntity by remember { mutableStateOf<StageEntitySnapshot?>(null) }
     var confirmClearScene by remember { mutableStateOf(false) }
+    var addSceneCopyFrom by remember { mutableStateOf<Int?>(null) }
+    var newSceneNameDraft by remember { mutableStateOf("") }
+    var renameSceneDraft by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteActiveScene by remember { mutableStateOf(false) }
     val liveTransform = remember { StageLiveTransformState() }
 
     fun toggleLock(id: String) {
@@ -157,12 +188,141 @@ fun StageEditorScreen(
         liveTransform.syncFromCamera(stageCamera, entities)
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+            color = StudioColors.BgPanel,
+            border = BorderStroke(1.dp, StudioColors.BorderSubtle)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Layers,
+                    contentDescription = null,
+                    tint = StudioColors.AccentAmber,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "$activeSongTitle · Escena ${activeSceneIndex + 1}/${scenes.size.coerceAtLeast(1)}:",
+                    color = StudioColors.TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (scenes.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = StudioColors.AccentAmber.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, StudioColors.AccentAmber)
+                        ) {
+                            Text(
+                                text = "Escena 1 (${entities.size})",
+                                color = StudioColors.TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        scenes.forEach { sc ->
+                            val isAct = sc.index == activeSceneIndex
+                            Surface(
+                                modifier = Modifier.clickable { onSelectScene(sc.index) },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isAct) StudioColors.AccentAmber.copy(alpha = 0.18f) else StudioColors.BgCard,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isAct) StudioColors.AccentAmber else StudioColors.BorderSubtle
+                                )
+                            ) {
+                                Text(
+                                    text = "${sc.name} (${sc.entityCount})",
+                                    color = if (isAct) StudioColors.AccentAmber else StudioColors.TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isAct) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = { renameSceneDraft = activeSceneName },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Renombrar escena",
+                        tint = StudioColors.TextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                if (scenes.size > 1) {
+                    IconButton(
+                        onClick = { confirmDeleteActiveScene = true },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Eliminar escena",
+                            tint = StudioColors.AccentCoral,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        newSceneNameDraft = "Escena ${scenes.size + 1}"
+                        addSceneCopyFrom = -1
+                    },
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                    border = BorderStroke(1.dp, StudioColors.BorderSubtle)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Vacía", fontSize = 11.sp)
+                }
+                Button(
+                    onClick = {
+                        newSceneNameDraft = "$activeSceneName (Copia)"
+                        addSceneCopyFrom = activeSceneIndex
+                    },
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.AccentAmber,
+                        contentColor = Color(0xFF1F1202)
+                    )
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Copiar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
         StageLayersPanel(
             entities = entities,
             selected = selected,
@@ -282,6 +442,117 @@ fun StageEditorScreen(
                 )
             }
         }
+        }
+    }
+
+    addSceneCopyFrom?.let { copyIdx ->
+        AlertDialog(
+            onDismissRequest = { addSceneCopyFrom = null },
+            containerColor = StudioColors.BgPanel,
+            title = {
+                Text(
+                    text = if (copyIdx >= 0) "Copiar escena actual" else "Nueva escena desde cero",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 15.sp
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = newSceneNameDraft,
+                    onValueChange = { newSceneNameDraft = it },
+                    singleLine = true,
+                    label = { Text("Nombre de la escena", fontSize = 11.sp) }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetName = newSceneNameDraft.trim().ifBlank { "Escena ${scenes.size + 1}" }
+                        addSceneCopyFrom = null
+                        onAddScene(targetName, copyIdx)
+                    }
+                ) {
+                    Text("Crear", fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { addSceneCopyFrom = null }) {
+                    Text("Cancelar", color = StudioColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+        )
+    }
+
+    renameSceneDraft?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { renameSceneDraft = null },
+            containerColor = StudioColors.BgPanel,
+            title = {
+                Text("Renombrar escena", color = StudioColors.TextPrimary, fontSize = 15.sp)
+            },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { renameSceneDraft = it },
+                    singleLine = true,
+                    label = { Text("Nombre", fontSize = 11.sp) }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = draft.trim()
+                        renameSceneDraft = null
+                        if (trimmed.isNotEmpty()) {
+                            onRenameScene(activeSceneIndex, trimmed)
+                        }
+                    }
+                ) {
+                    Text("Guardar", fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { renameSceneDraft = null }) {
+                    Text("Cancelar", color = StudioColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+        )
+    }
+
+    if (confirmDeleteActiveScene && scenes.size > 1) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteActiveScene = false },
+            containerColor = StudioColors.BgPanel,
+            title = {
+                Text("¿Eliminar \"$activeSceneName\"?", color = StudioColors.TextPrimary, fontSize = 15.sp)
+            },
+            text = {
+                Text(
+                    text = "Se quitará esta escena de la canción actual. Las otras escenas de la canción no se verán afectadas.",
+                    color = StudioColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteActiveScene = false
+                        onDeleteScene(activeSceneIndex)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.AccentCoral,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Eliminar", fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { confirmDeleteActiveScene = false }) {
+                    Text("Cancelar", color = StudioColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+        )
     }
 
     pendingDeleteEntity?.let { target ->

@@ -307,6 +307,24 @@ pub(super) fn register_world_bindings(
             })?,
         )?;
     }
+    {
+        let h = Arc::clone(host);
+        globals.set(
+            "setStageScene",
+            lua.create_function(move |_, val: mlua::Value| {
+                let target = match val {
+                    mlua::Value::Integer(i) => i.to_string(),
+                    mlua::Value::Number(n) => (n.round() as i64).to_string(),
+                    mlua::Value::String(s) => s.to_str().map(|v| v.to_string()).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                if !target.trim().is_empty() {
+                    h.push_command(ScriptCommand::SetStageScene { target });
+                }
+                Ok(())
+            })?,
+        )?;
+    }
 
     // --- Strums / Modcharts (0..3 Rival, 4..7 Jugador) ---
     {

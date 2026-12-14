@@ -1,8 +1,9 @@
 # Archivo: .github/workflows/build-apk.yml
 # Propósito: Flujo de GitHub Actions EXCLUSIVAMENTE manual (`workflow_dispatch`).
 # Nunca se ejecuta con commits ni pull requests.
-# Descarga dependencias del sistema, Android SDK/NDK, Rust + targets 32/64 bits,
-# utiliza caché para Rust (`Swatinem/rust-cache`), `cargo-ndk` y Gradle,
+# Descarga dependencias del sistema, Android SDK/NDK, Flutter 3.50.3 (Dart 3.14.3),
+# Rust + targets 32/64 bits, utiliza caché para Flutter, Rust (`Swatinem/rust-cache`),
+# `cargo-ndk` y Gradle, ejecuta `flutter analyze/test` y `cargo test`,
 # compila en modo Debug y sube 2 APKs separados (64 bits `arm64-v8a` y 32 bits `armeabi-v7a`).
 
 name: Compilar FunkyAnvil Mobile APK (Debug Manual)
@@ -32,6 +33,24 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+
+      - name: Configurar Flutter 3.50.3 (Dart 3.14.3, Add-to-App)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.50.3'
+          cache: true
+          cache-key: 'flutter-3.50.3-${{ runner.os }}'
+
+      - name: Preparar dependencias Flutter y generar puente .android/include_flutter.groovy
+        working-directory: flutter_ui
+        run: flutter pub get
+
+      - name: Analizar y ejecutar pruebas del módulo Flutter UI
+        working-directory: flutter_ui
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
 
       - name: Configurar Rust + targets 64 bits y 32 bits
         uses: dtolnay/rust-toolchain@stable

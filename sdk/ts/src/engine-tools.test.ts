@@ -172,6 +172,12 @@ import {
   stripHiddenHtmlVectors,
   stripInvisibleUnicodeChars,
   sanitizeUntrustedWebContent,
+  BFGP_MASK_SCENE_CHANGED,
+  decodeBfgpSceneChangedMask,
+  isChangeSceneEventName,
+  buildSceneScopedCacheEntityKey,
+  resolveTargetSongScene,
+  advanceWeekSongProgression,
 } from './engine-tools';
 
 test('parseChartJson normalizes mustHitSection player and opponent lanes', () => {
@@ -4604,5 +4610,86 @@ test('collectScheduledCuesForClip resolves distinct multi-video cues across 0:00
     { chartEventIndex: 1, timeMs: 2500, label: 'Sec.2 · #4 (2.5s)' },
   ]);
 });
+
+test('DEV API v3, setStageScene script preservation, scene cache key isolation and live swap helpers', () => {
+  assert.equal(CURRENT_DEV_API_VERSION, 3);
+
+  const loopRes = optimizeScriptLoops(
+    'lua',
+    'for i = 1, 5000 do\n  setStageScene("escena_noche")\nend',
+  );
+  assert.equal(loopRes.discardedLoops, 0);
+  assert.equal(loopRes.neutralizedLoops, 1);
+  assert.ok(loopRes.optimizedSource.includes('setStageScene("escena_noche")'));
+
+  assert.equal(isChangeSceneEventName('Change Scene'), true);
+  assert.equal(isChangeSceneEventName('Cambiar Escena'), true);
+  assert.equal(isChangeSceneEventName('Set Stage Scene'), true);
+  assert.equal(isChangeSceneEventName('Stage Scene'), true);
+  assert.equal(isChangeSceneEventName('Add Camera Zoom'), false);
+
+  const keyA = buildSceneScopedCacheEntityKey('scene_main', 'opponent_main');
+  const keyB = buildSceneScopedCacheEntityKey('scene_alt', 'opponent_main');
+  assert.match(keyA, /^sc_[0-9a-f]{8}__opponent_main$/);
+  assert.notEqual(keyA, keyB);
+
+  const scenes = [
+    { id: 'scene_0', name: 'Escenario Principal' },
+    { id: 'scene_1', name: 'Callejón Nocturno' },
+  ];
+  assert.equal(resolveTargetSongScene(scenes, '1')?.scene.id, 'scene_1');
+  assert.equal(resolveTargetSongScene(scenes, 'scene_0')?.index, 0);
+  assert.equal(resolveTargetSongScene(scenes, 'callejón nocturno')?.scene.id, 'scene_1');
+  assert.equal(resolveTargetSongScene(scenes, 'inexistente'), null);
+
+  assert.equal(decodeBfgpSceneChangedMask(BFGP_MASK_SCENE_CHANGED), true);
+  assert.equal(decodeBfgpSceneChangedMask(1 << 22), false);
+});
+
+test('advanceWeekSongProgression advances multi-song weeks and accumulates scores/misses', () => {
+  const step1 = advanceWeekSongProgression({
+    playFullWeek: true,
+    songIndex: 0,
+    songCount: 3,
+    currentSongScore: 12500,
+    currentSongMisses: 2,
+    accumulatedScore: 0,
+    accumulatedMisses: 0,
+  });
+  assert.deepEqual(step1, {
+    hasNext: true,
+    nextSongIndex: 1,
+    accumulatedScore: 12500,
+    accumulatedMisses: 2,
+  });
+
+  const finalSong = advanceWeekSongProgression({
+    playFullWeek: true,
+    songIndex: 2,
+    songCount: 3,
+    currentSongScore: 18000,
+    currentSongMisses: 1,
+    accumulatedScore: 25000,
+    accumulatedMisses: 5,
+  });
+  assert.deepEqual(finalSong, {
+    hasNext: false,
+    nextSongIndex: 2,
+    accumulatedScore: 43000,
+    accumulatedMisses: 6,
+  });
+
+  const singleSongOnly = advanceWeekSongProgression({
+    playFullWeek: false,
+    songIndex: 0,
+    songCount: 3,
+    currentSongScore: 9000,
+    currentSongMisses: 0,
+    accumulatedScore: 0,
+    accumulatedMisses: 0,
+  });
+  assert.equal(singleSongOnly.hasNext, false);
+});
+
 
 

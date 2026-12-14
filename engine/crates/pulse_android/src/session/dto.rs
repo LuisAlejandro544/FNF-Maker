@@ -34,11 +34,38 @@ pub struct ProjectSummaryJson {
     pub bpm: f64,
     pub note_count: usize,
     pub track_count: usize,
+    pub song_count: usize,
     pub entity_count: usize,
     pub script_count: usize,
     pub dev_api_version: u32,
     pub current_dev_api_version: u32,
     pub updated_at_ms: u64,
+    pub is_active: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongSceneSummaryJson {
+    pub index: usize,
+    pub id: String,
+    pub name: String,
+    pub entity_count: usize,
+    pub is_active: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekSongSummaryJson {
+    pub index: usize,
+    pub id: String,
+    pub title: String,
+    pub bpm: f64,
+    pub speed: f64,
+    pub note_count: usize,
+    pub track_count: usize,
+    pub scene_count: usize,
+    pub active_scene_index: usize,
+    pub duration_ms: f64,
     pub is_active: bool,
 }
 
@@ -134,6 +161,11 @@ pub struct ProjectSnapshotJson {
     pub id: String,
     pub name: String,
     pub author: String,
+    pub week_name: String,
+    pub active_song_index: usize,
+    pub active_scene_index: usize,
+    pub songs: Vec<WeekSongSummaryJson>,
+    pub scenes: Vec<SongSceneSummaryJson>,
     pub dev_api_version: u32,
     pub current_dev_api_version: u32,
     pub dev_api_label: String,
@@ -614,6 +646,17 @@ pub struct GameplayStepJson {
     pub game_over_phase: u8,
     pub botplay: bool,
     pub practice_mode: bool,
+    pub week_mode: bool,
+    pub week_name: String,
+    pub song_title: String,
+    pub week_song_index: usize,
+    pub week_total_songs: usize,
+    pub has_next_week_song: bool,
+    pub week_cumulative_score: i64,
+    pub week_cumulative_misses: u32,
+    pub active_scene_index: usize,
+    pub active_scene_name: String,
+    pub scene_revision: u32,
     pub dialogue: GameplayDialogueJson,
     pub video: GameplayVideoJson,
     pub script_errors: Vec<String>,
@@ -622,6 +665,21 @@ pub struct GameplayStepJson {
     pub visible_notes: Vec<VisibleNoteJson>,
     pub strum_overrides: Vec<StrumOverrideJson>,
     pub dynamic_items: Vec<DynamicScriptItemJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameplayActiveSceneSnapshotJson {
+    pub active_scene_index: usize,
+    pub active_scene_name: String,
+    pub scene_revision: u32,
+    pub entities: Vec<StageEntitySnapshotJson>,
+    pub compiled_texture_paths: HashMap<String, String>,
+    pub compiled_texture_pages: HashMap<String, Vec<String>>,
+    pub texture_pixel_formats: HashMap<String, String>,
+    pub compiled_icon_normal_paths: HashMap<String, String>,
+    pub compiled_icon_losing_paths: HashMap<String, String>,
+    pub compiled_icon_winning_paths: HashMap<String, String>,
 }
 
 #[derive(Clone, Copy)]
@@ -799,6 +857,14 @@ pub struct GameplayRuntimeState {
     pub last_countdown_stage: i32,
     pub hud_revision: u32,
     pub last_binary_hud_revision: u32,
+    pub active_scene_index: usize,
+    pub active_scene_name: String,
+    pub scene_revision: u32,
+    pub last_binary_scene_revision: u32,
+    pub texture_pixel_formats: HashMap<String, String>,
+    pub compiled_icon_normal_paths: HashMap<String, String>,
+    pub compiled_icon_losing_paths: HashMap<String, String>,
+    pub compiled_icon_winning_paths: HashMap<String, String>,
 }
 
 impl GameplayRuntimeState {
@@ -867,10 +933,116 @@ fn sparrow_frame_to_json(f: &SparrowFrame) -> SparrowFrameJson {
     }
 }
 
+fn build_stage_entity_snapshot(ent: &pulse_core::StageEntity) -> StageEntitySnapshotJson {
+    let prefixes = ent
+        .atlas
+        .as_ref()
+        .map(|a| a.animations.keys().cloned().collect())
+        .unwrap_or_default();
+    let mut bindings = HashMap::new();
+    if let Some(atlas) = &ent.atlas {
+        for (kind, pref) in &atlas.bindings {
+            bindings.insert(anim_kind_key(*kind).to_string(), pref.clone());
+        }
+    }
+    let mut anim_offsets = HashMap::new();
+    for (kind, off) in &ent.anim_offsets {
+        anim_offsets.insert(anim_kind_key(*kind).to_string(), *off);
+    }
+    let preview_frame = ent
+        .atlas
+        .as_ref()
+        .and_then(|a| {
+            a.frame_at(CharacterAnimKind::Idle, 0.0).or_else(|| {
+                a.animations.values().next().and_then(|anim| anim.frames.first())
+            })
+        })
+        .map(sparrow_frame_to_json);
+    StageEntitySnapshotJson {
+        id: ent.id.clone(),
+        display_name: ent.display_name.clone(),
+        role: role_to_key(ent.role).to_string(),
+        role_label: ent.role.label_es().to_string(),
+        image_path: ent
+            .image_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        raw_image_path: ent
+            .raw_image_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        xml_path: ent
+            .xml_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        animate_json_path: ent
+            .animate_json_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        character_config_path: ent
+            .character_config_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        icon_normal_path: ent
+            .icon_normal_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        icon_losing_path: ent
+            .icon_losing_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        icon_winning_path: ent
+            .icon_winning_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        healthbar_color_hex: ent.healthbar_color.map(pulse_core::format_rgb_hex),
+        x: ent.x,
+        y: ent.y,
+        width: ent.width,
+        height: ent.height,
+        scale: ent.scale,
+        opacity: ent.opacity,
+        flip_x: ent.flip_x,
+        z_index: ent.z_index,
+        visible: ent.visible,
+        animation_prefixes: prefixes,
+        anim_bindings: bindings,
+        anim_offsets,
+        preview_frame,
+    }
+}
+
 impl EngineSession {
     pub fn snapshot_json_string(&self) -> String {
         let snap = self.build_snapshot();
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// Devuelve el descriptor actualizado de entidades y rutas compiladas WebP/PNG de la
+    /// escena activa en gameplay (utilizado por Kotlin cuando `masks & (1 << 14) != 0`).
+    pub fn active_scene_snapshot_json(&self) -> String {
+        let Some(gp) = self.gameplay.as_ref() else {
+            return "{}".to_string();
+        };
+        let entities: Vec<StageEntitySnapshotJson> = gp
+            .bundle
+            .active_entities
+            .iter()
+            .map(build_stage_entity_snapshot)
+            .collect();
+        let dto = GameplayActiveSceneSnapshotJson {
+            active_scene_index: gp.active_scene_index,
+            active_scene_name: gp.active_scene_name.clone(),
+            scene_revision: gp.scene_revision,
+            entities,
+            compiled_texture_paths: gp.compiled_texture_paths.clone(),
+            compiled_texture_pages: gp.compiled_texture_pages.clone(),
+            texture_pixel_formats: gp.texture_pixel_formats.clone(),
+            compiled_icon_normal_paths: gp.compiled_icon_normal_paths.clone(),
+            compiled_icon_losing_paths: gp.compiled_icon_losing_paths.clone(),
+            compiled_icon_winning_paths: gp.compiled_icon_winning_paths.clone(),
+        };
+        serde_json::to_string(&dto).unwrap_or_else(|_| "{}".to_string())
     }
 
     pub fn build_snapshot(&self) -> ProjectSnapshotJson {
@@ -896,97 +1068,7 @@ impl EngineSession {
             .stage
             .entities
             .iter()
-            .map(|ent| {
-                let prefixes = ent
-                    .atlas
-                    .as_ref()
-                    .map(|a| a.animations.keys().cloned().collect())
-                    .unwrap_or_default();
-                let mut bindings = HashMap::new();
-                if let Some(atlas) = &ent.atlas {
-                    for (kind, pref) in &atlas.bindings {
-                        bindings.insert(anim_kind_key(*kind).to_string(), pref.clone());
-                    }
-                }
-                let mut anim_offsets = HashMap::new();
-                for (kind, off) in &ent.anim_offsets {
-                    anim_offsets.insert(anim_kind_key(*kind).to_string(), *off);
-                }
-                let preview_frame = ent
-                    .atlas
-                    .as_ref()
-                    .and_then(|a| {
-                        a.frame_at(CharacterAnimKind::Idle, 0.0).or_else(|| {
-                            a.animations.values().next().and_then(|anim| anim.frames.first())
-                        })
-                    })
-                    .map(|f| SparrowFrameJson {
-                        found: true,
-                        raw_name: f.raw_name.clone(),
-                        x: f.x,
-                        y: f.y,
-                        width: f.width,
-                        height: f.height,
-                        frame_x: f.frame_x,
-                        frame_y: f.frame_y,
-                        frame_width: f.frame_width,
-                        frame_height: f.frame_height,
-                        rotated: f.rotated,
-                        page_index: f.page_index,
-                    });
-                StageEntitySnapshotJson {
-                    id: ent.id.clone(),
-                    display_name: ent.display_name.clone(),
-                    role: role_to_key(ent.role).to_string(),
-                    role_label: ent.role.label_es().to_string(),
-                    image_path: ent
-                        .image_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    raw_image_path: ent
-                        .raw_image_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    xml_path: ent
-                        .xml_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    animate_json_path: ent
-                        .animate_json_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    character_config_path: ent
-                        .character_config_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    icon_normal_path: ent
-                        .icon_normal_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    icon_losing_path: ent
-                        .icon_losing_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    icon_winning_path: ent
-                        .icon_winning_path
-                        .as_ref()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                    healthbar_color_hex: ent.healthbar_color.map(pulse_core::format_rgb_hex),
-                    x: ent.x,
-                    y: ent.y,
-                    width: ent.width,
-                    height: ent.height,
-                    scale: ent.scale,
-                    opacity: ent.opacity,
-                    flip_x: ent.flip_x,
-                    z_index: ent.z_index,
-                    visible: ent.visible,
-                    animation_prefixes: prefixes,
-                    anim_bindings: bindings,
-                    anim_offsets,
-                    preview_frame,
-                }
-            })
+            .map(build_stage_entity_snapshot)
             .collect();
 
         let scripts = self
@@ -1519,10 +1601,116 @@ impl EngineSession {
             player_entity_color_hex: plr_ent_rgb.map(pulse_core::format_rgb_hex),
         };
 
+        let active_song_idx = if self.project.songs.is_empty() {
+            0
+        } else {
+            self.project
+                .active_song_index
+                .min(self.project.songs.len() - 1)
+        };
+        let active_scene_idx = self.project.active_scene_index();
+        let active_scenes_raw = self.project.active_song_scenes();
+        let scenes: Vec<SongSceneSummaryJson> = active_scenes_raw
+            .iter()
+            .enumerate()
+            .map(|(idx, sc)| {
+                let is_active = idx == active_scene_idx;
+                let entity_count = if is_active {
+                    self.project.stage.entities.len()
+                } else {
+                    sc.stage.entities.len()
+                };
+                SongSceneSummaryJson {
+                    index: idx,
+                    id: sc.id.clone(),
+                    name: sc.name.clone(),
+                    entity_count,
+                    is_active,
+                }
+            })
+            .collect();
+
+        let songs: Vec<WeekSongSummaryJson> = if self.project.songs.is_empty() {
+            vec![WeekSongSummaryJson {
+                index: 0,
+                id: "song_1".to_string(),
+                title: self.project.chart.title.clone(),
+                bpm: self.project.chart.bpm,
+                speed: self.project.chart.speed,
+                note_count: self.project.chart.stats.total_notes,
+                track_count: self.project.active_audio_count(),
+                scene_count: scenes.len().max(1),
+                active_scene_index: active_scene_idx,
+                duration_ms: self.project.chart.stats.duration_ms,
+                is_active: true,
+            }]
+        } else {
+            self.project
+                .songs
+                .iter()
+                .enumerate()
+                .map(|(idx, s)| {
+                    let is_active = idx == active_song_idx;
+                    WeekSongSummaryJson {
+                        index: idx,
+                        id: s.id.clone(),
+                        title: if is_active && !self.project.chart.title.trim().is_empty() {
+                            self.project.chart.title.clone()
+                        } else {
+                            s.title.clone()
+                        },
+                        bpm: if is_active {
+                            self.project.chart.bpm
+                        } else {
+                            s.chart.bpm
+                        },
+                        speed: if is_active {
+                            self.project.chart.speed
+                        } else {
+                            s.chart.speed
+                        },
+                        note_count: if is_active {
+                            self.project.chart.stats.total_notes
+                        } else {
+                            s.chart.stats.total_notes
+                        },
+                        track_count: if is_active {
+                            self.project.active_audio_count()
+                        } else {
+                            s.active_audio_count()
+                        },
+                        scene_count: s.scenes.len().max(1),
+                        active_scene_index: if is_active {
+                            active_scene_idx
+                        } else {
+                            s.active_scene_index.min(s.scenes.len().saturating_sub(1))
+                        },
+                        duration_ms: if is_active {
+                            self.project.chart.stats.duration_ms
+                        } else {
+                            s.chart.stats.duration_ms
+                        },
+                        is_active,
+                    }
+                })
+                .collect()
+        };
+
+        let week_name = if self.project.week_name.trim().is_empty() {
+            self.project.name.clone()
+        } else {
+            self.project.week_name.clone()
+        };
+
         ProjectSnapshotJson {
             id: self.project.id.clone(),
             name: self.project.name.clone(),
             author: self.project.author.clone(),
+            week_name,
+            active_song_index: active_song_idx,
+            active_scene_index: active_scene_idx,
+            songs,
+            scenes,
             dev_api_version: self.project.dev_api_version,
             current_dev_api_version: CURRENT_DEV_API_VERSION,
             dev_api_label: dev_api_label(self.project.dev_api_version),

@@ -24,20 +24,9 @@ use std::time::{Duration, Instant};
 
 const AUTO_SAVE_THROTTLE_MS: u64 = 250;
 
-fn normalize_loaded_project(proj: &mut ModProject) {
-    if !proj.render_backend_user_selected
-        && proj.preferred_render_backend == RenderBackendKind::Canvas2d
-    {
-        proj.preferred_render_backend = RenderBackendKind::Gles3;
-    }
-    proj.stage.camera.ensure_default_cameras();
-    proj.countdown.sanitize();
-    proj.dialogue.sanitize();
-    proj.videos.sanitize();
-    proj.ensure_camera_script();
-    proj.ensure_stage_events_script();
-    proj.sync_ui_blackout_script();
-    for ent in &mut proj.stage.entities {
+fn normalize_stage_entities_in_scene(stage: &mut pulse_core::StageScene) {
+    stage.camera.ensure_default_cameras();
+    for ent in &mut stage.entities {
         let no_manual_offsets = ent.character_config_path.is_none()
             && ent
                 .anim_offsets
@@ -63,6 +52,29 @@ fn normalize_loaded_project(proj: &mut ModProject) {
             ent.fit_dimensions_to_atlas();
         }
     }
+}
+
+fn normalize_loaded_project(proj: &mut ModProject) {
+    if !proj.render_backend_user_selected
+        && proj.preferred_render_backend == RenderBackendKind::Canvas2d
+    {
+        proj.preferred_render_backend = RenderBackendKind::Gles3;
+    }
+    proj.ensure_week_initialized();
+    proj.countdown.sanitize();
+    proj.dialogue.sanitize();
+    proj.videos.sanitize();
+    normalize_stage_entities_in_scene(&mut proj.stage);
+
+    for song in &mut proj.songs {
+        song.dialogue.sanitize();
+        song.videos.sanitize();
+        for sc in &mut song.scenes {
+            normalize_stage_entities_in_scene(&mut sc.stage);
+        }
+    }
+
+    proj.load_active_song_to_fields();
 }
 
 pub(super) fn sanitize_project_id(raw: &str) -> String {
@@ -107,13 +119,8 @@ fn normalize_path_key(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>) {
-    for track in &project.audio_tracks {
-        if let Some(p) = &track.file_path {
-            out.insert(normalize_path_key(p));
-        }
-    }
-    for ent in &project.stage.entities {
+fn collect_stage_binary_paths(stage: &pulse_core::StageScene, out: &mut HashSet<PathBuf>) {
+    for ent in &stage.entities {
         if let Some(p) = &ent.image_path {
             out.insert(normalize_path_key(p));
         }
@@ -130,6 +137,15 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
             out.insert(normalize_path_key(p));
         }
     }
+}
+
+fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>) {
+    for track in &project.audio_tracks {
+        if let Some(p) = &track.file_path {
+            out.insert(normalize_path_key(p));
+        }
+    }
+    collect_stage_binary_paths(&project.stage, out);
     for cd in &project.countdown.slots {
         if let Some(p) = &cd.image_path {
             out.insert(normalize_path_key(p));
@@ -155,6 +171,32 @@ fn collect_project_binary_paths(project: &ModProject, out: &mut HashSet<PathBuf>
     for portrait in &project.dialogue.portraits {
         if let Some(p) = &portrait.image_path {
             out.insert(normalize_path_key(p));
+        }
+    }
+    for song in &project.songs {
+        for track in &song.audio_tracks {
+            if let Some(p) = &track.file_path {
+                out.insert(normalize_path_key(p));
+            }
+        }
+        if let Some(p) = &song.videos.intro.file_path {
+            out.insert(normalize_path_key(p));
+        }
+        if let Some(p) = &song.videos.outro.file_path {
+            out.insert(normalize_path_key(p));
+        }
+        for clip in &song.videos.clips {
+            if let Some(p) = &clip.file_path {
+                out.insert(normalize_path_key(p));
+            }
+        }
+        for portrait in &song.dialogue.portraits {
+            if let Some(p) = &portrait.image_path {
+                out.insert(normalize_path_key(p));
+            }
+        }
+        for sc in &song.scenes {
+            collect_stage_binary_paths(&sc.stage, out);
         }
     }
     if let Some(p) = &project.health_bar_image_path {
@@ -368,6 +410,7 @@ impl EngineSession {
             return;
         }
 
+        self.project.sync_active_song_from_fields();
         self.project.updated_at_ms = current_epoch_ms();
         let Ok(bytes) = serde_json::to_vec(&self.project) else {
             return;
@@ -602,6 +645,7 @@ impl EngineSession {
                     bpm: proj.chart.bpm,
                     note_count: proj.chart.stats.total_notes,
                     track_count: proj.active_audio_count(),
+                    song_count: proj.songs.len().max(1),
                     entity_count: proj.stage.entities.len(),
                     script_count: proj.scripts.len(),
                     dev_api_version: proj.dev_api_version,
@@ -621,6 +665,7 @@ impl EngineSession {
                 bpm: self.project.chart.bpm,
                 note_count: self.project.chart.stats.total_notes,
                 track_count: self.project.active_audio_count(),
+                song_count: self.project.songs.len().max(1),
                 entity_count: self.project.stage.entities.len(),
                 script_count: self.project.scripts.len(),
                 dev_api_version: self.project.dev_api_version,
@@ -641,6 +686,11 @@ impl EngineSession {
     pub fn create_project(&mut self, name: &str, author: &str) -> String {
         self.flush_pending_save();
         self.gameplay = None;
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
         self.compiled_bundle = None;
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
@@ -676,6 +726,11 @@ impl EngineSession {
     pub fn open_project(&mut self, project_id: &str) -> String {
         self.flush_pending_save();
         self.gameplay = None;
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
         self.compiled_bundle = None;
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
@@ -809,15 +864,42 @@ impl EngineSession {
         for clip in &mut cloned.videos.clips {
             rewrite_prefix_if_matched(&mut clip.file_path, &old_assets_dir, &new_assets_dir);
         }
+        for song in &mut cloned.songs {
+            for track in &mut song.audio_tracks {
+                rewrite_prefix_if_matched(&mut track.file_path, &old_assets_dir, &new_assets_dir);
+            }
+            for portrait in &mut song.dialogue.portraits {
+                rewrite_prefix_if_matched(&mut portrait.image_path, &old_assets_dir, &new_assets_dir);
+            }
+            rewrite_prefix_if_matched(&mut song.videos.intro.file_path, &old_assets_dir, &new_assets_dir);
+            rewrite_prefix_if_matched(&mut song.videos.outro.file_path, &old_assets_dir, &new_assets_dir);
+            for clip in &mut song.videos.clips {
+                rewrite_prefix_if_matched(&mut clip.file_path, &old_assets_dir, &new_assets_dir);
+            }
+            for sc in &mut song.scenes {
+                for ent in &mut sc.stage.entities {
+                    rewrite_prefix_if_matched(&mut ent.image_path, &old_tex_dir, &new_tex_dir);
+                    rewrite_prefix_if_matched(&mut ent.image_path, &old_assets_dir, &new_assets_dir);
+                    rewrite_prefix_if_matched(&mut ent.raw_image_path, &old_assets_dir, &new_assets_dir);
+                    rewrite_prefix_if_matched(&mut ent.icon_normal_path, &old_assets_dir, &new_assets_dir);
+                    rewrite_prefix_if_matched(&mut ent.icon_losing_path, &old_assets_dir, &new_assets_dir);
+                    rewrite_prefix_if_matched(&mut ent.icon_winning_path, &old_assets_dir, &new_assets_dir);
+                }
+            }
+        }
 
         cloned.id = new_id.clone();
         cloned.name = format!("{} (Copia)", cloned.name);
         cloned.updated_at_ms = current_epoch_ms();
-        cloned.ensure_camera_script();
-        cloned.ensure_stage_events_script();
-        cloned.sync_ui_blackout_script();
+        cloned.ensure_week_initialized();
+        cloned.load_active_song_to_fields();
 
         self.gameplay = None;
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
         self.compiled_bundle = None;
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();
@@ -855,6 +937,11 @@ impl EngineSession {
 
         if target_safe == active_safe {
             self.gameplay = None;
+            self.week_play_mode = false;
+            self.week_cumulative_score = 0;
+            self.week_cumulative_misses = 0;
+            self.week_cumulative_hits = 0;
+            self.week_songs_completed = 0;
             self.compiled_bundle = None;
             self.compiled_texture_paths.clear();
             self.compiled_texture_pages.clear();
@@ -891,7 +978,9 @@ impl EngineSession {
                 }
             }
 
-            self.project = replacement.unwrap_or_else(ModProject::new_demo);
+            let mut next_proj = replacement.unwrap_or_else(ModProject::new_demo);
+            normalize_loaded_project(&mut next_proj);
+            self.project = next_proj;
             self.reload_project_audio_tracks();
             self.sync_mixer_chart_duration();
             self.save_active_project_now();
@@ -984,6 +1073,11 @@ impl EngineSession {
         };
 
         self.gameplay = None;
+        self.week_play_mode = false;
+        self.week_cumulative_score = 0;
+        self.week_cumulative_misses = 0;
+        self.week_cumulative_hits = 0;
+        self.week_songs_completed = 0;
         self.compiled_bundle = None;
         self.compiled_texture_paths.clear();
         self.compiled_texture_pages.clear();

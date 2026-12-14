@@ -151,32 +151,58 @@ where
         .count();
 
     let script_refs = collect_script_referenced_ids(project);
-    let mut active_entities = Vec::new();
+    let scenes = project.active_song_scenes();
+    let initial_scene_idx = project
+        .active_scene_index()
+        .min(scenes.len().saturating_sub(1));
+
+    let mut prepared_scenes: Vec<(
+        usize,
+        String,
+        String,
+        crate::stage::StageScene,
+        Vec<crate::stage::StageEntity>,
+    )> = Vec::with_capacity(scenes.len());
     let mut discarded = Vec::new();
+    let mut all_anim_entities = Vec::new();
+    let mut total_entities_all_scenes = 0usize;
 
-    for entity in &project.stage.entities {
-        if is_permanently_invisible(
-            entity,
-            &script_refs,
-            project.stage.virtual_width,
-            project.stage.virtual_height,
-        ) {
-            discarded.push(entity.display_name.clone());
-        } else {
-            active_entities.push(entity.clone());
+    for (scene_idx, scene_item) in scenes.iter().enumerate() {
+        let mut active_ents = Vec::new();
+        for entity in &scene_item.stage.entities {
+            if is_permanently_invisible(
+                entity,
+                &script_refs,
+                scene_item.stage.virtual_width,
+                scene_item.stage.virtual_height,
+            ) {
+                if scene_idx == initial_scene_idx {
+                    discarded.push(entity.display_name.clone());
+                }
+            } else {
+                active_ents.push(entity.clone());
+            }
         }
+        active_ents.sort_by_key(|e| e.z_index);
+        total_entities_all_scenes += active_ents.len();
+        all_anim_entities.extend(active_ents.iter().cloned());
+        prepared_scenes.push((
+            scene_idx,
+            scene_item.id.clone(),
+            scene_item.name.clone(),
+            scene_item.stage.clone(),
+            active_ents,
+        ));
     }
-
-    active_entities.sort_by_key(|e| e.z_index);
 
     if let Some(dir) = out_dir {
         let _ = std::fs::create_dir_all(dir);
     }
 
-    on_progress(0.20, "Preparando personajes y fondos...");
+    on_progress(0.20, "Preparando personajes, fondos y escenas...");
 
     let referenced_anim_prefixes =
-        collect_referenced_anim_prefixes(&active_entities, &project.scripts, &project.chart);
+        collect_referenced_anim_prefixes(&all_anim_entities, &project.scripts, &project.chart);
 
     let counters = CompileCounters::default();
     let ctx = EntityCompileContext {
@@ -189,108 +215,154 @@ where
         out_dir,
         prev_textures: &manifest.textures,
         referenced_anim_prefixes: &referenced_anim_prefixes,
-        total_entities: active_entities.len().max(1),
+        total_entities: total_entities_all_scenes.max(1),
         counters: &counters,
         on_progress: &on_progress,
     };
 
-    let outcomes: Vec<CompiledTexOutcome> = active_entities
-        .par_iter()
-        .filter_map(|entity| compile_single_entity_texture(entity, &ctx))
-        .collect();
-
     let mut textures = HashMap::new();
-    let mut compiled_texture_paths = HashMap::new();
-    let mut compiled_texture_pages: HashMap<String, Vec<PathBuf>> = HashMap::new();
-    let mut texture_pixel_formats: HashMap<String, TexturePixelFormat> = HashMap::new();
-    let mut passthrough_paths = HashMap::new();
     let mut next_cached_textures = HashMap::new();
-    let mut repacked_atlases_map: HashMap<String, SparrowAtlas> = HashMap::new();
     let mut repacked_entity_ids: Vec<String> = Vec::new();
+    let mut compiled_scenes = Vec::with_capacity(prepared_scenes.len());
 
-    for item in outcomes {
-        match item {
-            CompiledTexOutcome::CacheHit(id, entry) => {
-                let mut pages = Vec::with_capacity(1 + entry.extra_page_paths.len());
-                pages.push(entry.compiled_webp_path.clone());
-                pages.extend(entry.extra_page_paths.iter().cloned());
-                compiled_texture_paths.insert(id.clone(), entry.compiled_webp_path.clone());
-                compiled_texture_pages.insert(id.clone(), pages);
-                texture_pixel_formats.insert(id.clone(), entry.pixel_format);
-                if let Some(dir) = out_dir {
-                    if !entry.compiled_webp_path.starts_with(dir) {
-                        passthrough_paths.insert(id.clone(), entry.compiled_webp_path.clone());
+    for (scene_idx, scene_id, scene_name, stage_clone, mut scene_entities) in prepared_scenes {
+        let scene_hash = (super::fingerprints::fnv1a_64_str(&scene_id) & 0xffff_ffff) as u32;
+        let outcomes: Vec<CompiledTexOutcome> = scene_entities
+            .par_iter()
+            .filter_map(|entity| {
+                let cache_key = if scene_idx == 0 {
+                    entity.id.clone()
+                } else {
+                    format!("sc_{:08x}__{}", scene_hash, entity.id)
+                };
+                super::entity_compile::compile_single_entity_texture_with_key(
+                    entity,
+                    &cache_key,
+                    &ctx,
+                )
+            })
+            .collect();
+
+        let mut compiled_texture_paths = HashMap::new();
+        let mut compiled_texture_pages: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        let mut texture_pixel_formats: HashMap<String, TexturePixelFormat> = HashMap::new();
+        let mut passthrough_paths = HashMap::new();
+        let mut repacked_atlases_map: HashMap<String, SparrowAtlas> = HashMap::new();
+
+        for item in outcomes {
+            match item {
+                CompiledTexOutcome::CacheHit {
+                    cache_key,
+                    entity_id,
+                    entry,
+                } => {
+                    let mut pages = Vec::with_capacity(1 + entry.extra_page_paths.len());
+                    pages.push(entry.compiled_webp_path.clone());
+                    pages.extend(entry.extra_page_paths.iter().cloned());
+                    compiled_texture_paths.insert(entity_id.clone(), entry.compiled_webp_path.clone());
+                    compiled_texture_pages.insert(entity_id.clone(), pages);
+                    texture_pixel_formats.insert(entity_id.clone(), entry.pixel_format);
+                    if let Some(dir) = out_dir {
+                        if !entry.compiled_webp_path.starts_with(dir) {
+                            passthrough_paths.insert(entity_id.clone(), entry.compiled_webp_path.clone());
+                        }
+                    }
+                    if entry.atlas_repacked {
+                        if let Some(atlas) = entry.repacked_atlas.clone() {
+                            repacked_atlases_map.insert(entity_id.clone(), atlas);
+                            if !repacked_entity_ids.contains(&entity_id) {
+                                repacked_entity_ids.push(entity_id);
+                            }
+                        }
+                    }
+                    next_cached_textures.insert(cache_key, entry);
+                }
+                CompiledTexOutcome::DiskWebp {
+                    cache_key,
+                    entity_id,
+                    entry,
+                    path,
+                    extra_paths,
+                    pixel_format,
+                    repacked_atlas,
+                } => {
+                    let mut pages = Vec::with_capacity(1 + extra_paths.len());
+                    pages.push(path.clone());
+                    pages.extend(extra_paths);
+                    compiled_texture_paths.insert(entity_id.clone(), path);
+                    compiled_texture_pages.insert(entity_id.clone(), pages);
+                    texture_pixel_formats.insert(entity_id.clone(), pixel_format);
+                    if let Some(atlas) = repacked_atlas {
+                        repacked_atlases_map.insert(entity_id.clone(), atlas);
+                        if !repacked_entity_ids.contains(&entity_id) {
+                            repacked_entity_ids.push(entity_id.clone());
+                        }
+                    }
+                    if let Some(e) = entry {
+                        next_cached_textures.insert(cache_key, e);
                     }
                 }
-                if entry.atlas_repacked {
-                    if let Some(atlas) = entry.repacked_atlas.clone() {
-                        repacked_atlases_map.insert(id.clone(), atlas);
-                        repacked_entity_ids.push(id.clone());
+                CompiledTexOutcome::InMemory {
+                    entity_id,
+                    texture,
+                    pixel_format,
+                    repacked_atlas,
+                } => {
+                    texture_pixel_formats.insert(entity_id.clone(), pixel_format);
+                    if let Some(atlas) = repacked_atlas {
+                        repacked_atlases_map.insert(entity_id.clone(), atlas);
+                        if !repacked_entity_ids.contains(&entity_id) {
+                            repacked_entity_ids.push(entity_id.clone());
+                        }
                     }
+                    textures.insert(entity_id, texture);
                 }
-                next_cached_textures.insert(id, entry);
-            }
-            CompiledTexOutcome::DiskWebp {
-                entity_id,
-                entry,
-                path,
-                extra_paths,
-                pixel_format,
-                repacked_atlas,
-            } => {
-                let mut pages = Vec::with_capacity(1 + extra_paths.len());
-                pages.push(path.clone());
-                pages.extend(extra_paths);
-                compiled_texture_paths.insert(entity_id.clone(), path);
-                compiled_texture_pages.insert(entity_id.clone(), pages);
-                texture_pixel_formats.insert(entity_id.clone(), pixel_format);
-                if let Some(atlas) = repacked_atlas {
-                    repacked_atlases_map.insert(entity_id.clone(), atlas);
-                    repacked_entity_ids.push(entity_id.clone());
-                }
-                if let Some(e) = entry {
-                    next_cached_textures.insert(entity_id, e);
-                }
-            }
-            CompiledTexOutcome::InMemory {
-                entity_id,
-                texture,
-                pixel_format,
-                repacked_atlas,
-            } => {
-                texture_pixel_formats.insert(entity_id.clone(), pixel_format);
-                if let Some(atlas) = repacked_atlas {
-                    repacked_atlases_map.insert(entity_id.clone(), atlas);
-                    repacked_entity_ids.push(entity_id.clone());
-                }
-                textures.insert(entity_id, texture);
-            }
-            CompiledTexOutcome::PassThrough {
-                entity_id,
-                path,
-                entry,
-            } => {
-                compiled_texture_paths.insert(entity_id.clone(), path.clone());
-                compiled_texture_pages.insert(entity_id.clone(), vec![path.clone()]);
-                texture_pixel_formats.insert(entity_id.clone(), TexturePixelFormat::Argb8888);
-                passthrough_paths.insert(entity_id.clone(), path);
-                if let Some(e) = entry {
-                    next_cached_textures.insert(entity_id, e);
+                CompiledTexOutcome::PassThrough {
+                    cache_key,
+                    entity_id,
+                    path,
+                    entry,
+                } => {
+                    compiled_texture_paths.insert(entity_id.clone(), path.clone());
+                    compiled_texture_pages.insert(entity_id.clone(), vec![path.clone()]);
+                    texture_pixel_formats.insert(entity_id.clone(), TexturePixelFormat::Argb8888);
+                    passthrough_paths.insert(entity_id, path);
+                    if let Some(e) = entry {
+                        next_cached_textures.insert(cache_key, e);
+                    }
                 }
             }
         }
-    }
 
-    for ent in &mut active_entities {
-        if let Some(repacked) = repacked_atlases_map.remove(&ent.id) {
-            ent.atlas = Some(repacked);
+        for ent in &mut scene_entities {
+            if let Some(repacked) = repacked_atlases_map.remove(&ent.id) {
+                ent.atlas = Some(repacked);
+            }
         }
+
+        compiled_scenes.push(super::manifest::CompiledSceneData {
+            id: scene_id,
+            name: scene_name,
+            stage: stage_clone,
+            active_entities: scene_entities,
+            compiled_texture_paths,
+            compiled_texture_pages,
+            texture_pixel_formats,
+            passthrough_paths,
+            compiled_icon_normal_paths: HashMap::new(),
+            compiled_icon_losing_paths: HashMap::new(),
+            compiled_icon_winning_paths: HashMap::new(),
+        });
     }
 
     on_progress(0.60, "Optimizando cuenta regresiva, íconos y splashes...");
-    let aux_result = compile_countdown_icons_and_hud_with_manifest_progress(
+    let scene0_entities = compiled_scenes
+        .first()
+        .map(|s| s.active_entities.clone())
+        .unwrap_or_default();
+    let mut aux_result = compile_countdown_icons_and_hud_with_manifest_progress(
         project,
-        &active_entities,
+        &scene0_entities,
         tier,
         out_dir,
         &manifest.countdown,
@@ -309,6 +381,36 @@ where
         .vram_saved_bytes
         .fetch_add(aux_result.vram_saved_bytes, Ordering::Relaxed);
 
+    if let Some(sc0) = compiled_scenes.first_mut() {
+        sc0.compiled_icon_normal_paths = aux_result.icon_normal_paths.clone();
+        sc0.compiled_icon_losing_paths = aux_result.icon_losing_paths.clone();
+        sc0.compiled_icon_winning_paths = aux_result.icon_winning_paths.clone();
+    }
+
+    for sc in compiled_scenes.iter_mut().skip(1) {
+        let prefix = format!(
+            "sc_{:08x}",
+            (super::fingerprints::fnv1a_64_str(&sc.id) & 0xffff_ffff) as u32
+        );
+        let extra_icons = super::aux_textures::compile_scene_icons_with_manifest(
+            &sc.active_entities,
+            &prefix,
+            tier,
+            out_dir,
+            &manifest.icons,
+        );
+        counters
+            .vram_saved_bytes
+            .fetch_add(extra_icons.vram_saved_bytes, Ordering::Relaxed);
+        aux_result.compiled_icon_count += extra_icons.compiled_icon_count;
+        aux_result
+            .next_cached_icons
+            .extend(extra_icons.next_cached_icons);
+        sc.compiled_icon_normal_paths = extra_icons.icon_normal_paths;
+        sc.compiled_icon_losing_paths = extra_icons.icon_losing_paths;
+        sc.compiled_icon_winning_paths = extra_icons.icon_winning_paths;
+    }
+
     if let Some(dir) = out_dir {
         cleanup_orphan_compiled_assets(dir, manifest, &next_cached_textures, &aux_result);
     }
@@ -322,6 +424,32 @@ where
     let arrow_textures = rasterize_arrow_skin(&project.arrow_skin).unwrap_or_default();
 
     on_progress(0.72, "Imágenes y escenario preparados");
+
+    let initial_scene = compiled_scenes.get(initial_scene_idx);
+    let active_entities = initial_scene
+        .map(|s| s.active_entities.clone())
+        .unwrap_or_default();
+    let compiled_texture_paths = initial_scene
+        .map(|s| s.compiled_texture_paths.clone())
+        .unwrap_or_default();
+    let compiled_texture_pages = initial_scene
+        .map(|s| s.compiled_texture_pages.clone())
+        .unwrap_or_default();
+    let texture_pixel_formats = initial_scene
+        .map(|s| s.texture_pixel_formats.clone())
+        .unwrap_or_default();
+    let passthrough_paths = initial_scene
+        .map(|s| s.passthrough_paths.clone())
+        .unwrap_or_default();
+    let compiled_icon_normal_paths = initial_scene
+        .map(|s| s.compiled_icon_normal_paths.clone())
+        .unwrap_or_default();
+    let compiled_icon_losing_paths = initial_scene
+        .map(|s| s.compiled_icon_losing_paths.clone())
+        .unwrap_or_default();
+    let compiled_icon_winning_paths = initial_scene
+        .map(|s| s.compiled_icon_winning_paths.clone())
+        .unwrap_or_default();
 
     let repacked_atlases = repacked_entity_ids.len();
     let report = HotCompileReport {
@@ -365,11 +493,13 @@ where
         texture_pixel_formats,
         passthrough_paths,
         compiled_countdown_paths: aux_result.countdown_paths,
-        compiled_icon_normal_paths: aux_result.icon_normal_paths,
-        compiled_icon_losing_paths: aux_result.icon_losing_paths,
-        compiled_icon_winning_paths: aux_result.icon_winning_paths,
+        compiled_icon_normal_paths,
+        compiled_icon_losing_paths,
+        compiled_icon_winning_paths,
         compiled_splash_path: aux_result.splash_path,
         compiled_health_bar_path: aux_result.health_bar_path,
+        compiled_scenes,
+        active_scene_index: initial_scene_idx,
         timeline_windows,
         optimized_scripts,
         arrow_textures,

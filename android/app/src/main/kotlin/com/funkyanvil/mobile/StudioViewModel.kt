@@ -656,7 +656,40 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun restoreDefaultArrowSvg() = editorDelegate.restoreDefaultArrowSvg()
 
-    fun startCompileAndPlay() = gameplayCoordinator.startCompileAndPlay()
+    fun renameWeek(weekName: String) = editorDelegate.renameWeek(weekName)
+
+    fun addWeekSong(title: String, copyStageFromActive: Boolean) =
+        editorDelegate.addWeekSong(title, copyStageFromActive)
+
+    fun selectWeekSong(songIndex: Int) = editorDelegate.selectWeekSong(songIndex)
+
+    fun renameWeekSong(songIndex: Int, newTitle: String) =
+        editorDelegate.renameWeekSong(songIndex, newTitle)
+
+    fun moveWeekSong(fromIndex: Int, toIndex: Int) = editorDelegate.moveWeekSong(fromIndex, toIndex)
+
+    fun deleteWeekSong(songIndex: Int) = editorDelegate.deleteWeekSong(songIndex)
+
+    fun addSongScene(name: String, copyFromIndex: Int) =
+        editorDelegate.addSongScene(name, copyFromIndex)
+
+    fun selectSongScene(sceneIndex: Int) = editorDelegate.selectSongScene(sceneIndex)
+
+    fun selectSongSceneAndOpenStage(sceneIndex: Int) =
+        editorDelegate.selectSongSceneAndOpenStage(sceneIndex)
+
+    fun renameSongScene(sceneIndex: Int, newName: String) =
+        editorDelegate.renameSongScene(sceneIndex, newName)
+
+    fun deleteSongScene(sceneIndex: Int) = editorDelegate.deleteSongScene(sceneIndex)
+
+    fun startCompileAndPlay() = gameplayCoordinator.startCompileAndPlay(wholeWeek = false)
+
+    fun playSingleSong() = gameplayCoordinator.startCompileAndPlay(wholeWeek = false)
+
+    fun playWholeWeek() = gameplayCoordinator.startCompileAndPlay(wholeWeek = true)
+
+    fun advanceToNextWeekSong() = gameplayCoordinator.advanceToNextWeekSong()
 
     suspend fun stepGameplayFrame(dtSec: Float, pressedMask: Int, justPressedMask: Int) =
         gameplayCoordinator.stepGameplayFrame(dtSec, pressedMask, justPressedMask)

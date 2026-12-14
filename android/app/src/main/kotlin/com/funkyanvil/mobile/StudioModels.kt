@@ -130,10 +130,11 @@ data class ProjectSummary(
     val bpm: Double = 120.0,
     val noteCount: Int = 0,
     val trackCount: Int = 0,
+    val songCount: Int = 1,
     val entityCount: Int = 0,
     val scriptCount: Int = 0,
     val devApiVersion: Int = 1,
-    val currentDevApiVersion: Int = 2,
+    val currentDevApiVersion: Int = 3,
     val updatedAtMs: Long = 0L,
     val isActive: Boolean = false
 )

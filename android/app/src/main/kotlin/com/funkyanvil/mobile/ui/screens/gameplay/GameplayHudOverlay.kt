@@ -747,6 +747,31 @@ internal fun GameplayPauseDialog(
             ) {
                 Text("Partida en Pausa", color = StudioColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
 
+                if (hud.weekMode || hud.activeSceneName.isNotBlank()) {
+                    val subtitle = buildString {
+                        if (hud.weekMode) {
+                            append("${hud.weekName.ifBlank { "Semana" }} · Canción ${hud.weekSongIndex + 1}/${hud.weekTotalSongs}")
+                            if (hud.songTitle.isNotBlank()) {
+                                append(" (${hud.songTitle})")
+                            }
+                        } else if (hud.songTitle.isNotBlank()) {
+                            append(hud.songTitle)
+                        }
+                        if (hud.activeSceneName.isNotBlank()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(hud.activeSceneName)
+                        }
+                    }
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = StudioColors.AccentEmerald,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -939,9 +964,13 @@ private fun PauseDebugSwitchRow(
 internal fun GameplayResultsDialog(
     hud: GameplayHudState,
     onRestart: () -> Unit,
+    onPlayNextWeekSong: () -> Unit = {},
     onExitToStudio: () -> Unit
 ) {
     if (!hud.finished) return
+    val isLastWeekSongCompleted = hud.weekMode && !hud.hasNextWeekSong
+    val totalWeekScore = hud.weekCumulativeScore + hud.score
+    val totalWeekMisses = hud.weekCumulativeMisses + hud.misses
     Dialog(onDismissRequest = onExitToStudio) {
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -954,14 +983,56 @@ internal fun GameplayResultsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val accText = String.format(Locale.US, "%.1f", hud.accuracyPct.coerceIn(0f, 100f))
-                Text("¡Canción Completada!", color = StudioColors.AccentEmerald, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Puntaje Final: ${hud.score}", color = StudioColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (isLastWeekSongCompleted) {
+                        "¡Semana Completada!"
+                    } else {
+                        "¡Canción Completada!"
+                    },
+                    color = StudioColors.AccentEmerald,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+                if (hud.weekMode) {
+                    Text(
+                        text = "${hud.weekName.ifBlank { "Semana" }} · Canción ${hud.weekSongIndex + 1}/${hud.weekTotalSongs}",
+                        color = StudioColors.AccentCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text("Puntaje Canción: ${hud.score}", color = StudioColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Combo Máximo: ${hud.maxCombo}  |  Fallos: ${hud.misses}  |  Precisión: $accText%",
                     color = StudioColors.TextMuted,
                     fontSize = 12.sp
                 )
+                if (hud.weekMode) {
+                    Text(
+                        text = "Acumulado Semana: $totalWeekScore pts  |  Fallos totales: $totalWeekMisses",
+                        color = StudioColors.AccentEmerald,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
+                if (hud.weekMode && hud.hasNextWeekSong) {
+                    Button(
+                        onClick = onPlayNextWeekSong,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.AccentEmerald,
+                            contentColor = Color(0xFF041A11)
+                        )
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Siguiente Canción (${hud.weekSongIndex + 2}/${hud.weekTotalSongs})",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onRestart, contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(Icons.Rounded.Replay, null, modifier = Modifier.size(16.dp))

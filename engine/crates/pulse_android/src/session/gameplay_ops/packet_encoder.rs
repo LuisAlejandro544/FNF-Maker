@@ -197,6 +197,26 @@ impl EngineSession {
         lane_just_pressed_mask: i32,
     ) -> String {
         let control_mode_str = control_mode_to_key(self.project.control_mode).to_string();
+        let week_total_songs = self.project.songs.len().max(1);
+        let week_song_index = self.project.active_song_index.min(week_total_songs - 1);
+        let week_name = if self.project.week_name.trim().is_empty() {
+            self.project.name.clone()
+        } else {
+            self.project.week_name.clone()
+        };
+        let song_title = self
+            .project
+            .active_song()
+            .map(|s| s.title.clone())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| self.project.chart.title.clone());
+        let idle_scene_idx = self.project.active_scene_index();
+        let idle_scene_name = self
+            .project
+            .active_song_scenes()
+            .get(idle_scene_idx)
+            .map(|sc| sc.name.clone())
+            .unwrap_or_else(|| "Escena 1".to_string());
         let Some(sim) =
             self.step_gameplay_internal(dt_sec, lane_pressed_mask, lane_just_pressed_mask)
         else {
@@ -301,6 +321,17 @@ impl EngineSession {
                 game_over_phase: 0,
                 botplay: false,
                 practice_mode: false,
+                week_mode: self.week_play_mode,
+                week_name,
+                song_title,
+                week_song_index,
+                week_total_songs,
+                has_next_week_song: self.week_play_mode && (week_song_index + 1 < week_total_songs),
+                week_cumulative_score: self.week_cumulative_score,
+                week_cumulative_misses: self.week_cumulative_misses,
+                active_scene_index: idle_scene_idx,
+                active_scene_name: idle_scene_name,
+                scene_revision: 0,
                 dialogue: GameplayDialogueJson::default(),
                 video: GameplayVideoJson::default(),
                 script_errors: Vec::new(),
@@ -523,6 +554,17 @@ impl EngineSession {
             game_over_phase: session.game_over_phase,
             botplay: session.botplay,
             practice_mode: session.practice_mode,
+            week_mode: self.week_play_mode,
+            week_name,
+            song_title,
+            week_song_index,
+            week_total_songs,
+            has_next_week_song: self.week_play_mode && (week_song_index + 1 < week_total_songs),
+            week_cumulative_score: self.week_cumulative_score + session.score,
+            week_cumulative_misses: self.week_cumulative_misses + session.misses,
+            active_scene_index: session.active_scene_index,
+            active_scene_name: session.active_scene_name.clone(),
+            scene_revision: session.scene_revision,
             dialogue: dialogue_dto,
             video: video_dto,
             script_errors: session.script_errors.clone(),
@@ -851,6 +893,11 @@ impl EngineSession {
             | (((sim.opp_holding_mask as u32) & 0xF) << 8)
             | (((session.last_rating_code as u32) & 0xF) << 16)
             | (((session.splash_lanes_mask as u32) & 0xF) << 20);
+        let has_scene_swap = session.scene_revision != session.last_binary_scene_revision;
+        if has_scene_swap {
+            masks |= 1 << 14;
+            session.last_binary_scene_revision = session.scene_revision;
+        }
         if has_hb_packet {
             masks |= 1 << 15;
         }

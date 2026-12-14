@@ -169,6 +169,11 @@ dependencies {
     }
     implementation("org.slf4j:slf4j-nop:1.7.36")
 
+    // Módulo Flutter 3.50 / Dart 3.14 embebido (migración incremental de UI desde Audio/Semanas/Escenas)
+    if (rootProject.findProject(":flutter") != null) {
+        implementation(project(":flutter"))
+    }
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 

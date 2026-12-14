@@ -191,4 +191,33 @@ internal class EditorStateHelper(
         val customSplash = bitmapLoader.loadCustomSplashBitmap(st.snapshot.noteSplash, st.selectedTier)
         uiState.update { it.copy(customSplashBitmap = customSplash) }
     }
+
+    fun applySceneOrSongSwitchJson(rawJson: String, stopAudioPreview: Boolean = true) {
+        val result = StudioJsonParser.parseActionResult(rawJson)
+        val nextSnap = result.snapshot ?: uiState.value.snapshot
+        val loadedIcons = bitmapLoader.loadEntityIcons(nextSnap.stageEntities)
+        val entBmps = bitmapLoader.loadEditorEntityBitmaps(
+            nextSnap.stageEntities,
+            uiState.value.selectedTier
+        )
+        uiState.update { state ->
+            val validEntity = state.selectedEntityId == CAMERA_SELECTION_ID ||
+                nextSnap.stageEntities.any { it.id == state.selectedEntityId }
+            val validScript = nextSnap.scripts.any { it.id == state.selectedScriptId }
+            state.copy(
+                snapshot = nextSnap,
+                audioPreviewPlaying = if (stopAudioPreview) false else state.audioPreviewPlaying,
+                selectedEntityId = if (validEntity) state.selectedEntityId else (nextSnap.stageEntities.firstOrNull()?.id ?: ""),
+                selectedScriptId = if (validScript) state.selectedScriptId else (nextSnap.scripts.firstOrNull()?.id ?: ""),
+                entityNormalIcons = loadedIcons.normal,
+                entityLosingIcons = loadedIcons.losing,
+                entityWinningIcons = loadedIcons.winning,
+                entityBitmaps = entBmps,
+                compiledBitmaps = emptyMap(),
+                compiledBitmapsByIndex = emptyList(),
+                statusBanner = result.message.takeIf { it.isNotBlank() },
+                statusIsError = !result.ok
+            )
+        }
+    }
 }

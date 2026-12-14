@@ -90,6 +90,34 @@ impl Default for StageScene {
 }
 
 impl StageScene {
+    /// Crea una escena completamente limpia desde cero (únicamente con cámara predeterminada y un fondo vacío opcional).
+    pub fn blank() -> Self {
+        let mut bg = StageEntity::new("stage_bg", "Fondo Escenario", EntityRole::Background);
+        bg.x = 640.0;
+        bg.y = 360.0;
+        bg.width = 1280.0;
+        bg.height = 720.0;
+
+        let cam_cfg = StageCameraConfig::default();
+
+        Self {
+            virtual_width: 1280.0,
+            virtual_height: 720.0,
+            camera_x: cam_cfg.base_x,
+            camera_y: cam_cfg.base_y,
+            camera_zoom: cam_cfg.base_zoom,
+            camera_base_zoom: cam_cfg.base_zoom,
+            camera_shake: 0.0,
+            vignette_color_argb: parse_vignette_color_argb(&cam_cfg.vignette_color),
+            vignette_alpha: if cam_cfg.vignette_enabled { cam_cfg.vignette_alpha } else { 0.0 },
+            vignette_width: cam_cfg.vignette_width,
+            vignette_pulse: cam_cfg.vignette_pulse,
+            vignette_over_hud: cam_cfg.vignette_over_hud,
+            camera: cam_cfg,
+            entities: vec![bg],
+        }
+    }
+
     /// Aplica una nueva configuración de cámara validando límites, asegurando `Cam 0/1/2` y sincronizando la vista base.
     pub fn apply_camera_config(&mut self, mut cfg: StageCameraConfig) {
         cfg.base_x = if cfg.base_x.is_finite() {

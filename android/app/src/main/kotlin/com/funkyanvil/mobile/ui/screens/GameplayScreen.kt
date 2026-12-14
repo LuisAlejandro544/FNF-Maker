@@ -119,6 +119,7 @@ fun GameplayScreen(
     onFinishVideo: () -> Unit,
     onSkipVideo: () -> Unit,
     onUpdateDebug: (showRam: Boolean, showTelemetry: Boolean, botplay: Boolean, practiceMode: Boolean, hideHud: Boolean) -> Unit,
+    onPlayNextWeekSong: () -> Unit = {},
     onExitToStudio: () -> Unit
 ) {
     val touchMaskState = remember { GameplayTouchMaskState() }
@@ -594,6 +595,7 @@ fun GameplayScreen(
         GameplayResultsDialog(
             hud = hud,
             onRestart = onRestart,
+            onPlayNextWeekSong = onPlayNextWeekSong,
             onExitToStudio = onExitToStudio
         )
     }

@@ -10,7 +10,7 @@ pub const LEGACY_DEV_API_VERSION: u32 = 1;
 
 /// Versión vigente de la API de desarrollo de BeatForge Studio.
 /// Incrementar este valor al introducir nuevas capacidades de editor/chart/motor.
-pub const CURRENT_DEV_API_VERSION: u32 = 2;
+pub const CURRENT_DEV_API_VERSION: u32 = 3;
 
 /// Descriptor de una versión específica de la API de desarrollo.
 #[derive(Debug, Clone, Copy)]
@@ -21,7 +21,7 @@ pub struct DevApiSpec {
     pub features: &'static [&'static str],
 }
 
-/// Etiqueta compacta visible en UI (ej. "v2 · Scripting Pro & Multicámara").
+/// Etiqueta compacta visible en UI (ej. "v3 · Semanas Multi-Canción & Multi-Escena").
 pub fn dev_api_label(version: u32) -> String {
     let spec = dev_api_spec(version);
     format!("v{} · {}", spec.version, spec.codename)
@@ -40,8 +40,8 @@ pub fn dev_api_spec(version: u32) -> DevApiSpec {
                 "Scripts Lua 5.4, TypeScript (oxc) y JavaScript",
             ],
         },
-        _ => DevApiSpec {
-            version: CURRENT_DEV_API_VERSION,
+        2 => DevApiSpec {
+            version: 2,
             codename: "Scripting Pro & Multicámara",
             summary: "Editor con líneas y Asistente IA, multicámara, timeline cues, strums y cuenta 2-1-¡YA!.",
             features: &[
@@ -52,6 +52,17 @@ pub fn dev_api_spec(version: u32) -> DevApiSpec {
                 "Editor de scripts con numeración de líneas y Asistente IA con Skills .md",
             ],
         },
+        _ => DevApiSpec {
+            version: CURRENT_DEV_API_VERSION,
+            codename: "Semanas Multi-Canción & Multi-Escena",
+            summary: "Semanas completas con múltiples canciones secuenciales, múltiples escenas por canción y cambio dinámico en gameplay.",
+            features: &[
+                "Semanas completas con lista ordenada de canciones y reproducción en cadena",
+                "Múltiples escenas por canción (creadas desde cero o clonadas desde otra escena)",
+                "Cambio de escena en vivo durante la canción por eventos de chart o setStageScene()",
+                "Multicámara (Cam 0..3+), timeline cues, modcharts de strums y cuenta regresiva 2-1-¡YA!",
+            ],
+        },
     }
 }
 
@@ -60,11 +71,13 @@ pub fn dev_api_spec(version: u32) -> DevApiSpec {
 pub fn migrate_project_to_dev_api(proj: &mut ModProject, target_version: u32) -> (u32, u32) {
     let previous = proj.dev_api_version.max(LEGACY_DEV_API_VERSION);
     let clamped_target = target_version.clamp(LEGACY_DEV_API_VERSION, CURRENT_DEV_API_VERSION);
+    proj.ensure_week_initialized();
     proj.stage.camera.ensure_default_cameras();
     proj.countdown.sanitize();
     proj.ensure_camera_script();
     proj.ensure_stage_events_script();
     proj.sync_ui_blackout_script();
+    proj.sync_active_song_from_fields();
     proj.dev_api_version = clamped_target;
     (previous, clamped_target)
 }

@@ -20,3 +20,9 @@
 -dontwarn org.slf4j.**
 -dontwarn org.slf4j.impl.**
 
+# Flutter Add-to-App embedding (TextureView + MethodChannel)
+-keep class io.flutter.** { *; }
+-dontwarn io.flutter.**
+-keep class com.funkyanvil.mobile.ui.flutter.** { *; }
+
+

@@ -70,8 +70,8 @@ import com.funkyanvil.mobile.ui.popups.DevApiDialog
 import com.funkyanvil.mobile.ui.popups.DialogueEditorDialog
 import com.funkyanvil.mobile.ui.popups.ModFilesGuideDialog
 import com.funkyanvil.mobile.ui.popups.VideoCutscenesDialog
+import com.funkyanvil.mobile.ui.flutter.StudioFlutterHost
 import com.funkyanvil.mobile.ui.screens.AudioAdaptScreen
-import com.funkyanvil.mobile.ui.screens.AudioScreen
 import com.funkyanvil.mobile.ui.screens.ChartScreen
 import com.funkyanvil.mobile.ui.screens.GameplayScreen
 import com.funkyanvil.mobile.ui.screens.HotCompileScreen
@@ -495,17 +495,9 @@ private fun FunkyAnvilRootContent(
                         onReadAudioPreviewStateFast = { viewModel.readAudioPreviewStateFast() }
                     )
 
-                    StudioScreen.Audio -> AudioScreen(
-                        snapshot = state.snapshot,
-                        audioPreviewPlaying = state.audioPreviewPlaying,
-                        onRequestImport = { viewModel.requestImport(it) },
-                        onToggleAudioPreview = { viewModel.toggleAudioPreview(0.0) },
-                        onUpdateTrackConfig = { slot, gain, muted, duck ->
-                            viewModel.updateAudioTrackConfig(slot, gain, muted, duck)
-                        },
-                        onRemoveTrack = { viewModel.removeAudioTrack(it) },
-                        onSetAudioAdaptEnabled = { viewModel.setAudioAdaptEnabled(it) },
-                        onOpenCountdownDialog = { viewModel.setCountdownAssetsDialogOpen(true) }
+                    StudioScreen.Audio -> StudioFlutterHost(
+                        state = state,
+                        viewModel = viewModel
                     )
 
                     StudioScreen.SpriteLab -> SpriteLabScreen(
@@ -564,7 +556,11 @@ private fun FunkyAnvilRootContent(
                         onRemoveCustomCamera = { slotIdx -> viewModel.removeCustomCamera(slotIdx) },
                         onOpenCameraScript = { viewModel.openCameraScriptInStudio() },
                         onImportStageConfig = { viewModel.requestImport(ImportKind.StageConfig) },
-                        onOpenFilesGuide = { viewModel.setModFilesGuideDialogOpen(true) }
+                        onOpenFilesGuide = { viewModel.setModFilesGuideDialogOpen(true) },
+                        onSelectScene = { idx -> viewModel.selectSongScene(idx) },
+                        onAddScene = { name, copyIdx -> viewModel.addSongScene(name, copyIdx) },
+                        onRenameScene = { idx, newName -> viewModel.renameSongScene(idx, newName) },
+                        onDeleteScene = { idx -> viewModel.deleteSongScene(idx) }
                     )
 
                     StudioScreen.ScriptStudio -> ScriptStudioScreen(
@@ -665,6 +661,7 @@ private fun FunkyAnvilRootContent(
                             onUpdateDebug = { ram, tel, bot, prac, hide ->
                                 viewModel.setGameplayDebugOptions(ram, tel, bot, prac, hide)
                             },
+                            onPlayNextWeekSong = { viewModel.advanceToNextWeekSong() },
                             onExitToStudio = { viewModel.stopGameplayAndNavigate(StudioScreen.Hub) }
                         )
                     }

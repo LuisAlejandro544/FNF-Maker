@@ -32,7 +32,7 @@ pub use fingerprints::{
 };
 pub use manifest::{
     AuxTextureFingerprint, CachedAudioEntry, CachedAuxTextureEntry, CachedScriptEntry,
-    CachedTextureEntry, CompiledBundle, HotCompileManifest, HotCompileReport,
+    CachedTextureEntry, CompiledBundle, CompiledSceneData, HotCompileManifest, HotCompileReport,
     MANIFEST_SCHEMA_VERSION, OptimizedTexture, SCRIPT_OPTIMIZER_CACHE_VERSION, TexturePixelFormat,
 };
 pub use pipeline::{

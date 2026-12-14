@@ -379,6 +379,87 @@ where
     result
 }
 
+/// Compila únicamente los íconos de una escena específica separando las claves en disco y manifiesto
+/// con `scene_cache_prefix` para que escenas con mismos IDs de entidad no colisionen.
+pub(super) fn compile_scene_icons_with_manifest(
+    active_entities: &[StageEntity],
+    scene_cache_prefix: &str,
+    tier: DeviceResourceTier,
+    out_dir: Option<&Path>,
+    prev_icons: &HashMap<String, CachedAuxTextureEntry>,
+) -> AuxTexturesCompileResult {
+    let mut targets: Vec<(String, IconSlotKind, PathBuf)> = Vec::new();
+    for ent in active_entities {
+        if let Some(normal) = ent.icon_normal_path.as_ref() {
+            targets.push((ent.id.clone(), IconSlotKind::Normal, normal.clone()));
+        }
+        if let Some(losing) = ent.icon_losing_path.as_ref() {
+            targets.push((ent.id.clone(), IconSlotKind::Losing, losing.clone()));
+        }
+        if let Some(winning) = ent.icon_winning_path.as_ref() {
+            targets.push((ent.id.clone(), IconSlotKind::Winning, winning.clone()));
+        }
+    }
+    if targets.is_empty() {
+        return AuxTexturesCompileResult::default();
+    }
+
+    let total_vram_saved = Arc::new(AtomicUsize::new(0));
+    let outcomes: Vec<AuxOutcome> = targets
+        .into_par_iter()
+        .filter_map(|(entity_id, slot_kind, src_path)| {
+            let scoped_id = if scene_cache_prefix.is_empty() {
+                entity_id.clone()
+            } else {
+                format!("{}__{}", scene_cache_prefix, entity_id)
+            };
+            let manifest_key = format!("{}::{}", scoped_id, slot_kind.key_suffix());
+            compile_character_icon(
+                &entity_id,
+                slot_kind,
+                &manifest_key,
+                &src_path,
+                tier,
+                out_dir,
+                prev_icons.get(&manifest_key),
+                &total_vram_saved,
+            )
+        })
+        .collect();
+
+    let mut result = AuxTexturesCompileResult {
+        vram_saved_bytes: total_vram_saved.load(Ordering::Relaxed),
+        ..Default::default()
+    };
+    for item in outcomes {
+        if let AuxOutcome::Icon {
+            entity_id,
+            slot_kind,
+            key,
+            out_path,
+            entry,
+        } = item
+        {
+            match slot_kind {
+                IconSlotKind::Normal => {
+                    result.icon_normal_paths.insert(entity_id, out_path);
+                }
+                IconSlotKind::Losing => {
+                    result.icon_losing_paths.insert(entity_id, out_path);
+                }
+                IconSlotKind::Winning => {
+                    result.icon_winning_paths.insert(entity_id, out_path);
+                }
+            }
+            result.compiled_icon_count += 1;
+            if let Some(e) = entry {
+                result.next_cached_icons.insert(key, e);
+            }
+        }
+    }
+    result
+}
+
 fn compile_countdown_slot(
     slot_index: usize,
     src_path: &Path,
