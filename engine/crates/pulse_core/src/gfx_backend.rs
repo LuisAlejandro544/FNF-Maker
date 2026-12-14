@@ -16,6 +16,26 @@ pub enum RenderBackendKind {
     Vulkan,
 }
 
+/// Versión mínima oficial de Vulkan requerida para habilitar el backend nativo (1.1.0 = `0x00401000`).
+pub const MIN_VULKAN_API_VERSION: u32 = (1 << 22) | (1 << 12);
+
+/// Comprueba si una versión empaquetada de Vulkan (`VK_MAKE_API_VERSION`) cumple con Vulkan 1.1 o superior.
+pub fn is_vulkan_11_or_higher(api_version: u32) -> bool {
+    let major = (api_version >> 22) & 0x7F;
+    let minor = (api_version >> 12) & 0x3FF;
+    major > 1 || (major == 1 && minor >= 1)
+}
+
+/// Formatea un entero de versión Vulkan (`major.minor`) para reportes de capacidades.
+pub fn format_vulkan_api_version(api_version: u32) -> String {
+    if api_version == 0 {
+        return "No disponible".to_string();
+    }
+    let major = (api_version >> 22) & 0x7F;
+    let minor = (api_version >> 12) & 0x3FF;
+    format!("Vulkan {major}.{minor}")
+}
+
 impl RenderBackendKind {
     pub fn as_key(self) -> &'static str {
         match self {
@@ -41,7 +61,7 @@ impl RenderBackendKind {
             RenderBackendKind::Canvas2d => "Canvas 2D (Modo seguro)",
             RenderBackendKind::Gles2 => "OpenGL ES 2.0 (Respaldo GPU)",
             RenderBackendKind::Gles3 => "OpenGL ES 3.0 (Por defecto)",
-            RenderBackendKind::Vulkan => "Vulkan (Preparado · usa GLES 3.0)",
+            RenderBackendKind::Vulkan => "Vulkan 1.1+ (Render GPU nativo)",
         }
     }
 }
@@ -55,6 +75,10 @@ pub struct GfxCapabilities {
     pub gles2_supported: bool,
     pub gles3_supported: bool,
     pub vulkan_supported: bool,
+    #[serde(default)]
+    pub vulkan_api_version: u32,
+    #[serde(default)]
+    pub vulkan_version_label: String,
     pub active_backend: String,
     pub recommended_backend: String,
     pub detail: String,
@@ -68,9 +92,34 @@ impl Default for GfxCapabilities {
             gles2_supported: false,
             gles3_supported: false,
             vulkan_supported: false,
+            vulkan_api_version: 0,
+            vulkan_version_label: "No disponible".to_string(),
             active_backend: RenderBackendKind::Gles3.as_key().to_string(),
             recommended_backend: RenderBackendKind::Gles3.as_key().to_string(),
             detail: "Renderizador GPU OpenGL ES 3.0 por defecto con respaldo automático a ES 2.0.".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vulkan_version_gate_requires_1_1_or_higher() {
+        let vk10 = (1 << 22) | (0 << 12);
+        let vk11 = MIN_VULKAN_API_VERSION;
+        let vk13 = (1 << 22) | (3 << 12);
+        let vk20 = 2 << 22;
+
+        assert!(!is_vulkan_11_or_higher(0));
+        assert!(!is_vulkan_11_or_higher(vk10));
+        assert!(is_vulkan_11_or_higher(vk11));
+        assert!(is_vulkan_11_or_higher(vk13));
+        assert!(is_vulkan_11_or_higher(vk20));
+        assert_eq!(format_vulkan_api_version(0), "No disponible");
+        assert_eq!(format_vulkan_api_version(vk10), "Vulkan 1.0");
+        assert_eq!(format_vulkan_api_version(vk11), "Vulkan 1.1");
+        assert_eq!(format_vulkan_api_version(vk13), "Vulkan 1.3");
     }
 }

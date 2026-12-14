@@ -287,11 +287,15 @@ impl ModProject {
         self.songs.get(self.active_song_index)
     }
 
-    /// Devuelve la lista de escenas pertenecientes a la canción activa.
+    /// Devuelve la lista de escenas pertenecientes a la canción activa, proyectando siempre
+    /// `self.stage` sobre la escena activa para reflejar mutaciones directas previas a guardar.
     pub fn active_song_scenes(&self) -> Vec<SongStageScene> {
         if let Some(song) = self.active_song() {
             if !song.scenes.is_empty() {
-                return song.scenes.clone();
+                let mut scenes = song.scenes.clone();
+                let active_idx = song.active_scene_index.min(scenes.len() - 1);
+                scenes[active_idx].stage = self.stage.clone();
+                return scenes;
             }
         }
         vec![SongStageScene::from_stage(
@@ -622,5 +626,21 @@ mod tests {
         // No permite borrar la última canción restante
         proj.delete_song(1).expect("borrar canción");
         assert!(proj.delete_song(0).is_err());
+    }
+
+    #[test]
+    fn active_song_scenes_reflects_direct_stage_mutations() {
+        let mut proj = ModProject::new_demo();
+        proj.stage.entities.clear();
+        proj.stage.entities.push(crate::stage::StageEntity::new(
+            "custom_actor",
+            "Actor Vivo",
+            crate::stage::EntityRole::Player,
+        ));
+
+        let scenes = proj.active_song_scenes();
+        assert_eq!(scenes.len(), 1);
+        assert_eq!(scenes[0].stage.entities.len(), 1);
+        assert_eq!(scenes[0].stage.entities[0].id, "custom_actor");
     }
 }

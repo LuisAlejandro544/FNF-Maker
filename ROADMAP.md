@@ -26,7 +26,8 @@ Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.1.0`, namesp
 - [x] **Sistema Multicámara Profundo, Viñeta Lateral y Seguimiento Directo desde `chart.json`**: `Cam 0..3+`, Viñeta lateral en vivo y seguimiento de eventos `chart.json`.
 - [x] **Editor Visual de Timeline `#`, `UI Blackout` Inicio → Fin y `stage_events.lua`**: Columna `#` interactiva de 6 pestañas.
 - [x] **Renderizador GPU Activo por Defecto (`OpenGL ES 3.0` con Fallback a `OpenGL ES 2.0`)**: Escalado uniforme `16:9` en pantallas anchas `20:9 / 21:9` con áreas táctiles 1:1.
-- [ ] **Pipeline Vulkan Nativo y Shaders Personalizados para Mods**: Aprovechar `gfx_probe.rs` (`libvulkan.so`) para swapchain Vulkan futuro y shaders `.frag`/`.vert` desde scripts.
+- [x] **Pipeline Vulkan 1.1+ Nativo en Rust (`ash` + `spirv.rs`) y Puerta Mínima 1.1 (`v1.1.0`)**: Sondeo real de Vulkan `>= 1.1` (`0x00401000`), bloqueo automático de dispositivos Vulkan 1.0 con fallback seguro a **OpenGL ES 3.0 → 2.0 → Canvas 2D**, y renderizador 2D acelerado en Rust con soporte `.mp4`.
+- [ ] **Shaders Personalizados para Mods en GPU**: Permitir cargar shaders `.frag`/`.vert` personalizados desde scripts Lua/TS/JS sobre OpenGL ES y Vulkan.
 - [ ] **Reproducción de SFX desde Scripts y Calibrador de Latencia AAudio**: API `playSound` y asistente rápido de golpeteo al ritmo para ajustar `audio_offset_ms`.
 
 ---
@@ -49,11 +50,11 @@ Hoja de ruta técnica y de producto para **FunkyAnvil Mobile** (`v1.1.0`, namesp
   - Creación desde cero en blanco (`StageScene::blank()`), copia/duplicación, renombrado, cambio activo y eliminación de escenas por canción tanto desde la barra superior compacta de `StageEditorScreen` como desde Flutter.
   - Eventos de chart (`"Change Scene"` / `"Cambiar Escena"` / `"Set Stage Scene"` / `"Stage Scene"`) y script API **`setStageScene(target)`** (Lua/TS/JS) conectados con **`HotCompileManifest` v10** (claves aisladas `sc_{hash:08x}__{entity_id}`) y **`BFGP` v2 (`masks` bit `14`)** para intercambiar escenarios al instante sin recargar texturas.
   - **`CURRENT_DEV_API_VERSION = 3`** y empaquetado portátil **Vanilla `.mod`** completo para Semanas y Multi-Escenas.
-- [x] **Primer Módulo UI en Flutter `3.50.3` / Dart `3.14.3` (Add-to-App `/flutter_ui`)**:
-  - Integración híbrida en Gradle (`android/flutter_settings.gradle`) y host `StudioFlutterHost.kt` (`FlutterTextureView` + `MethodChannel("com.funkyanvil.mobile/studio")`).
-  - Rediseño de **`StudioScreen.Audio`** en `flutter_ui/` con pestañas **`Audio`**, **`Semana (N)`** y **`Escenas (M)`**, además de `flutter pub get`, `flutter analyze` y `flutter test` integrados en GitHub Actions Debug y Release.
-- [ ] **Migración Gradual de Otras Pantallas al Estándar Flutter**:
-  - Migrar progresivamente en futuros hitos el Lobby de Proyectos (`ProjectsScreen`), `HubScreen` y selectores visuales secundarios hacia `/flutter_ui` manteniendo intacto el rendimiento de `GameplayScreen` (OpenGL ES 3.0/2.0) y el motor Rust.
+- [x] **Módulos UI en Flutter `3.50.3` / Dart `3.14.3` (Add-to-App `/flutter_ui`)**:
+  - Integración híbrida en Gradle (`android/flutter_settings.gradle`) y host `StudioFlutterHost.kt` (`FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel("com.funkyanvil.mobile/studio")`).
+  - Rediseño completo en `flutter_ui/` de **`AudioMusicScreen`** (pestañas `Audio`, `Semana (N)` y `Escenas (M)`), **`ProjectsScreen`** (Lobby + Gestor con insignia Vulkan 1.1+ / `.mod`), **`BootLoadingScreen`**, **`ProjectLoadingScreen`**, **`HotCompileScreen`** (compilador Rust) y **`AudioAdaptScreen`** (DSP AAudio), además de `flutter pub get`, `flutter analyze` y `flutter test` integrados en GitHub Actions Debug y Release.
+- [ ] **Migración Gradual de Pantallas Restantes al Estándar Flutter**:
+  - Migrar progresivamente en futuros hitos `HubScreen` y los editores visuales restantes hacia `/flutter_ui` manteniendo intacto el rendimiento nativo de `GameplayScreen` (Vulkan 1.1+ / OpenGL ES 3.0→2.0 / Canvas 2D) y el motor Rust.
 - [ ] **Iconos Adaptativos y Banner Horizontal Actualizados**:
   - Renovar recursos gráficos finales de tienda (`branding/`) con la identidad visual definitiva de **FunkyAnvil Mobile**.
 

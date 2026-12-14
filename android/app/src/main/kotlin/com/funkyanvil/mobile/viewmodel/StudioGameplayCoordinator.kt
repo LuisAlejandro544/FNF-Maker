@@ -348,7 +348,10 @@ internal class StudioGameplayCoordinator(
                 stNow.debugBotplay,
                 stNow.debugPracticeMode
             )
-            val useGlesAtStart = RenderBackendKind.fromKey(snap.preferredRenderBackend) != RenderBackendKind.Canvas2d
+            val effectiveStartBackend = stNow.gfxCapabilities.resolveEffectiveBackend(
+                RenderBackendKind.fromKey(snap.preferredRenderBackend)
+            )
+            val useGlesAtStart = effectiveStartBackend != RenderBackendKind.Canvas2d
             val gpRaw = if (useGlesAtStart) {
                 NativeEngineBridge.nativeSetGameplayPaused(true)
             } else {

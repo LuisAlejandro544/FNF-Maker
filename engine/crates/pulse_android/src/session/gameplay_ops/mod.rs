@@ -1574,7 +1574,8 @@ mod tests {
         );
         let _ = session.import_outro_video(outro_mp4, "outro_credits.mp4");
 
-        // Agregar eventos fuera de orden cronológico para verificar que se ordenan por time_ms
+        // Limpiar eventos demo precargados y agregar 2 eventos fuera de orden cronológico para verificar ordenamiento por time_ms
+        session.project.chart.events.clear();
         session.project.chart.add_event(
             2500.0,
             "Play Video",

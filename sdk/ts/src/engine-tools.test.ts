@@ -178,6 +178,11 @@ import {
   buildSceneScopedCacheEntityKey,
   resolveTargetSongScene,
   advanceWeekSongProgression,
+  MIN_VULKAN_1_1_API_VERSION,
+  isVulkan11OrHigher,
+  formatVulkanApiVersion,
+  resolveEffectiveRenderBackend,
+  resolveFlutterStudioRoute,
 } from './engine-tools';
 
 test('parseChartJson normalizes mustHitSection player and opponent lanes', () => {
@@ -4690,6 +4695,140 @@ test('advanceWeekSongProgression advances multi-song weeks and accumulates score
   });
   assert.equal(singleSongOnly.hasNext, false);
 });
+
+test('Vulkan 1.1+ minimum version gate blocks Vulkan 1.0 and falls back cleanly to GLES 3.0 / 2.0 / Canvas 2D', () => {
+  const vk10 = 1 << 22;
+  const vk11 = MIN_VULKAN_1_1_API_VERSION;
+  const vk13 = (1 << 22) | (3 << 12);
+
+  assert.equal(vk11, 0x00401000);
+  assert.equal(isVulkan11OrHigher(0), false);
+  assert.equal(isVulkan11OrHigher(vk10), false);
+  assert.equal(isVulkan11OrHigher(vk11), true);
+  assert.equal(isVulkan11OrHigher(vk13), true);
+
+  assert.equal(formatVulkanApiVersion(0), 'No disponible');
+  assert.equal(formatVulkanApiVersion(vk10), 'Vulkan 1.0');
+  assert.equal(formatVulkanApiVersion(vk11), 'Vulkan 1.1');
+  assert.equal(formatVulkanApiVersion(vk13), 'Vulkan 1.3');
+
+  // Dispositivo con Vulkan 1.0: se bloquea Vulkan aunque venga solicitado y cae a GLES 3.0
+  assert.equal(
+    resolveEffectiveRenderBackend('vulkan', {
+      vulkanSupported: false,
+      vulkanApiVersion: vk10,
+      gles3Supported: true,
+      gles2Supported: true,
+    }),
+    'gles3',
+  );
+  // Incluso si vulkanSupported viniera sucio, la versión 1.0 se rechaza
+  assert.equal(
+    resolveEffectiveRenderBackend('vulkan', {
+      vulkanSupported: true,
+      vulkanApiVersion: vk10,
+      gles3Supported: false,
+      gles2Supported: true,
+    }),
+    'gles2',
+  );
+  // Vulkan 1.1+ habilitado pasa directo
+  assert.equal(
+    resolveEffectiveRenderBackend('vulkan', {
+      vulkanSupported: true,
+      vulkanApiVersion: vk11,
+      gles3Supported: true,
+      gles2Supported: true,
+    }),
+    'vulkan',
+  );
+  // Sin OpenGL ES cae a Canvas 2D
+  assert.equal(
+    resolveEffectiveRenderBackend('vulkan', {
+      vulkanSupported: false,
+      vulkanApiVersion: 0,
+      gles3Supported: false,
+      gles2Supported: false,
+    }),
+    'canvas2d',
+  );
+});
+
+test('resolveFlutterStudioRoute maps boot, project loading, lobby, hot compile, audio adapt, and workspace screens', () => {
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: false,
+      isLoadingProject: false,
+      hasSelectedProject: false,
+      currentScreen: 'Hub',
+    }),
+    'boot_loading',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: true,
+      hasSelectedProject: false,
+      currentScreen: 'Hub',
+    }),
+    'project_loading',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: false,
+      currentScreen: 'Hub',
+    }),
+    'projects',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'Projects',
+    }),
+    'projects',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'HotCompile',
+    }),
+    'hot_compile',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'AudioAdapt',
+    }),
+    'audio_adapt',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'Audio',
+    }),
+    'audio',
+  );
+  assert.equal(
+    resolveFlutterStudioRoute({
+      initialized: true,
+      isLoadingProject: false,
+      hasSelectedProject: true,
+      currentScreen: 'Gameplay',
+    }),
+    null,
+  );
+});
+
 
 
 

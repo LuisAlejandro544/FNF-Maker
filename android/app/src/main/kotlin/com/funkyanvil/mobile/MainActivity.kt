@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -57,10 +55,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.funkyanvil.mobile.ai.AiAssistantUiState
 import com.funkyanvil.mobile.gfx.RenderBackendKind
-import com.funkyanvil.mobile.ui.components.StudioEqualizerBars
 import com.funkyanvil.mobile.ui.components.StudioGlowingProgressBar
 import com.funkyanvil.mobile.ui.components.StudioNavRail
-import com.funkyanvil.mobile.ui.components.StudioOrbitProgressRing
 import com.funkyanvil.mobile.ui.popups.AppUpdateDialog
 import com.funkyanvil.mobile.ui.popups.ArrowSkinDialog
 import com.funkyanvil.mobile.ui.popups.ChangelogWelcomeDialog
@@ -71,13 +67,9 @@ import com.funkyanvil.mobile.ui.popups.DialogueEditorDialog
 import com.funkyanvil.mobile.ui.popups.ModFilesGuideDialog
 import com.funkyanvil.mobile.ui.popups.VideoCutscenesDialog
 import com.funkyanvil.mobile.ui.flutter.StudioFlutterHost
-import com.funkyanvil.mobile.ui.screens.AudioAdaptScreen
 import com.funkyanvil.mobile.ui.screens.ChartScreen
 import com.funkyanvil.mobile.ui.screens.GameplayScreen
-import com.funkyanvil.mobile.ui.screens.HotCompileScreen
 import com.funkyanvil.mobile.ui.screens.HubScreen
-import com.funkyanvil.mobile.ui.screens.ProjectLoadingScreen
-import com.funkyanvil.mobile.ui.screens.ProjectsScreen
 import com.funkyanvil.mobile.ui.screens.ScriptAiAssistantScreen
 import com.funkyanvil.mobile.ui.screens.ScriptStudioScreen
 import com.funkyanvil.mobile.ui.screens.SpriteLabScreen
@@ -262,84 +254,20 @@ private fun FunkyAnvilRootContent(
                 .imePadding()
         }
     ) {
-        if (!state.initialized) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth(0.52f)
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = StudioColors.BgPanel,
-                    border = BorderStroke(1.dp, StudioColors.AccentCyan.copy(alpha = 0.45f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        StudioOrbitProgressRing(
-                            progress = 0.5f,
-                            indeterminate = true,
-                            size = 68.dp,
-                            strokeWidth = 4.5.dp
-                        ) {
-                            StudioEqualizerBars(barCount = 4, maxHeight = 20.dp, barWidth = 4.dp)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "FunkyAnvil Mobile",
-                                color = StudioColors.TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = "Preparando tu estudio musical...",
-                                color = StudioColors.TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                        StudioGlowingProgressBar(
-                            progress = 0.5f,
-                            indeterminate = true,
-                            height = 6.dp
-                        )
-                    }
-                }
+        if (!state.initialized || state.isLoadingProject || !state.hasSelectedProject) {
+            val preWorkspaceRoute = when {
+                !state.initialized -> "boot_loading"
+                state.isLoadingProject -> "project_loading"
+                else -> "projects"
             }
-            return@Row
-        }
-
-        if (state.isLoadingProject) {
-            ProjectLoadingScreen(
-                projectName = state.loadingProjectName,
-                phase = state.loadingPhase,
-                progress = state.loadingProgress,
-                gfxCapabilities = state.gfxCapabilities,
-                preferredBackend = state.snapshot.preferredRenderBackend
-            )
-            return@Row
-        }
-
-        if (!state.hasSelectedProject) {
             Box(Modifier.fillMaxSize()) {
-                ProjectsScreen(
-                    projects = state.projects,
-                    activeProjectName = state.snapshot.name,
-                    isLobbyMode = true,
-                    gfxCapabilities = state.gfxCapabilities,
-                    activeRenderBackend = state.snapshot.preferredRenderBackend,
-                    onReturnToLobby = null,
-                    onCreateProject = { name, author -> viewModel.createProject(name, author) },
-                    onImportModPackage = { viewModel.requestImport(ImportKind.ModPackage) },
-                    onOpenProject = { id -> viewModel.openProject(id) },
-                    onExportProject = { id, name -> viewModel.requestExportModPackage(id, name) },
-                    onDuplicateProject = { id -> viewModel.duplicateProject(id) },
-                    onDeleteProject = { id -> viewModel.deleteProject(id) },
-                    onOpenChangelog = { viewModel.openChangelogDialog() }
+                StudioFlutterHost(
+                    state = state,
+                    viewModel = viewModel,
+                    activeRoute = preWorkspaceRoute
                 )
 
-                val lobbyBanner = state.statusBanner
+                val lobbyBanner = if (preWorkspaceRoute == "projects") state.statusBanner else null
                 if (!lobbyBanner.isNullOrBlank()) {
                     Surface(
                         modifier = Modifier
@@ -441,20 +369,18 @@ private fun FunkyAnvilRootContent(
                         onOpenDevApiDialog = { viewModel.setDevApiDialogOpen(true) }
                     )
 
-                    StudioScreen.Projects -> ProjectsScreen(
-                        projects = state.projects,
-                        activeProjectName = state.snapshot.name,
-                        isLobbyMode = false,
-                        gfxCapabilities = state.gfxCapabilities,
-                        activeRenderBackend = state.snapshot.preferredRenderBackend,
-                        onReturnToLobby = { viewModel.returnToProjectMenu() },
-                        onCreateProject = { name, author -> viewModel.createProject(name, author) },
-                        onImportModPackage = { viewModel.requestImport(ImportKind.ModPackage) },
-                        onOpenProject = { id -> viewModel.openProject(id) },
-                        onExportProject = { id, name -> viewModel.requestExportModPackage(id, name) },
-                        onDuplicateProject = { id -> viewModel.duplicateProject(id) },
-                        onDeleteProject = { id -> viewModel.deleteProject(id) },
-                        onOpenChangelog = { viewModel.openChangelogDialog() }
+                    StudioScreen.Projects,
+                    StudioScreen.Audio,
+                    StudioScreen.HotCompile,
+                    StudioScreen.AudioAdapt -> StudioFlutterHost(
+                        state = state,
+                        viewModel = viewModel,
+                        activeRoute = when (state.currentScreen) {
+                            StudioScreen.Projects -> "projects"
+                            StudioScreen.HotCompile -> "hot_compile"
+                            StudioScreen.AudioAdapt -> "audio_adapt"
+                            else -> "audio"
+                        }
                     )
 
                     StudioScreen.Chart -> ChartScreen(
@@ -493,11 +419,6 @@ private fun FunkyAnvilRootContent(
                             viewModel.setAudioPreviewTransport(play, seekMs)
                         },
                         onReadAudioPreviewStateFast = { viewModel.readAudioPreviewStateFast() }
-                    )
-
-                    StudioScreen.Audio -> StudioFlutterHost(
-                        state = state,
-                        viewModel = viewModel
                     )
 
                     StudioScreen.SpriteLab -> SpriteLabScreen(
@@ -599,20 +520,11 @@ private fun FunkyAnvilRootContent(
                         onToggleSkill = { id, enabled -> viewModel.toggleAiSkill(id, enabled) }
                     )
 
-                    StudioScreen.HotCompile -> HotCompileScreen(
-                        tier = state.selectedTier,
-                        progress = state.hotCompileProgress
-                    )
-
-                    StudioScreen.AudioAdapt -> AudioAdaptScreen(
-                        progress = state.audioAdaptProgress,
-                        report = state.snapshot.lastAudioAdaptReport
-                    )
-
                     StudioScreen.Gameplay -> {
                         val playerEntId = state.snapshot.stageEntities.firstOrNull { it.role == "player" }?.id
                         val oppEntId = state.snapshot.stageEntities.firstOrNull { it.role == "opponent" }?.id
-                        val backendKind = RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend)
+                        val requestedBackend = RenderBackendKind.fromKey(state.snapshot.preferredRenderBackend)
+                        val backendKind = state.gfxCapabilities.resolveEffectiveBackend(requestedBackend)
                         GameplayScreen(
                             frameState = viewModel.gameplayFrameState,
                             arrowBitmaps = state.arrowBitmaps,
@@ -646,6 +558,7 @@ private fun FunkyAnvilRootContent(
                             debugHideHud = state.debugHideHud,
                             renderBackendKey = backendKind.key,
                             renderBackendLabel = backendKind.shortBadge,
+                            gfxCapabilities = state.gfxCapabilities,
                             onStepFrame = { dt, pressed, justPressed ->
                                 viewModel.stepGameplayFrame(dt, pressed, justPressed)
                             },

@@ -1,5 +1,5 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/ui/screens/GameplayScreen.kt
-// Propósito: Coordinador modular de la pantalla jugable a 60 FPS sobre OpenGL ES 3.0 por defecto
+// Propósito: Coordinador modular de la pantalla jugable a 60 FPS sobre Vulkan 1.1+ o OpenGL ES 3.0
 // (con fallback automático a OpenGL ES 2.0 y respaldo Canvas 2D en modo seguro), sincronizado
 // con el reloj del mezclador Rust AAudio (`nativeStepGameplayBinary`).
 // Orquesta el bucle `withFrameNanos` y delega dibujo GPU/Canvas, entrada multi-touch y HUD/diálogos
@@ -46,6 +46,7 @@ import com.funkyanvil.mobile.LoadedEntityBitmap
 import com.funkyanvil.mobile.MobileControlMode
 import com.funkyanvil.mobile.NoteSplashSnapshot
 import com.funkyanvil.mobile.StageEntitySnapshot
+import com.funkyanvil.mobile.gfx.GfxCapabilities
 import com.funkyanvil.mobile.gfx.RenderBackendKind
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCanvas2dVideoHost
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayCountdownOverlay
@@ -61,6 +62,7 @@ import com.funkyanvil.mobile.ui.screens.gameplay.GameplayScriptBanner
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayTouchMaskState
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayTouchOverlay
 import com.funkyanvil.mobile.ui.screens.gameplay.GameplayVideoSkipOverlay
+import com.funkyanvil.mobile.ui.screens.gameplay.GameplayVulkanSurface
 import com.funkyanvil.mobile.ui.screens.gameplay.RatingPopupPoolHolder
 import com.funkyanvil.mobile.ui.screens.gameplay.SplashPoolHolder
 import com.funkyanvil.mobile.ui.screens.gameplay.drawCameraSideVignette
@@ -108,6 +110,7 @@ fun GameplayScreen(
     debugHideHud: Boolean,
     renderBackendKey: String = RenderBackendKind.Gles3.key,
     renderBackendLabel: String,
+    gfxCapabilities: GfxCapabilities = GfxCapabilities(),
     onStepFrame: suspend (dtSec: Float, pressedMask: Int, justPressedMask: Int) -> Unit,
     onChangeControlMode: (MobileControlMode) -> Unit,
     onSetPaused: (Boolean) -> Unit,
@@ -127,17 +130,35 @@ fun GameplayScreen(
     var liveFps by remember { mutableIntStateOf(60) }
     var liveFrameMs by remember { mutableFloatStateOf(16.6f) }
 
-    val backendKind = remember(renderBackendKey) { RenderBackendKind.fromKey(renderBackendKey) }
+    val requestedBackend = remember(renderBackendKey) { RenderBackendKind.fromKey(renderBackendKey) }
+    val resolvedStartBackend = remember(requestedBackend, gfxCapabilities) {
+        gfxCapabilities.resolveEffectiveBackend(requestedBackend)
+    }
+    var vulkanFallbackToGles by remember(renderBackendKey, gfxCapabilities) { mutableStateOf(false) }
     var forceCanvasFallback by remember(renderBackendKey) { mutableStateOf(false) }
-    var activeGlLabel by remember(renderBackendKey, renderBackendLabel) { mutableStateOf(renderBackendLabel) }
-    val useGlesSurface = backendKind != RenderBackendKind.Canvas2d && !forceCanvasFallback
+    val activeBackend = when {
+        forceCanvasFallback -> RenderBackendKind.Canvas2d
+        resolvedStartBackend == RenderBackendKind.Vulkan && vulkanFallbackToGles ->
+            if (gfxCapabilities.gles3Supported) RenderBackendKind.Gles3 else RenderBackendKind.Gles2
+        else -> resolvedStartBackend
+    }
+    val useVulkanSurface = activeBackend == RenderBackendKind.Vulkan
+    val useGlesSurface = activeBackend == RenderBackendKind.Gles3 || activeBackend == RenderBackendKind.Gles2
+    val useGpuSurface = useVulkanSurface || useGlesSurface
+
+    var activeGlLabel by remember(resolvedStartBackend, renderBackendLabel) {
+        mutableStateOf(
+            if (resolvedStartBackend == requestedBackend) renderBackendLabel
+            else resolvedStartBackend.shortBadge
+        )
+    }
     var waitingForInitialGpuFrame by remember(renderBackendKey) {
-        mutableStateOf(useGlesSurface && hud.paused)
+        mutableStateOf(useGpuSurface && hud.paused)
     }
     // Mantiene bloqueado el diálogo de pausa durante la ventana asíncrona entre el primer
-    // frame GLES y la confirmación desde Rust de `paused = false` (evita parpadeos sobre el video intro).
+    // frame GPU y la confirmación desde Rust de `paused = false` (evita parpadeos sobre el video intro).
     var pendingInitialUnpause by remember(renderBackendKey) {
-        mutableStateOf(useGlesSurface && hud.paused)
+        mutableStateOf(useGpuSurface && hud.paused)
     }
 
     var videoNaturalWidth by remember { mutableIntStateOf(16) }
@@ -247,7 +268,7 @@ fun GameplayScreen(
 
     val isClassicHitbox = hud.controlMode == MobileControlMode.ClassicHitbox.key
     val isCutsceneVideo = hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3)
-    val canvasVideoActive = !useGlesSurface && hud.video.active && !hud.gameOver && !hud.finished
+    val hostVideoActive = !useGlesSurface && hud.video.active && !hud.gameOver && !hud.finished
     val isOpaqueOverlayVideo = hud.video.active && (hud.video.phase == 1 || hud.video.phase == 3 || hud.video.layer == 2)
     val videoAspect = videoNaturalWidth.coerceAtLeast(1).toFloat() / videoNaturalHeight.coerceAtLeast(1).toFloat()
 
@@ -262,12 +283,79 @@ fun GameplayScreen(
                 .background(StudioColors.BgDark)
         }
     ) {
-        if (useGlesSurface) {
-            // Renderizador GPU por defecto: OpenGL ES 3.0 con fallback automático a OpenGL ES 2.0 y video OES
+        if (useVulkanSurface) {
+            // Renderizador nativo Vulkan 1.1+ en Rust (`ash`) con host .mp4 y respaldo automático a GLES 3.0 -> 2.0
+            val showBgVulkanVideo = hostVideoActive && hud.video.phase == 2 && hud.video.layer == 0
+            val showMidVulkanVideo = hostVideoActive && hud.video.phase == 2 && hud.video.layer == 1
+
+            if (!isOpaqueOverlayVideo) {
+                if (showBgVulkanVideo) {
+                    GameplayCanvas2dVideoHost(
+                        visible = true,
+                        fit16_9 = hud.video.fit16_9,
+                        opaqueBackdrop = true,
+                        videoAspectRatio = videoAspect,
+                        onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                        onSurfaceDestroyed = { surf -> videoController.detachSurface(surf) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                GameplayVulkanSurface(
+                    frameState = frameState,
+                    touchMaskState = touchMaskState,
+                    waitingForInitialFrame = waitingForInitialGpuFrame,
+                    paused = hud.paused,
+                    transparentBackdropForVideo = showBgVulkanVideo,
+                    arrowBitmaps = arrowBitmaps,
+                    receptorBitmaps = receptorBitmaps,
+                    hurtArrowXBitmap = hurtArrowXBitmap,
+                    ratingBitmaps = ratingBitmaps,
+                    noteSplashBitmap = noteSplashBitmap,
+                    noteSplash = noteSplash,
+                    customSplashBitmap = customSplashBitmap,
+                    compiledBitmapsByIndex = compiledBitmapsByIndex,
+                    ratingPool = ratingPool,
+                    splashPool = splashPool,
+                    lanePalettes = lanePalettes,
+                    onVulkanContextReady = { resolvedLabel ->
+                        activeGlLabel = resolvedLabel
+                    },
+                    onFirstFrameRendered = {
+                        if (waitingForInitialGpuFrame) {
+                            waitingForInitialGpuFrame = false
+                            onSetPaused(false)
+                        }
+                    },
+                    onVulkanFatalFallback = { _ ->
+                        vulkanFallbackToGles = true
+                        activeGlLabel = if (gfxCapabilities.gles3Supported) {
+                            "GLES 3.0 (Fallback)"
+                        } else {
+                            "GLES 2.0 (Fallback)"
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                if (showMidVulkanVideo) {
+                    GameplayCanvas2dVideoHost(
+                        visible = true,
+                        fit16_9 = hud.video.fit16_9,
+                        opaqueBackdrop = false,
+                        videoAspectRatio = videoAspect,
+                        onSurfaceReady = { surf -> videoController.attachSurface(surf) },
+                        onSurfaceDestroyed = { surf -> videoController.detachSurface(surf) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        } else if (useGlesSurface) {
+            // Renderizador GPU OpenGL ES 3.0 con fallback automático a OpenGL ES 2.0 y video OES
             GameplayGlesSurface(
                 frameState = frameState,
                 touchMaskState = touchMaskState,
-                preferEs3 = backendKind != RenderBackendKind.Gles2,
+                preferEs3 = activeBackend != RenderBackendKind.Gles2,
                 waitingForInitialFrame = waitingForInitialGpuFrame,
                 paused = hud.paused,
                 arrowBitmaps = arrowBitmaps,
@@ -305,8 +393,8 @@ fun GameplayScreen(
             )
         } else {
             // Modo seguro / respaldo Canvas 2D con host TextureView según capa (`0=fondo`, `1=sobre escenario`, `2=sobre HUD`)
-            val showBgCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 0
-            val showMidCanvasVideo = canvasVideoActive && hud.video.phase == 2 && hud.video.layer == 1
+            val showBgCanvasVideo = hostVideoActive && hud.video.phase == 2 && hud.video.layer == 0
+            val showMidCanvasVideo = hostVideoActive && hud.video.phase == 2 && hud.video.layer == 1
 
             if (!isOpaqueOverlayVideo) {
                 if (showBgCanvasVideo) {
@@ -483,7 +571,7 @@ fun GameplayScreen(
             }
         }
 
-        if (canvasVideoActive && (hud.video.phase == 1 || hud.video.phase == 3 || hud.video.layer == 2)) {
+        if (hostVideoActive && (hud.video.phase == 1 || hud.video.phase == 3 || hud.video.layer == 2)) {
             GameplayCanvas2dVideoHost(
                 visible = true,
                 fit16_9 = hud.video.fit16_9,
@@ -501,7 +589,7 @@ fun GameplayScreen(
             fps = liveFps,
             frameMs = liveFrameMs,
             compiledBitmapsCount = compiledBitmapsByIndex.count { it != null },
-            renderBackendLabel = if (useGlesSurface) activeGlLabel else if (forceCanvasFallback) "Canvas 2D (Fallback)" else renderBackendLabel,
+            renderBackendLabel = if (useGpuSurface) activeGlLabel else if (forceCanvasFallback) "Canvas 2D (Fallback)" else resolvedStartBackend.shortBadge,
             frameState = frameState,
             hud = hud
         )

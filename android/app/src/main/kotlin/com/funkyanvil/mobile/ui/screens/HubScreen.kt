@@ -421,8 +421,12 @@ fun HubScreen(
                             )
                         }
                         Text(
-                            text = if (gfxCapabilities.vulkanSupported) "Gráficos avanzados listos" else gfxCapabilities.glesVersionLabel,
-                            color = StudioColors.AccentEmerald,
+                            text = if (gfxCapabilities.vulkanSupported) {
+                                "${gfxCapabilities.vulkanVersionLabel} listo"
+                            } else {
+                                gfxCapabilities.glesVersionLabel
+                            },
+                            color = if (gfxCapabilities.vulkanSupported) StudioColors.AccentCyan else StudioColors.AccentEmerald,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -435,19 +439,24 @@ fun HubScreen(
                         RenderBackendKind.entries.forEach { kind ->
                             val selected = activeBackend == kind
                             val supported = gfxCapabilities.supports(kind)
+                            val interactive = supported || selected
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { onSelectRenderBackend(kind) },
+                                    .clickable(enabled = supported) { onSelectRenderBackend(kind) },
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (selected) {
-                                    StudioColors.AccentAmber.copy(alpha = 0.18f)
-                                } else {
-                                    StudioColors.BgCard
+                                color = when {
+                                    selected -> StudioColors.AccentAmber.copy(alpha = 0.18f)
+                                    supported -> StudioColors.BgCard
+                                    else -> StudioColors.BgPanel
                                 },
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) StudioColors.AccentAmber else StudioColors.BorderSubtle
+                                    when {
+                                        selected -> StudioColors.AccentAmber
+                                        supported -> StudioColors.BorderSubtle
+                                        else -> StudioColors.BorderSubtle.copy(alpha = 0.45f)
+                                    }
                                 )
                             ) {
                                 Column(
@@ -456,21 +465,27 @@ fun HubScreen(
                                 ) {
                                     Text(
                                         text = kind.shortBadge,
-                                        color = if (selected) StudioColors.AccentAmber else StudioColors.TextPrimary,
+                                        color = when {
+                                            selected -> StudioColors.AccentAmber
+                                            interactive -> StudioColors.TextPrimary
+                                            else -> StudioColors.TextMuted.copy(alpha = 0.55f)
+                                        },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
                                         maxLines = 1
                                     )
                                     Text(
                                         text = when {
-                                            selected -> "Activo"
+                                            selected && supported -> "Activo"
+                                            selected && !supported -> "Fallback"
                                             supported -> "Compatible"
+                                            kind == RenderBackendKind.Vulkan -> "Req. Vk 1.1"
                                             else -> "No disp."
                                         },
                                         color = when {
-                                            selected -> StudioColors.AccentAmber
+                                            selected && supported -> StudioColors.AccentAmber
                                             supported -> StudioColors.AccentEmerald
-                                            else -> StudioColors.TextMuted
+                                            else -> StudioColors.TextMuted.copy(alpha = 0.65f)
                                         },
                                         fontSize = 9.sp,
                                         maxLines = 1

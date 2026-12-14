@@ -7,7 +7,17 @@
 // 2. Configura Jetpack Compose + Material 3 + Material Icons Extended + ViewModel + Corrutinas Kotlin.
 // 3. Prepara salida APK lista para distribuirse en Uptodown o tiendas APK de terceros.
 
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -28,8 +38,6 @@ val hasReleaseSigning =
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
-
-val generatedChangelogAssetsDir = layout.buildDirectory.dir("generated/assets/changelog")
 
 fun computeVersionCodeFromSemver(versionName: String): Int {
     val clean = versionName.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+')
@@ -129,8 +137,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            // Empaqueta los SKILL.md del asistente IA y el CHANGELOG.md sincronizado desde la raíz
-            assets.srcDirs("src/main/assets", "../../skills/beatforge_ai", generatedChangelogAssetsDir)
+            // Empaqueta los SKILL.md del asistente IA desde el directorio raíz usando la API mutable de AGP 9
+            assets.directories.add("src/main/assets")
+            assets.directories.add("../../skills/beatforge_ai")
         }
     }
 }
@@ -180,10 +189,39 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-// Copia `/CHANGELOG.md` de la raíz a assets generados para mostrarlo al primer inicio de la app
-val syncChangelogToAssets by tasks.registering(Copy::class) {
-    from(file("../../CHANGELOG.md"))
-    into(generatedChangelogAssetsDir)
+// Tarea compatible con AGP 9 Variant API que copia `/CHANGELOG.md` de la raíz a assets generados
+abstract class SyncChangelogAssetsTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copyChangelog() {
+        val destDir = outputDir.get().asFile
+        destDir.mkdirs()
+        sourceFile.get().asFile.copyTo(File(destDir, "CHANGELOG.md"), overwrite = true)
+    }
+}
+
+val changelogRootFile = layout.projectDirectory.file("../../CHANGELOG.md")
+
+extensions.configure(ApplicationAndroidComponentsExtension::class.java) {
+    onVariants { variant ->
+        val capName = variant.name.replaceFirstChar { it.uppercase() }
+        val syncTask = tasks.register(
+            "sync${capName}ChangelogAssets",
+            SyncChangelogAssetsTask::class.java
+        ) {
+            sourceFile.set(changelogRootFile)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            syncTask,
+            SyncChangelogAssetsTask::outputDir
+        )
+    }
 }
 
 // Tarea obligatoria: compila las librerías nativas Rust (.so) en modo Debug para 32-bit y 64-bit
@@ -219,6 +257,5 @@ val buildRustRelease by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(syncChangelogToAssets)
     dependsOn(if (isReleaseRequested) buildRustRelease else buildRustDebug)
 }

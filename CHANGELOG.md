@@ -4,9 +4,28 @@ Historial oficial de lanzamientos y novedades de **FunkyAnvil Mobile**.
 
 ---
 
-## v1.1.0 — Semanas Multi-Canción, Múltiples Escenas, UI Flutter 3.50.3, Note Splashes, Barra de Vida, Video `.mp4` y Diálogos Opcionales
+## v1.1.0 — Vulkan 1.1+, Semanas Multi-Canción, Escenas por Canción, UI Flutter 3.50.3, Note Splashes, Barra de Vida y Video `.mp4`
 
-Versión **v1.1.0** en desarrollo con soporte jugable de **Semanas con múltiples canciones**, **múltiples escenas independientes por canción** (con cambios de escenario en vivo), el primer módulo de interfaz rediseñada en **Flutter `3.50.3` / Dart `3.14.3` (Add-to-App)**, **Note Splashes animados**, **Barras de Vida Personalizadas**, **video animaciones `.mp4`**, fidelidad visual al importar mods externos, pantallas ultra-anchas, diálogos opcionales y búsqueda web segura para el Asistente IA.
+Versión **v1.1.0** en desarrollo con **soporte real Vulkan 1.1+ nativo en Rust** (bloqueando hardware 1.0 con respaldo automático a OpenGL ES 3.0 → 2.0 → Canvas 2D), **Semanas con múltiples canciones**, **múltiples escenas independientes por canción** (con cambios de escenario en vivo), **migración a Flutter `3.50.3` / Dart `3.14.3`** del menú de **Proyectos / Lobby** y todas las **pantallas e indicadores de carga y compilación Rust** (`Boot`, `ProjectLoading`, `HotCompile`, `AudioAdapt` + `Audio / Semanas / Escenas`), **Note Splashes animados**, **Barras de Vida Personalizadas**, **video animaciones `.mp4`**, fidelidad visual al importar mods externos, pantallas ultra-anchas, diálogos opcionales y búsqueda web segura para el Asistente IA.
+
+### Soporte Real Vulkan 1.1+ (`0x00401000`) y Renderizador Nativo en Rust (`ash`)
+- **Validación estricta de versión mínima Vulkan 1.1 (`pulse_core::gfx_backend` + `probe.rs` + `VulkanProbeBridge.kt`)**:
+  - Sondea dinámicamente `libvulkan.so` mediante `ash` (`0.38.0`, licencia permisiva MIT/Apache-2.0) verificando que el driver y dispositivo físico reporten **Vulkan 1.1 o superior (`>= 0x00401000`)**.
+  - Si un teléfono solo expone Vulkan 1.0 o presenta drivers incompletos, **bloquea Vulkan de forma segura** manteniendo activos **OpenGL ES 3.0 → OpenGL ES 2.0 → Canvas 2D** sin obligar a usar Vulkan.
+- **Pipeline 2D Vulkan 1.1 nativo en Rust (`pulse_android/src/vulkan/*` + `vulkan_ops.rs` + `GameplayVulkanRenderer.kt`)**:
+  - Renderizador Vulkan 1.1 conectado por JNI sobre `ANativeWindow` (`VulkanSurfaceHost.kt`), generación pura en Rust de shaders SPIR-V (`spirv.rs`), caché GPU de texturas (`VulkanTextureCache.kt`) y trazado 16:9 unificado compartido con GLES (`GameplayScenePainter.kt`).
+  - Mantiene reproducción por capas de **video animaciones `.mp4`** (`GameplayCanvas2dVideoHost`) y descenso automático en tiempo de ejecución hacia **OpenGL ES 3.0 / 2.0 / Canvas 2D** si ocurriera cualquier fallo de superficie o swapchain.
+
+### Migración a Flutter `3.50.3` de Proyectos, Lobby y Pantallas de Carga / Compilación Rust
+- **`ProjectsScreen` (Lobby + Gestor en Flutter `/flutter_ui/lib/screens/projects_screen.dart`)**:
+  - Reemplaza tanto el menú inicial al arranque (`!hasSelectedProject`) como la pestaña **Proyectos** dentro del estudio, mostrando la **insignia de capacidades GPU** (`Vulkan 1.1+` / `GLES 3.0`), acceso rápido al **Changelog (`v1.1.0`)**, importación/exportación **Vanilla `.mod`** y creación/duplicación/eliminación de mods.
+- **Pantallas de Carga e Indicadores del Compilador Rust en Flutter**:
+  - **`BootLoadingScreen`**: arranque inicial del núcleo Rust + AAudio y sondeo GPU.
+  - **`ProjectLoadingScreen`**: progreso real por hitos al abrir, crear o importar un proyecto (`Proyecto → Personajes → Gráficos`).
+  - **`HotCompileScreen`**: progreso `0%–100%` en tiempo real del compilador en caliente Rust (`Imágenes → Eventos → Música → Listo`) con insignia del perfil de dispositivo.
+  - **`AudioAdaptScreen`**: calibrador acústico post-compilación en Flutter mostrando la ruta AAudio, analizador espectral de 5 bandas y el plan DSP `Biquad` + `Lookahead`.
+- **Host unificado `StudioFlutterHost` (`StudioFlutterAttachmentTracker` + `activeRoute`)**:
+  - Evita carreras de adjuntado/desadjuntado de `FlutterView` al cambiar entre vistas Compose y pantallas Flutter mediante un único host sincronizado por `MethodChannel("com.funkyanvil.mobile/studio")`.
 
 ### Semanas Multi-Canción (`WeekSong`)
 - **Gestión completa de canciones dentro de la Semana**: Desde la nueva pestaña **Semana (N)** en Música/Audio puedes agregar nuevas canciones, cambiar la canción activa para editar su chart, pistas de audio, scripts, diálogos, videos `.mp4` y escenas de forma aislada, duplicar canciones, reordenarlas o eliminarlas.

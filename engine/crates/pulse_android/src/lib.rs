@@ -7,6 +7,7 @@
 #[cfg(target_os = "android")]
 pub mod jni;
 pub mod session;
+pub mod vulkan;
 
 use crate::session::EngineSession;
 use parking_lot::Mutex;

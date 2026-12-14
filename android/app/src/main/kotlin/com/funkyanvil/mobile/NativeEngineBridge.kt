@@ -650,4 +650,57 @@ object NativeEngineBridge {
 
     @JvmStatic
     external fun nativeGetGameplayActiveSceneJson(): String
+
+    @JvmStatic
+    external fun nativeVulkanCreate(): String
+
+    @JvmStatic
+    external fun nativeVulkanAttachSurface(
+        handle: Long,
+        surface: android.view.Surface,
+        width: Int,
+        height: Int
+    ): Boolean
+
+    @JvmStatic
+    external fun nativeVulkanResize(handle: Long, width: Int, height: Int): Boolean
+
+    @JvmStatic
+    external fun nativeVulkanUploadTexture(
+        handle: Long,
+        texId: Int,
+        width: Int,
+        height: Int,
+        rgbaBuffer: ByteBuffer,
+        byteLen: Int,
+        linearFilter: Boolean
+    ): Boolean
+
+    @JvmStatic
+    external fun nativeVulkanUpdateTextureFilter(
+        handle: Long,
+        texId: Int,
+        linearFilter: Boolean
+    ): Boolean
+
+    @JvmStatic
+    external fun nativeVulkanDeleteTexture(handle: Long, texId: Int)
+
+    @JvmStatic
+    external fun nativeVulkanRenderFrame(
+        handle: Long,
+        clearR: Float,
+        clearG: Float,
+        clearB: Float,
+        clearA: Float,
+        viewW: Float,
+        viewH: Float,
+        vertexBuffer: ByteBuffer,
+        vertexFloatCount: Int,
+        batchCmds: IntArray,
+        batchCount: Int
+    ): Int
+
+    @JvmStatic
+    external fun nativeVulkanDestroy(handle: Long)
 }

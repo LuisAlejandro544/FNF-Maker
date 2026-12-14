@@ -1,6 +1,7 @@
 // Archivo: flutter_ui/lib/bridge/studio_bridge.dart
 // Propósito: Canal bidireccional `MethodChannel("com.funkyanvil.mobile/studio")` entre
 // la interfaz Flutter y el host Android (`StudioFlutterHost.kt` -> `StudioViewModel` -> Rust).
+// Expone comandos tanto del estudio de Audio/Semanas/Escenas como de Proyectos y Changelog.
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -64,6 +65,8 @@ class StudioBridge extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // --- Audio / Semanas / Escenas ---
 
   Future<void> pickAudioForTrack(int slotIndex) =>
       _invokeAndApply('pickAudioForTrack', {'slotIndex': slotIndex});
@@ -151,4 +154,30 @@ class StudioBridge extends ChangeNotifier {
   Future<void> playActiveSong() => _invokeAndApply('playActiveSong');
 
   Future<void> playWholeWeek() => _invokeAndApply('playWholeWeek');
+
+  // --- Proyectos / Lobby / Changelog ---
+
+  Future<void> createProject({required String name, required String author}) =>
+      _invokeAndApply('createProject', {'name': name, 'author': author});
+
+  Future<void> openProject(String projectId) =>
+      _invokeAndApply('openProject', {'projectId': projectId});
+
+  Future<void> exportProjectMod(String projectId, String projectName) =>
+      _invokeAndApply('exportProjectMod', {
+        'projectId': projectId,
+        'projectName': projectName,
+      });
+
+  Future<void> duplicateProject(String projectId) =>
+      _invokeAndApply('duplicateProject', {'projectId': projectId});
+
+  Future<void> deleteProject(String projectId) =>
+      _invokeAndApply('deleteProject', {'projectId': projectId});
+
+  Future<void> importModPackage() => _invokeAndApply('importModPackage');
+
+  Future<void> returnToLobby() => _invokeAndApply('returnToLobby');
+
+  Future<void> openChangelog() => _invokeAndApply('openChangelog');
 }

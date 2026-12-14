@@ -18,7 +18,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 ├── package.json                         # Dependencias web + tsx para tests del SDK
 │
 ├── engine/                              # Motor nativo modular en Rust (Workspace Cargo, sin UI)
-│   ├── Cargo.toml                       # Dependencias centralizadas (libc, jni, mlua, rquickjs, oxc, resvg, rayon, crunch, exoquant, texture2ddecoder, zstd, rmp3+float, ebur128, realfft, rustfft, biquad, rubato)
+│   ├── Cargo.toml                       # Dependencias centralizadas (libc, jni, ash 0.38 Vulkan, mlua, rquickjs, oxc, resvg, rayon, crunch, exoquant, texture2ddecoder, zstd, rmp3+float, ebur128, realfft, rustfft, biquad, rubato)
 │   ├── .cargo/
 │   │   └── config.toml                  # Flags de enlazador Android (alineación 16KB para Android 15+)
 │   └── crates/
@@ -57,7 +57,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │       ├── mod_descriptors.rs   # Parsers `.json`/`.xml` de personaje (`characters/*` incl. `healthbar_colors`) y escenario (`stages/*`: Psych/V-Slice/Codename)
 │       │       ├── splash_skin.rs       # Note Splashes animados Psych (`noteSplashes.png+.xml` + `.json`/`.txt`), Codename (`<splashes>.xml`), V-Slice (`notestyles/*.json`) y Animate + autodetección escala de grises
 │       │       ├── svg_skin.rs          # Flechas (incl. nota X `default_hurt_arrow_x_svg`), importador `NOTE_assets.png+.xml`, `detect_health_bar_fill_insets`, íconos, ratings y Note Splash SVG vía resvg
-│       │       ├── gfx_backend.rs       # Tipos base `RenderBackendKind` (`Gles3` por defecto con fallback `Gles2`, `Canvas2d` seguro, `Vulkan`) y `GfxCapabilities`
+│       │       ├── gfx_backend.rs       # Tipos `RenderBackendKind` (`Gles3` por defecto, `Gles2`, `Canvas2d`, `Vulkan`), `MIN_VULKAN_API_VERSION` (1.1 = `0x00401000`) y `GfxCapabilities`
 │       │       ├── project/             # Modelo `ModProject`, Semanas (`WeekSong`), Multi-Escenas (`SongStageScene`), API de desarrollo, diálogos, videos `.mp4` y Lua
 │       │       │   ├── mod.rs           # Reexportaciones públicas del módulo `project`
 │       │       │   ├── dev_api.rs       # Sistema "API de desarrollo" (`CURRENT_DEV_API_VERSION = 3`) y migración explícita de mods antiguos
@@ -137,10 +137,15 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │       │           └── tests.rs         # Pruebas unitarias de VM JS/TS y límites del watchdog
 │       │
 │       └── pulse_android/               # Puente nativo Android (`libpulse_android.so`)
-│           ├── Cargo.toml               # Crate cdylib + rlib con jni, android_logger, serde_json e image
+│           ├── Cargo.toml               # Crate cdylib + rlib con jni, ash (Vulkan 1.1+ dinámico), android_logger, serde_json e image
 │           ├── build.rs                 # Script de compilación limpio (sin C++ ni GameActivity)
 │           └── src/
 │               ├── lib.rs               # Punto de entrada crate `pulse_android`: estado global `SESSION`, `JNI_OnLoad` y registro modular
+│               ├── vulkan/              # Backend Vulkan 1.1+ nativo en Rust puro (`ash` 0.38 sobre `libvulkan.so`)
+│               │   ├── mod.rs           # Reexportaciones de sondeo y renderizador Vulkan 1.1+
+│               │   ├── probe.rs         # Sondeo físico real Vulkan (`>= 1.1 / 0x00401000`), bloqueando hardware 1.0
+│               │   ├── spirv.rs         # Generador puro en Rust de shaders SPIR-V 2D de vértices y fragmentos
+│               │   └── renderer.rs      # Swapchain `ANativeWindow`, RenderPass, Pipeline 2D y caché de texturas RGBA/RGB565
 │               ├── jni/                 # Puentes JNI (`Java_com_funkyanvil_mobile_NativeEngineBridge_*`) separados por dominio
 │               │   ├── mod.rs           # Registro de submódulos JNI (activado bajo `target_os = "android"`)
 │               │   ├── project_ops.rs   # JNI de ciclo de vida del motor, proyectos, caché y exportación Vanilla `.mod`
@@ -148,7 +153,8 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── audio_ops.rs     # JNI de pistas de audio, `nativeGetAAudioDeviceId`, formas de onda, volumen/mute y reproducción del editor
 │               │   ├── stage_sprite_ops.rs # JNI de escenario, multicámara (`Cam 0..3+`), sprites Sparrow/Animate y offsets
 │               │   ├── script_skin_ops.rs  # JNI de scripts Lua/TS/JS, flechas SVG/`NOTE_assets`, Note Splashes animados, íconos y barra de vida `.png/.svg`
-│               │   └── gameplay_gfx_ops.rs # JNI de compilación incremental, simulación gameplay `BFGP` v2, debug y probe GPU (`gfx`)
+│               │   ├── gameplay_gfx_ops.rs # JNI de compilación incremental, simulación gameplay `BFGP` v2, debug y probe GPU (`gfx`)
+│               │   └── vulkan_ops.rs    # JNI del ciclo de vida del renderizador Vulkan 1.1 (`Create`/`Resize`/`UploadTexture`/`Evict`/`RenderFrame`/`Destroy`)
 │               └── session/             # `EngineSession` modularizado por responsabilidad (sin caché RGBA duplicado)
 │                   ├── mod.rs           # Struct `EngineSession` (incl. `auto_audio_offset_ms`), rutas `compiled_cache/<id>/` y `audio_cache/`, cuota de caché y helpers
 │                   ├── dto.rs           # DTOs hacia Kotlin (incl. `devApiVersion`, `noteSplash`, `healthBar*`, `autoAudioOffsetMs`, `CountdownStepSnapshotJson`, `StageCameraSlotSnapshotJson`, `repacked_entity_ids`, `timeline_windows`)
@@ -161,7 +167,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                   │   ├── stage_ops.rs   # Alta, eliminación individual, vaciado de escena, transformaciones e importación `stages/*`
 │                   │   ├── camera_ops.rs  # Multicámara (`Cam 0..3+`), viñeta lateral y sincronización hacia `camera_system.lua`
 │                   │   └── script_skin_ops.rs # Scripts Lua/TS/JS y skins (`NOTE_assets`, Note Splashes Psych/Codename/V-Slice/Animate, barra de vida `.png/.svg`, íconos, ratings)
-│                   ├── gfx_probe.rs     # Sondeo dinámico `dlopen` en Android 32/64b de `libEGL.so`, `libGLESv2.so`, `libGLESv3.so` y `libvulkan.so`
+│                   ├── gfx_probe.rs     # Sondeo dinámico `dlopen` (`libEGL.so`, `libGLESv2.so`, `libGLESv3.so`) y verificación Vulkan `>= 1.1` vía `vulkan::probe`
 │                   ├── sprite_ops.rs    # Importación PNG/ASTC/WebP, Sparrow XML, Animate, auto-dimensionado en escenario, `import_character_config` y `set_entity_anim_offset`
 │                   ├── persistence_ops.rs # Guardado/carga (normalización de atlas, ranuras `Cam 0..2`, assets countdown/splash/barra y limpieza de cachés antiguos), adopción `assets/`, GC, `.bfaud` y Vanilla `.mod`
 │                   └── gameplay_ops/      # Compilación incremental y simulación de gameplay modularizada
@@ -185,22 +191,29 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │   ├── pubspec.yaml                     # Paquete `funkyanvil_studio_ui` (`sdk: ^3.14.0`, `flutter: >=3.50.0`, `flutter_lints`)
 │   ├── analysis_options.yaml            # Reglas de análisis Dart (`flutter_lints`)
 │   ├── lib/
-│   │   ├── main.dart                    # Punto de entrada del módulo (`FunkyAnvilFlutterApp` -> `AudioMusicScreen`)
-│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` con hidratación y acciones reactivas
-│   │   ├── models/studio_models.dart    # Modelos Dart inmutables (`StudioAudioPayload`, `WeekSongSummary`, `SongSceneSummary`)
+│   │   ├── main.dart                    # Punto de entrada (`FunkyAnvilFlutterApp`) con despacho por `activeRoute` (`boot_loading`, `project_loading`, `projects`, `hot_compile`, `audio_adapt`, `audio`)
+│   │   ├── bridge/studio_bridge.dart    # Cliente `MethodChannel("com.funkyanvil.mobile/studio")` (Audio/Semanas/Escenas + Proyectos/Lobby/Changelog)
+│   │   ├── models/studio_models.dart    # Modelos Dart inmutables (`StudioProjectPayload`, `StudioProjectSummary`, `GfxCapabilitiesDto`, `ProjectLoadingDto`, `HotCompileDto`, `AudioAdaptDto`, `WeekSongSummary`, `SongSceneSummary`)
 │   │   ├── theme/studio_theme.dart      # Paleta carbón mate + bordes ámbar/esmeralda del estudio en Flutter
-│   │   ├── screens/audio_music_screen.dart # Pantalla Audio / Semanas / Escenas rediseñada en Flutter
+│   │   ├── screens/
+│   │   │   ├── audio_music_screen.dart  # Pantalla Audio / Semanas / Escenas rediseñada en Flutter
+│   │   │   ├── projects_screen.dart     # Lobby principal y Gestor `.mod` con insignia GPU Vulkan 1.1+ / GLES en Flutter
+│   │   │   ├── boot_loading_screen.dart # Arranque inicial del núcleo Rust + AAudio y sondeo GPU
+│   │   │   ├── project_loading_screen.dart # Carga por hitos al abrir/crear/importar proyectos desde el Lobby
+│   │   │   ├── hot_compile_screen.dart  # Progreso en vivo (`0%–100%`) del compilador en caliente Rust
+│   │   │   └── audio_adapt_screen.dart  # Calibrador acústico post-compilación (AAudio, FFT 5 bandas y plan DSP)
 │   │   └── widgets/
+│   │       ├── studio_loading_visuals.dart # Indicadores animados compartidos (barras ecualizadoras, órbita, progreso e hitos)
 │   │       ├── waveform_painter.dart    # Renderizador de forma de onda interactiva (`CustomPainter`)
 │   │       ├── week_songs_panel.dart    # Pestaña `Semana (N)`: añadir, activar, duplicar, reordenar, eliminar y jugar canción/semana
 │   │       └── song_scenes_panel.dart   # Pestaña `Escenas (M)`: crear en blanco, copiar, renombrar, activar y eliminar escenas
 │   └── test/
-│       └── studio_models_test.dart      # Pruebas unitarias Dart (`flutter test`) de modelos y serialización JSON
+│       └── studio_models_test.dart      # Pruebas unitarias y widget tests Dart (`flutter test`) de modelos, rutas y canal `MethodChannel`
 │
 ├── android/                             # Proyecto Gradle Android (Kotlin + Jetpack Compose + Flutter Embedder)
 │   ├── flutter_settings.gradle          # Puente Groovy para enlazar `flutter_ui/.android/include_flutter.groovy` cuando está generado
 │   ├── settings.gradle.kts              # `RepositoriesMode.PREFER_PROJECT` + repositorio Flutter + `apply(from = "flutter_settings.gradle")`
-│   ├── build.gradle.kts                 # AGP 8.9.1 + Kotlin 2.1.20 + Compose Compiler Plugin
+│   ├── build.gradle.kts                 # AGP 9.3.1 + Kotlin 2.4.20 + Compose Compiler Plugin 2.4.20 + Gradle 9.5.0
 │   ├── gradle.properties
 │   ├── gradle/wrapper/gradle-wrapper.properties
 │   └── app/
@@ -248,13 +261,16 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   ├── AiPatchEngine.kt           # Herramientas: scripts, `list_stage_sprites`, `get_chart_timing_info`, `read_skill`, `web_search` y `read_webpage`
 │               │   ├── OpenRouterSseClient.kt     # Cliente OkHttp-SSE (Apache-2.0) con streaming en vivo y fragmentos `tool_calls`
 │               │   └── AiAssistantCoordinator.kt  # Bucle agéntico asíncrono en `Dispatchers.IO` con frontera de aislamiento web
-│               ├── gfx/                 # Subsistema GPU OpenGL ES 3.0 -> 2.0 + sondeo Vulkan + quads OES de video
-│               │   ├── RenderBackendModels.kt # Modelos Kotlin de backend (`Gles3` por defecto, `Gles2`, `Canvas2d`, `Vulkan`) y capacidades
-│               │   ├── VulkanProbeBridge.kt   # Sondeo ligero Android PackageManager (GLES / Vulkan) enlazado con el reporte Rust
+│               ├── gfx/                 # Subsistema GPU (`Vulkan 1.1+` en Rust, `OpenGL ES 3.0 -> 2.0`, batching 2D y video OES)
+│               │   ├── RenderBackendModels.kt # Modelos de backend (`Gles3`, `Gles2`, `Canvas2d`, `Vulkan`), `MIN_VULKAN_1_1_API_VERSION` (`0x00401000`) y `resolveEffectiveBackend`
+│               │   ├── VulkanProbeBridge.kt   # Sondeo Android `PackageManager` + versión mínima Vulkan 1.1 enlazado con el reporte Rust
+│               │   ├── Gpu2dBatch.kt          # Buffer de quads/vértices 2D sin GC compartido entre OpenGL ES y Vulkan 1.1
 │               │   ├── GlesSurfaceHost.kt     # `StudioGlesConfigChooser` y `StudioGlesContextFactory` (ES 3.0 con fallback automático ES 2.0)
 │               │   ├── GlesShaderProgram.kt   # Batching 2D `Gles2dBatch` (ES 3.00 / ES 1.00 fallback), pila 2D sin GC y texturas procedurales
 │               │   ├── GlesTextureCache.kt    # Caché GLThread de texturas `Bitmap` (`RGB_565`/RGBA) y LRU para textos dinámicos (`makeText`)
-│               │   └── GlesVideoQuadDrawer.kt # Textura `GL_TEXTURE_EXTERNAL_OES` + `SurfaceTexture` para dibujar video `.mp4` directo en GPU
+│               │   ├── GlesVideoQuadDrawer.kt # Textura `GL_TEXTURE_EXTERNAL_OES` + `SurfaceTexture` para dibujar video `.mp4` directo en GPU
+│               │   ├── VulkanTextureCache.kt  # Registro de texturas/caché LRU hacia `nativeUploadVulkanTexture` y `nativeEvictVulkanTexture`
+│               │   └── VulkanSurfaceHost.kt   # `SurfaceView` + ciclo `ANativeWindow` para Vulkan 1.1 con fallback automático ante error de swapchain
 │               ├── video/               # Controlador hardware de decodificación/audio `.mp4` en gameplay
 │               │   └── GameplayVideoController.kt # Ciclo `MediaPlayer`, precarga anticipada 4000ms, pausa/reanudación, volumen y puente de `Surface`
 │               ├── viewmodel/           # Submódulos especializados del ViewModel
@@ -271,7 +287,7 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │               │   └── StudioGameplayCoordinator.kt # Ciclo RAM (`nativeHotCompileWithViewport`), cruce `nativeGetAAudioDeviceId`, progresión de Semana y hot-swap de escena (bit 14)
 │               └── ui/
 │                   ├── flutter/
-│                   │   └── StudioFlutterHost.kt # Host `FlutterEngine` + `FlutterTextureView` + `MethodChannel` para `StudioScreen.Audio`
+│                   │   └── StudioFlutterHost.kt # Host unificado `FlutterEngine` + `FlutterTextureView` + `StudioFlutterAttachmentTracker` + `MethodChannel` (Boot, ProjectLoading, Projects/Lobby, Audio/Semanas/Escenas, HotCompile y AudioAdapt)
 │                   ├── theme/
 │                   │   └── StudioTheme.kt         # Paleta estudio carbón mate, naranja estudio, ámbar y verde Material 3
 │                   ├── components/
@@ -336,13 +352,15 @@ Este documento describe el árbol modular del repositorio y la responsabilidad d
 │                       ├── ScriptAiAssistantScreen.kt # Pantalla dedicada del Asistente IA (chat SSE OpenRouter, selector modelos, System Prompt y Skills .md)
 │                       ├── HotCompileScreen.kt    # Pantalla de carga con barra y círculo determinados (`0%–100%`) + fase en vivo
 │                       ├── AudioAdaptScreen.kt    # Pantalla independiente pre-gameplay: hardware/AAudio, EBU R128 + FFT 5 bandas y plan DSP (Ruta 32f, Amplitud, Crossfeed, Lookahead)
-│                       ├── GameplayScreen.kt      # Coordinador jugable 60 FPS (`withFrameNanos`) sobre `GameplayGlesSurface` (GLES 3.0->2.0) o modo seguro Canvas 2D con ajuste uniforme 20:9/21:9
+│                       ├── GameplayScreen.kt      # Coordinador jugable 60 FPS (`withFrameNanos`) sobre `GameplayVulkanSurface` (Vulkan 1.1+), `GameplayGlesSurface` (GLES 3.0->2.0) o Canvas 2D con ajuste uniforme 20:9/21:9 y soporte `.mp4`
 │                       └── gameplay/              # Submódulos especializados de `GameplayScreen`
 │                           ├── ArrowPaletteExtractor.kt    # Extractor de paleta dominante por carril de flechas para teñir *Note Splash* y acentos HUD
 │                           ├── GameplayDialogueOverlay.kt  # Overlay opcional pre-canción estilo FNF (máquina de escribir, íconos, cajas, cámara al hablante y botón Saltar)
-│                           ├── GameplayVideoOverlay.kt     # Capa Canvas 2D (`TextureView` + `Matrix`) + botón discreto **Saltar video** en las 3 capas
+│                           ├── GameplayVideoOverlay.kt     # Capa Canvas 2D (`TextureView` + `Matrix`) + botón discreto **Saltar video** en las 3 capas (compartida con Vulkan)
 │                           ├── GameplayRenderPrimitives.kt # Pools sin GC, `GameplayTouchMaskState`, instancias de Note Splash animado y geometría de carriles
+│                           ├── GameplayScenePainter.kt     # Trazado 16:9 unificado compartido por `GameplayGlesRenderer` y `GameplayVulkanRenderer`
 │                           ├── GameplayGlesRenderer.kt     # Renderizador GPU por lotes OpenGL ES 3.0 -> 2.0 + Note Splashes animados + quad OES de video + `GlRenderSnapshot` (`renderLock`)
+│                           ├── GameplayVulkanRenderer.kt   # Renderizador nativo Vulkan 1.1 conectado a `VulkanSurfaceHost`, `VulkanTextureCache` y `GameplayScenePainter`
 │                           ├── GameplayWorldRenderer.kt    # Renderizador de respaldo Canvas 2D (escena fit 16:9 centrado, omite fondos bajo video capa 0, foco Game Over, notas y Note Splashes animados)
 │                           ├── GameplayTouchOverlay.kt     # Entrada multi-touch de 4 carriles alineada 1:1 en pantallas anchas (desactivada durante video bloqueante/diálogo/pausa/fin/Game Over)
 │                           └── GameplayHudOverlay.kt       # HUD SVG, barra de vida personalizada `.png/.svg` con cavidad/colores/offset/alpha, Game Over, Debug RAM/FPS y Pausa Debug

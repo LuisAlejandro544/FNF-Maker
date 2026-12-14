@@ -19,21 +19,21 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal class CachedBitmapTexture(
-    val texId: Int,
-    val width: Int,
-    val height: Int,
+    override val texId: Int,
+    override val width: Int,
+    override val height: Int,
     val generationId: Int,
     val bitmapRef: WeakReference<Bitmap>,
     var lastFrameUsed: Long,
     var currentLinearFilter: Boolean = true
-)
+) : GpuTextureHandle
 
 internal class CachedTextTexture(
-    val texId: Int,
-    val width: Int,
-    val height: Int,
-    val baselineYOffset: Float
-)
+    override val texId: Int,
+    override val width: Int,
+    override val height: Int,
+    override val baselineYOffset: Float
+) : GpuTextTextureHandle
 
 private data class TextTextureKey(
     val text: String,
@@ -43,7 +43,7 @@ private data class TextTextureKey(
 
 internal class GlesTextureCache(
     private val maxTextEntries: Int = 48
-) {
+) : GpuTextureCache {
     private val bitmapTextures = HashMap<Int, CachedBitmapTexture>(64)
     private val textTextures = object : LinkedHashMap<TextTextureKey, CachedTextTexture>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TextTextureKey, CachedTextTexture>?): Boolean {
@@ -70,14 +70,14 @@ internal class GlesTextureCache(
         maxTextureSize = maxArr[0].coerceAtLeast(2048)
     }
 
-    fun beginFrame() {
+    override fun beginFrame() {
         frameCounter += 1L
         if ((frameCounter % 60L) == 0L) {
             pruneRecycledBitmaps()
         }
     }
 
-    fun getOrUploadBitmap(imageBitmap: ImageBitmap?, antialiasing: Boolean = true): CachedBitmapTexture? {
+    override fun getOrUploadBitmap(imageBitmap: ImageBitmap?, antialiasing: Boolean): CachedBitmapTexture? {
         if (imageBitmap == null) return null
         val androidBmp = try {
             imageBitmap.asAndroidBitmap()
@@ -126,7 +126,7 @@ internal class GlesTextureCache(
         return entry
     }
 
-    fun getOrCreateTextTexture(
+    override fun getOrCreateTextTexture(
         text: String,
         fontSizePx: Float,
         colorRgb: Int
@@ -168,7 +168,7 @@ internal class GlesTextureCache(
         }
     }
 
-    fun releaseAll() {
+    override fun releaseAll() {
         val ids = ArrayList<Int>(bitmapTextures.size + textTextures.size)
         for (entry in bitmapTextures.values) {
             if (entry.texId != 0) ids.add(entry.texId)

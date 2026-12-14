@@ -10680,4 +10680,94 @@ export function advanceWeekSongProgression(state: WeekProgressionInput): WeekPro
   };
 }
 
+export const MIN_VULKAN_1_1_API_VERSION = (1 << 22) | (1 << 12); // 0x00401000
+
+/**
+ * Espejo puro de `pulse_core::gfx_backend::is_vulkan_11_or_higher`:
+ * exige soporte mínimo de Vulkan 1.1 (`0x00401000`), bloqueando Vulkan 1.0 o nulo.
+ */
+export function isVulkan11OrHigher(apiVersion: number): boolean {
+  if (!Number.isFinite(apiVersion) || apiVersion <= 0) return false;
+  const v = Math.trunc(apiVersion) >>> 0;
+  const major = (v >>> 22) & 0x7f;
+  const minor = (v >>> 12) & 0x3ff;
+  return major > 1 || (major === 1 && minor >= 1);
+}
+
+/**
+ * Espejo puro de `pulse_core::gfx_backend::format_vulkan_api_version`.
+ */
+export function formatVulkanApiVersion(apiVersion: number): string {
+  if (!Number.isFinite(apiVersion) || apiVersion <= 0) return 'No disponible';
+  const v = Math.trunc(apiVersion) >>> 0;
+  const major = (v >>> 22) & 0x7f;
+  const minor = (v >>> 12) & 0x3ff;
+  return `Vulkan ${major}.${minor}`;
+}
+
+export interface GfxEffectiveCapabilitiesInput {
+  vulkanSupported: boolean;
+  vulkanApiVersion?: number;
+  gles3Supported: boolean;
+  gles2Supported: boolean;
+}
+
+/**
+ * Espejo puro de `GfxCapabilities.resolveEffectiveBackend` en Kotlin:
+ * bloquea Vulkan en hardware < 1.1 y desciende de forma segura hacia `gles3` -> `gles2` -> `canvas2d`.
+ */
+export function resolveEffectiveRenderBackend(
+  requestedRaw: string | null | undefined,
+  caps: GfxEffectiveCapabilitiesInput,
+): RenderBackendKind {
+  const requested = normalizeRenderBackendKind(requestedRaw);
+  const vkEligible =
+    caps.vulkanSupported &&
+    (caps.vulkanApiVersion === undefined || isVulkan11OrHigher(caps.vulkanApiVersion));
+
+  if (requested === 'vulkan' && vkEligible) return 'vulkan';
+  if (requested === 'gles3' && caps.gles3Supported) return 'gles3';
+  if (requested === 'gles2' && caps.gles2Supported) return 'gles2';
+  if (requested === 'canvas2d') return 'canvas2d';
+
+  if (caps.gles3Supported) return 'gles3';
+  if (caps.gles2Supported) return 'gles2';
+  return 'canvas2d';
+}
+
+export type FlutterStudioRoute =
+  | 'boot_loading'
+  | 'project_loading'
+  | 'projects'
+  | 'hot_compile'
+  | 'audio_adapt'
+  | 'audio';
+
+export interface FlutterStudioRouteInput {
+  initialized: boolean;
+  isLoadingProject: boolean;
+  hasSelectedProject: boolean;
+  currentScreen: string;
+}
+
+/**
+ * Espejo puro del enrutamiento de `MainActivity.kt` hacia `StudioFlutterHost` (`/flutter_ui`).
+ */
+export function resolveFlutterStudioRoute(input: FlutterStudioRouteInput): FlutterStudioRoute | null {
+  if (!input.initialized) return 'boot_loading';
+  if (input.isLoadingProject) return 'project_loading';
+  if (!input.hasSelectedProject) return 'projects';
+  switch (input.currentScreen) {
+    case 'Projects':
+      return 'projects';
+    case 'HotCompile':
+      return 'hot_compile';
+    case 'AudioAdapt':
+      return 'audio_adapt';
+    case 'Audio':
+      return 'audio';
+    default:
+      return null;
+  }
+}
 

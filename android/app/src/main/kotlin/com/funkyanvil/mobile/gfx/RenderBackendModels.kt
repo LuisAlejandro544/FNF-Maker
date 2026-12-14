@@ -1,10 +1,13 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/gfx/RenderBackendModels.kt
-// Propósito: Modelos y enumeración modular para los backends gráficos preparados en BeatForge Studio
-// (Canvas 2D estable, OpenGL ES 2.0, OpenGL ES 3.x y Vulkan) y su reporte de capacidades.
+// Propósito: Modelos y enumeración modular para los backends gráficos de BeatForge Studio
+// (`Canvas 2D`, `OpenGL ES 2.0`, `OpenGL ES 3.x` y `Vulkan 1.1+`) con validación de versión mínima
+// Vulkan 1.1 (`0x00401000`) y resolución segura hacia OpenGL ES o Canvas 2D.
 
 package com.funkyanvil.mobile.gfx
 
 import org.json.JSONObject
+
+const val MIN_VULKAN_1_1_API_VERSION: Int = 0x00401000
 
 enum class RenderBackendKind(
     val key: String,
@@ -32,9 +35,9 @@ enum class RenderBackendKind(
     ),
     Vulkan(
         key = "vulkan",
-        label = "Vulkan (Preparado)",
-        shortBadge = "Vulkan",
-        subtitle = "Sondeo libvulkan.so activo; ejecuta gameplay sobre GLES 3.0 -> 2.0"
+        label = "Vulkan 1.1+ (Render GPU nativo)",
+        shortBadge = "Vulkan 1.1",
+        subtitle = "Renderizador Vulkan 1.1+ en Rust con respaldo automático a GLES 3.0 -> 2.0"
     );
 
     companion object {
@@ -50,6 +53,8 @@ data class GfxCapabilities(
     val gles2Supported: Boolean = false,
     val gles3Supported: Boolean = false,
     val vulkanSupported: Boolean = false,
+    val vulkanApiVersion: Int = 0,
+    val vulkanVersionLabel: String = "No disponible",
     val glesVersionLabel: String = "GLES 3.0 / 2.0",
     val vulkanHardwareLevel: Int = -1,
     val activeBackend: String = RenderBackendKind.Gles3.key,
@@ -65,6 +70,16 @@ data class GfxCapabilities(
         }
     }
 
+    /** Garantiza un backend seguro aunque un proyecto guardado solicite Vulkan en hardware < 1.1. */
+    fun resolveEffectiveBackend(requested: RenderBackendKind): RenderBackendKind {
+        if (supports(requested)) return requested
+        return when {
+            gles3Supported -> RenderBackendKind.Gles3
+            gles2Supported -> RenderBackendKind.Gles2
+            else -> RenderBackendKind.Canvas2d
+        }
+    }
+
     companion object {
         fun parseFromRustJson(rawJson: String): GfxCapabilities {
             return try {
@@ -75,6 +90,8 @@ data class GfxCapabilities(
                     gles2Supported = obj.optBoolean("gles2Supported", false),
                     gles3Supported = obj.optBoolean("gles3Supported", false),
                     vulkanSupported = obj.optBoolean("vulkanSupported", false),
+                    vulkanApiVersion = obj.optInt("vulkanApiVersion", 0),
+                    vulkanVersionLabel = obj.optString("vulkanVersionLabel", "No disponible"),
                     activeBackend = obj.optString("activeBackend", RenderBackendKind.Gles3.key),
                     recommendedBackend = obj.optString("recommendedBackend", RenderBackendKind.Gles3.key),
                     detail = obj.optString("detail", "")

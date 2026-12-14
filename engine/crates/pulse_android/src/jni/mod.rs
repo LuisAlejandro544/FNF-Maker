@@ -10,6 +10,7 @@ pub mod project_ops;
 pub mod script_skin_ops;
 pub mod stage_sprite_ops;
 pub mod video_ops;
+pub mod vulkan_ops;
 
 use jni::JNIEnv;
 use jni::objects::JString;

@@ -2,7 +2,7 @@
 // Propósito: Host nativo Add-to-App que embebe el módulo Flutter 3.50 / Dart 3.14 (`/flutter_ui`)
 // dentro de la vista Compose de `MainActivity` mediante `FlutterView(FlutterTextureView)` y
 // `FlutterEngineCache`, conectando el canal `MethodChannel("com.funkyanvil.mobile/studio")`
-// con `StudioViewModel` para Audio, Semanas y Escenas por Canción.
+// con `StudioViewModel` para Audio, Semanas, Escenas, Proyectos/Lobby y Pantallas de Carga/Compilación.
 
 package com.funkyanvil.mobile.ui.flutter
 
@@ -17,10 +17,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.funkyanvil.mobile.BuildConfig
 import com.funkyanvil.mobile.ImportKind
 import com.funkyanvil.mobile.StudioScreen
 import com.funkyanvil.mobile.StudioUiState
 import com.funkyanvil.mobile.StudioViewModel
+import com.funkyanvil.mobile.gfx.RenderBackendKind
 import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -29,9 +31,14 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 
 private const val FLUTTER_ENGINE_ID = "funkyanvil_studio_engine"
 private const val STUDIO_CHANNEL_NAME = "com.funkyanvil.mobile/studio"
+
+private object StudioFlutterAttachmentTracker {
+    var currentViewRef: WeakReference<FlutterView>? = null
+}
 
 private fun getOrCreateStudioFlutterEngine(appContext: Context): FlutterEngine {
     val cache = FlutterEngineCache.getInstance()
@@ -42,7 +49,26 @@ private fun getOrCreateStudioFlutterEngine(appContext: Context): FlutterEngine {
     return engine
 }
 
-private fun buildStudioEnvelopeJson(state: StudioUiState): String {
+private fun attachExclusiveFlutterView(engine: FlutterEngine, view: FlutterView) {
+    val previous = StudioFlutterAttachmentTracker.currentViewRef?.get()
+    if (previous != null && previous !== view) {
+        previous.detachFromFlutterEngine()
+    }
+    if (previous !== view) {
+        view.attachToFlutterEngine(engine)
+        StudioFlutterAttachmentTracker.currentViewRef = WeakReference(view)
+    }
+}
+
+private fun detachFlutterViewIfOwned(view: FlutterView) {
+    val current = StudioFlutterAttachmentTracker.currentViewRef?.get()
+    if (current === view) {
+        view.detachFromFlutterEngine()
+        StudioFlutterAttachmentTracker.currentViewRef = null
+    }
+}
+
+private fun buildStudioEnvelopeJson(state: StudioUiState, activeRoute: String): String {
     val snap = state.snapshot
 
     val songsArray = JSONArray()
@@ -99,6 +125,136 @@ private fun buildStudioEnvelopeJson(state: StudioUiState): String {
         )
     }
 
+    val projectsArray = JSONArray()
+    state.projects.forEach { p ->
+        projectsArray.put(
+            JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("author", p.author)
+                put("chartTitle", p.chartTitle)
+                put("bpm", p.bpm)
+                put("noteCount", p.noteCount)
+                put("trackCount", p.trackCount)
+                put("songCount", p.songCount)
+                put("entityCount", p.entityCount)
+                put("scriptCount", p.scriptCount)
+                put("devApiVersion", p.devApiVersion)
+                put("currentDevApiVersion", p.currentDevApiVersion)
+                put("updatedAtMs", p.updatedAtMs)
+                put("isActive", p.isActive)
+            }
+        )
+    }
+
+    val requestedBackend = RenderBackendKind.fromKey(snap.preferredRenderBackend)
+    val effectiveBackend = state.gfxCapabilities.resolveEffectiveBackend(requestedBackend)
+    val gfxObj = JSONObject().apply {
+        put("glesVersionLabel", state.gfxCapabilities.glesVersionLabel)
+        put("vulkanSupported", state.gfxCapabilities.vulkanSupported)
+        put("vulkanVersionLabel", state.gfxCapabilities.vulkanVersionLabel)
+        put("vulkanApiVersion", state.gfxCapabilities.vulkanApiVersion)
+        put("activeBackend", effectiveBackend.key)
+        put("activeBackendBadge", effectiveBackend.shortBadge)
+        put("gles3Supported", state.gfxCapabilities.gles3Supported)
+        put("gles2Supported", state.gfxCapabilities.gles2Supported)
+    }
+
+    val projectLoadingObj = JSONObject().apply {
+        put("projectName", state.loadingProjectName)
+        put("phase", state.loadingPhase)
+        put("progress", state.loadingProgress.toDouble())
+    }
+
+    val hotCompileObj = JSONObject().apply {
+        put("tierLabel", state.selectedTier.label)
+        put("active", state.hotCompileProgress.active)
+        put("progress", state.hotCompileProgress.progress.toDouble())
+        put("phase", state.hotCompileProgress.phase)
+        put("detail", state.hotCompileProgress.detail)
+    }
+
+    val adaptReport = snap.lastAudioAdaptReport
+    val audioAdaptObj = JSONObject().apply {
+        put("active", state.audioAdaptProgress.active)
+        put("progress", state.audioAdaptProgress.progress.toDouble())
+        put("phase", state.audioAdaptProgress.phase)
+        put("detail", state.audioAdaptProgress.detail)
+        if (adaptReport != null) {
+            put(
+                "report",
+                JSONObject().apply {
+                    put("bypassed", adaptReport.bypassed)
+                    put("cacheReused", adaptReport.cacheReused)
+                    put(
+                        "device",
+                        JSONObject().apply {
+                            put("route", adaptReport.device.route)
+                            put("routeLabel", adaptReport.device.routeLabel)
+                            put("manufacturer", adaptReport.device.manufacturer)
+                            put("model", adaptReport.device.model)
+                            put("effectiveSampleRate", adaptReport.device.effectiveSampleRate)
+                            put("effectiveChannelCount", adaptReport.device.effectiveChannelCount)
+                            put("isMonoSpeaker", adaptReport.device.isMonoSpeaker)
+                            put("lowLatencyActive", adaptReport.device.lowLatencyActive)
+                            put("aaudioMatched", adaptReport.device.aaudioMatched)
+                            put("aaudioDeviceId", adaptReport.device.aaudioDeviceId)
+                            put("recommendedAudioOffsetMs", adaptReport.device.recommendedAudioOffsetMs)
+                        }
+                    )
+                    val songAnalysis = adaptReport.songAnalysis
+                    if (songAnalysis != null) {
+                        put(
+                            "songAnalysis",
+                            JSONObject().apply {
+                                put("integratedLufs", songAnalysis.integratedLufs.toDouble())
+                                put("loudnessRangeLu", songAnalysis.loudnessRangeLu.toDouble())
+                                put(
+                                    "bands",
+                                    JSONObject().apply {
+                                        put("subBass", songAnalysis.bands.subBass2090Hz.toDouble())
+                                        put("bass", songAnalysis.bands.bass90220Hz.toDouble())
+                                        put("lowMid", songAnalysis.bands.lowMid220600Hz.toDouble())
+                                        put("presence", songAnalysis.bands.presence2k4kHz.toDouble())
+                                        put("air", songAnalysis.bands.air6k14kHz.toDouble())
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    val dspPlan = adaptReport.dspPlan
+                    if (dspPlan != null) {
+                        val eqArray = JSONArray()
+                        dspPlan.eqBands.forEach { eq ->
+                            eqArray.put(
+                                JSONObject().apply {
+                                    put("freqHz", eq.freqHz.toDouble())
+                                    put("gainDb", eq.gainDb.toDouble())
+                                }
+                            )
+                        }
+                        put(
+                            "dspPlan",
+                            JSONObject().apply {
+                                put("profileName", dspPlan.profileName)
+                                put("highpassHz", dspPlan.highpassHz.toDouble())
+                                put("resampleNeeded", dspPlan.resampleNeeded)
+                                put("targetSampleRate", dspPlan.targetSampleRate)
+                                put("monoFoldEnabled", dspPlan.monoFoldEnabled)
+                                put("stereoWidth", dspPlan.stereoWidth.toDouble())
+                                put("crossfeedStrength", dspPlan.crossfeedStrength.toDouble())
+                                put("limiterLookaheadMs", dspPlan.limiterLookaheadMs.toDouble())
+                                put("ceilingDbtp", dspPlan.ceilingDbtp.toDouble())
+                                put("highPrecisionF32Path", dspPlan.highPrecisionF32Path)
+                                put("eqBands", eqArray)
+                            }
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     val snapshotObj = JSONObject().apply {
         put("id", snap.id)
         put("name", snap.name)
@@ -112,7 +268,15 @@ private fun buildStudioEnvelopeJson(state: StudioUiState): String {
     }
 
     return JSONObject().apply {
+        put("activeRoute", activeRoute)
+        put("appVersion", BuildConfig.VERSION_NAME)
+        put("isLobbyMode", !state.hasSelectedProject)
         put("snapshot", snapshotObj)
+        put("projects", projectsArray)
+        put("gfxCapabilities", gfxObj)
+        put("projectLoading", projectLoadingObj)
+        put("hotCompile", hotCompileObj)
+        put("audioAdapt", audioAdaptObj)
         put("isPreviewPlaying", state.audioPreviewPlaying)
         if (state.statusBanner != null) {
             put("statusMessage", state.statusBanner)
@@ -126,10 +290,12 @@ private fun buildStudioEnvelopeJson(state: StudioUiState): String {
 fun StudioFlutterHost(
     state: StudioUiState,
     viewModel: StudioViewModel,
+    activeRoute: String = "audio",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val currentState by rememberUpdatedState(state)
+    val currentRoute by rememberUpdatedState(activeRoute)
     val currentViewModel by rememberUpdatedState(viewModel)
 
     val flutterEngine = remember(context.applicationContext) {
@@ -139,19 +305,23 @@ fun StudioFlutterHost(
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STUDIO_CHANNEL_NAME)
     }
     val envelopeJson = remember(
-        state.snapshot.id,
-        state.snapshot.name,
-        state.snapshot.weekName,
-        state.snapshot.activeSongIndex,
-        state.snapshot.activeSceneIndex,
-        state.snapshot.audioAdaptEnabled,
-        state.snapshot.songs,
-        state.snapshot.scenes,
-        state.snapshot.audioTracks,
+        activeRoute,
+        state.initialized,
+        state.hasSelectedProject,
+        state.isLoadingProject,
+        state.loadingProjectName,
+        state.loadingPhase,
+        state.loadingProgress,
+        state.projects,
+        state.selectedTier,
+        state.gfxCapabilities,
+        state.hotCompileProgress,
+        state.audioAdaptProgress,
+        state.snapshot,
         state.audioPreviewPlaying,
         state.statusBanner
     ) {
-        buildStudioEnvelopeJson(state)
+        buildStudioEnvelopeJson(state, activeRoute)
     }
 
     DisposableEffect(flutterEngine, channel) {
@@ -160,7 +330,7 @@ fun StudioFlutterHost(
             val st = currentState
             when (call.method) {
                 "getInitialSnapshot" -> {
-                    result.success(buildStudioEnvelopeJson(st))
+                    result.success(buildStudioEnvelopeJson(st, currentRoute))
                 }
                 "pickAudioForTrack" -> {
                     val slot = call.argument<Number>("slotIndex")?.toInt() ?: 0
@@ -270,6 +440,45 @@ fun StudioFlutterHost(
                     vm.playWholeWeek()
                     result.success(null)
                 }
+                "createProject" -> {
+                    val name = call.argument<String>("name") ?: "Nuevo Mod FunkyAnvil"
+                    val author = call.argument<String>("author") ?: "Creador"
+                    vm.createProject(name, author)
+                    result.success(null)
+                }
+                "openProject" -> {
+                    val projectId = call.argument<String>("projectId") ?: ""
+                    vm.openProject(projectId)
+                    result.success(null)
+                }
+                "exportProjectMod" -> {
+                    val projectId = call.argument<String>("projectId") ?: ""
+                    val projectName = call.argument<String>("projectName") ?: "mod"
+                    vm.requestExportModPackage(projectId, projectName)
+                    result.success(null)
+                }
+                "duplicateProject" -> {
+                    val projectId = call.argument<String>("projectId") ?: ""
+                    vm.duplicateProject(projectId)
+                    result.success(null)
+                }
+                "deleteProject" -> {
+                    val projectId = call.argument<String>("projectId") ?: ""
+                    vm.deleteProject(projectId)
+                    result.success(null)
+                }
+                "importModPackage" -> {
+                    vm.requestImport(ImportKind.ModPackage)
+                    result.success(null)
+                }
+                "returnToLobby" -> {
+                    vm.returnToProjectMenu()
+                    result.success(null)
+                }
+                "openChangelog" -> {
+                    vm.openChangelogDialog()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -285,14 +494,15 @@ fun StudioFlutterHost(
     }
 
     val flutterView = remember(context, flutterEngine) {
-        FlutterView(context, FlutterTextureView(context)).apply {
-            attachToFlutterEngine(flutterEngine)
+        FlutterView(context, FlutterTextureView(context)).also { view ->
+            attachExclusiveFlutterView(flutterEngine, view)
         }
     }
 
-    DisposableEffect(flutterView) {
+    DisposableEffect(flutterView, flutterEngine) {
+        attachExclusiveFlutterView(flutterEngine, flutterView)
         onDispose {
-            flutterView.detachFromFlutterEngine()
+            detachFlutterViewIfOwned(flutterView)
         }
     }
 

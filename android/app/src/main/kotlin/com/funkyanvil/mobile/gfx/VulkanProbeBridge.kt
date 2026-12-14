@@ -1,7 +1,7 @@
 // Archivo: android/app/src/main/kotlin/com/funkyanvil/mobile/gfx/VulkanProbeBridge.kt
-// Propósito: Combina la inspección del sistema Android (`ActivityManager` para OpenGL ES 2/3 y
-// `PackageManager` para características Vulkan en API 26+) con el sondeo `dlopen` del motor Rust
-// (`nativeProbeGraphicsBackends`) sin bloquear el hilo principal.
+// Propósito: Combina el sondeo real Vulkan 1.1+ (`ash`) y EGL/GLES desde Rust (`nativeProbeGraphicsBackends`)
+// con la verificación Android (`ActivityManager` para GLES y `FEATURE_VULKAN_HARDWARE_VERSION` >= 1.1)
+// sin bloquear nunca el hilo principal.
 
 package com.funkyanvil.mobile.gfx
 
@@ -31,8 +31,11 @@ object VulkanProbeBridge {
 
         val androidGles2 = majorGl >= 2
         val androidGles3 = majorGl >= 3
-        val hasVulkanFeature = try {
-            pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
+        val hasVulkan11Feature = try {
+            pm.hasSystemFeature(
+                PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
+                MIN_VULKAN_1_1_API_VERSION
+            )
         } catch (_: Throwable) {
             false
         }
@@ -46,14 +49,21 @@ object VulkanProbeBridge {
 
         val finalGles2 = rustCaps.gles2Supported || androidGles2
         val finalGles3 = rustCaps.gles3Supported || androidGles3
-        val finalVulkan = rustCaps.vulkanSupported || hasVulkanFeature
+        // El sondeo real `ash` de Rust exige GPU Vulkan >= 1.1 con cola gráfica y swapchain;
+        // si `hasVulkan11Feature` es falso pero Rust no detectó soporte, Vulkan permanece bloqueado.
+        val finalVulkan = rustCaps.vulkanSupported && (hasVulkan11Feature || rustCaps.vulkanApiVersion >= MIN_VULKAN_1_1_API_VERSION)
         val glesLabel = "GLES $majorGl.$minorGl"
+        val vkLabel = rustCaps.vulkanVersionLabel.ifBlank {
+            if (finalVulkan) "Vulkan 1.1+" else "Requiere Vulkan 1.1+"
+        }
 
         val combinedDetail = buildString {
             append(glesLabel)
             append(" | GLES2: ").append(if (finalGles2) "OK" else "No")
             append(" | GLES3: ").append(if (finalGles3) "OK" else "No")
-            append(" | Vulkan: ").append(if (finalVulkan) "OK (Nvl ${maxOf(vulkanLevel, 0)})" else "No")
+            append(" | Vulkan 1.1+: ").append(
+                if (finalVulkan) "$vkLabel (Nvl ${maxOf(vulkanLevel, 0)})" else vkLabel
+            )
             if (rustCaps.eglAvailable) append(" | EGL nativo")
         }
 
@@ -61,6 +71,7 @@ object VulkanProbeBridge {
             gles2Supported = finalGles2,
             gles3Supported = finalGles3,
             vulkanSupported = finalVulkan,
+            vulkanVersionLabel = vkLabel,
             glesVersionLabel = glesLabel,
             vulkanHardwareLevel = vulkanLevel,
             detail = combinedDetail
