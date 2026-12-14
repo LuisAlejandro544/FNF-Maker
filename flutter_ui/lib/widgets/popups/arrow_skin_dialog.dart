@@ -408,9 +408,15 @@ class _ArrowSkinDialogState extends State<ArrowSkinDialog> {
                                         const SizedBox(width: 6),
                                         ConstrainedBox(
                                           constraints: BoxConstraints(
-                                            maxWidth: math.max(
-                                              180,
-                                              constraints.maxWidth - 220,
+                                            maxWidth: math.min(
+                                              math.max(
+                                                120.0,
+                                                constraints.maxWidth - 48.0,
+                                              ),
+                                              math.max(
+                                                180.0,
+                                                constraints.maxWidth - 220.0,
+                                              ),
                                             ),
                                           ),
                                           child: Column(
@@ -1473,6 +1479,8 @@ class _NoteSplashLivePreviewSectionState
                           ),
                           child: Text(
                             _laneShortLabels[lane],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,

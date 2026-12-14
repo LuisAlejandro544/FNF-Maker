@@ -219,7 +219,7 @@ class _HubScreenState extends State<HubScreen> {
                                   color: StudioColors.borderStrong,
                                 ),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: 10,
                                   vertical: 13,
                                 ),
                                 shape: RoundedRectangleBorder(
@@ -235,6 +235,7 @@ class _HubScreenState extends State<HubScreen> {
                                 'Skin de Flechas',
                                 maxLines: 1,
                                 softWrap: false,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 13),
                               ),
                             ),
@@ -248,7 +249,7 @@ class _HubScreenState extends State<HubScreen> {
                                 backgroundColor: StudioColors.emerald,
                                 foregroundColor: const Color(0xFF042117),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
+                                  horizontal: 12,
                                   vertical: 13,
                                 ),
                                 shape: RoundedRectangleBorder(
@@ -263,6 +264,7 @@ class _HubScreenState extends State<HubScreen> {
                                 'Jugar Mod',
                                 maxLines: 1,
                                 softWrap: false,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w800,
@@ -318,6 +320,8 @@ class _HubScreenState extends State<HubScreen> {
               const Expanded(
                 child: Text(
                   'Configuración del Mod',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: StudioColors.textPrimary,
                     fontWeight: FontWeight.w700,
@@ -531,12 +535,19 @@ class _HubScreenState extends State<HubScreen> {
           ),
           const SizedBox(height: 8),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Velocidad de Notas',
-                style: TextStyle(color: StudioColors.textSecondary, fontSize: 12),
+              const Expanded(
+                child: Text(
+                  'Velocidad de Notas',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: StudioColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${roundedSpeed}x',
                 style: const TextStyle(
@@ -557,12 +568,19 @@ class _HubScreenState extends State<HubScreen> {
             onChangeEnd: (v) => _commitMeta(scrollSpeed: v),
           ),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Offset de Audio (latencia)',
-                style: TextStyle(color: StudioColors.textSecondary, fontSize: 12),
+              const Expanded(
+                child: Text(
+                  'Offset de Audio (latencia)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: StudioColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${effectiveOffsetMs.round()} ms',
                 style: const TextStyle(
@@ -641,32 +659,41 @@ class _HubScreenState extends State<HubScreen> {
       ),
       padding: const EdgeInsets.all(10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _StatBadge(
-            label: 'Notas',
-            value: payload.chart.totalNotes.toString(),
-            color: StudioColors.orange,
+          Expanded(
+            child: _StatBadge(
+              label: 'Notas',
+              value: payload.chart.totalNotes.toString(),
+              color: StudioColors.orange,
+            ),
           ),
-          _StatBadge(
-            label: 'BPM',
-            value: payload.chart.bpm.round().toString(),
-            color: const Color(0xFFEAB308),
+          Expanded(
+            child: _StatBadge(
+              label: 'BPM',
+              value: payload.chart.bpm.round().toString(),
+              color: const Color(0xFFEAB308),
+            ),
           ),
-          _StatBadge(
-            label: 'Pistas',
-            value: '$activeTracks/3',
-            color: StudioColors.emerald,
+          Expanded(
+            child: _StatBadge(
+              label: 'Pistas',
+              value: '$activeTracks/3',
+              color: StudioColors.emerald,
+            ),
           ),
-          _StatBadge(
-            label: 'Capas',
-            value: payload.stageEntityCount.toString(),
-            color: StudioColors.amber,
+          Expanded(
+            child: _StatBadge(
+              label: 'Capas',
+              value: payload.stageEntityCount.toString(),
+              color: StudioColors.amber,
+            ),
           ),
-          _StatBadge(
-            label: 'Scripts',
-            value: '${payload.enabledScriptCount}/${payload.totalScriptCount}',
-            color: const Color(0xFFEC4899),
+          Expanded(
+            child: _StatBadge(
+              label: 'Scripts',
+              value: '${payload.enabledScriptCount}/${payload.totalScriptCount}',
+              color: const Color(0xFFEC4899),
+            ),
           ),
         ],
       ),
@@ -701,6 +728,8 @@ class _HubScreenState extends State<HubScreen> {
               const Expanded(
                 child: Text(
                   'Rendimiento Gráfico',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: StudioColors.textPrimary,
                     fontWeight: FontWeight.w700,
@@ -708,16 +737,22 @@ class _HubScreenState extends State<HubScreen> {
                   ),
                 ),
               ),
-              Text(
-                gfx.vulkanSupported
-                    ? '${gfx.vulkanVersionLabel} listo'
-                    : gfx.glesVersionLabel,
-                style: TextStyle(
-                  color: gfx.vulkanSupported
-                      ? StudioColors.orange
-                      : StudioColors.emerald,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 165),
+                child: Text(
+                  gfx.vulkanSupported
+                      ? '${gfx.vulkanVersionLabel} listo'
+                      : gfx.glesVersionLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: gfx.vulkanSupported
+                        ? StudioColors.orange
+                        : StudioColors.emerald,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -847,6 +882,8 @@ class _StatBadge extends StatelessWidget {
       children: [
         Text(
           value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: color,
             fontWeight: FontWeight.w800,
@@ -855,6 +892,8 @@ class _StatBadge extends StatelessWidget {
         ),
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: StudioColors.textSecondary,
             fontSize: 11,
